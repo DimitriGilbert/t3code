@@ -2917,6 +2917,9 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
   if (platform === "linux") {
     // Pin the static AppImage runtime so hosts with only FUSE 3 do not need libfuse2.
     buildConfig.toolsets = { appimage: "1.0.3" };
+    // @electron/rebuild compiles node-pty against the host glibc, which can exceed the
+    // 2.39 ceiling linux-after-pack enforces; its N-API prebuild is ABI-stable in Electron.
+    buildConfig.npmRebuild = false;
     const path = yield* Path.Path;
     const repoRoot = yield* RepoRoot;
     buildConfig.afterPack = path.join(repoRoot, "scripts/linux-after-pack.ts");

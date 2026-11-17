@@ -5,6 +5,7 @@
  * @module provider-zcode/server/zcodeRows
  */
 import type {
+  ModelCapabilities,
   ModelSelection,
   OrchestrationV2ProviderGoal,
   OrchestrationV2TurnItem,
@@ -14,9 +15,11 @@ import type {
   ProviderInteractionMode,
   ProviderRequestKind,
   RuntimeMode,
+  ServerProviderModel,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import * as ZCodeSchema from "@t3tools/effect-zcode-protocol/schema";
+import { createModelCapabilities } from "@t3tools/shared/model";
 
 /** Stable per-session native item id derived from the row coordinates. */
 export function zcodeNativeItemId(sessionId: string, rowId: number): string {
@@ -408,6 +411,21 @@ export function zcodeReportedModelSelection(input: {
 }): ModelSelection | undefined {
   const config = input.config;
   if (config === null) return undefined;
+  const slug = zcodeSessionModelSlug(config);
+  if (slug === undefined) return undefined;
+  const thought =
+    config.modelSelection?.options?.reasoningLevel ??
+    (config.thought === "" ? undefined : config.thought);
+  return {
+    instanceId: input.instanceId,
+    model: slug,
+    options:
+      thought === undefined ? [] : [{ id: ZCODE_REASONING_EFFORT_OPTION_ID, value: thought }],
+  };
+}
+
+/** Picker model slug for the session's current model; undefined when none. */
+function zcodeSessionModelSlug(config: ZCodeSchema.SessionConfigState): string | undefined {
   const providerId = config.modelSelection?.providerId ?? config.provider;
   const modelId = config.modelSelection?.modelId ?? config.model;
   // Legacy `builtin:` session configs report their migrated id so the slug
@@ -415,14 +433,95 @@ export function zcodeReportedModelSelection(input: {
   const reportedProviderId =
     providerId === "" ? undefined : (zcodeMigrateLegacyProviderId(providerId) ?? providerId);
   if (reportedProviderId === undefined || modelId === "") return undefined;
-  const thought =
+  return `${reportedProviderId}/${modelId}`;
+}
+
+/** Option id the composer's traits picker reads for reasoning effort (Codex parity). */
+export const ZCODE_REASONING_EFFORT_OPTION_ID = "reasoningEffort";
+
+export interface ZcodeModelThoughtLevels {
+  readonly slug: string;
+  readonly levels: ReadonlyArray<string>;
+  readonly current: string | undefined;
+}
+
+/**
+ * The session's live thought levels for its current model, keyed to the
+ * picker's slug. Fewer than two levels leave nothing to pick.
+ */
+export function zcodeModelThoughtLevels(
+  config: ZCodeSchema.SessionConfigState | null,
+): ZcodeModelThoughtLevels | undefined {
+  if (config === null) return undefined;
+  const slug = zcodeSessionModelSlug(config);
+  const levels = config.thoughtLevels ?? [];
+  if (slug === undefined || levels.length < 2) return undefined;
+  const current =
     config.modelSelection?.options?.reasoningLevel ??
     (config.thought === "" ? undefined : config.thought);
-  return {
-    instanceId: input.instanceId,
-    model: `${reportedProviderId}/${modelId}`,
-    options: thought === undefined ? [] : [{ id: "reasoningEffort", value: thought }],
-  };
+  return { slug, levels, current };
+}
+
+/**
+ * Effort capabilities from observed thought levels: a `reasoningEffort`
+ * select descriptor whose options are the wire's own level ids.
+ */
+export function zcodeThoughtLevelCapabilities(
+  levels: ReadonlyArray<string>,
+  current: string | undefined,
+): ModelCapabilities {
+  const seen = new Set<string>();
+  const ids: string[] = [];
+  for (const level of levels) {
+    const id = level.trim();
+    if (id === "" || seen.has(id)) continue;
+    seen.add(id);
+    ids.push(id);
+  }
+  const preferred =
+    (current !== undefined && seen.has(current) ? current : undefined) ??
+    (seen.has(ZCODE_DEFAULT_REASONING_LEVEL) ? ZCODE_DEFAULT_REASONING_LEVEL : undefined) ??
+    ids[0];
+  return createModelCapabilities({
+    optionDescriptors: [
+      {
+        id: ZCODE_REASONING_EFFORT_OPTION_ID,
+        label: "Reasoning",
+        type: "select",
+        options: ids.map((id) => ({
+          id,
+          label: id,
+          ...(id === preferred ? { isDefault: true as const } : {}),
+        })),
+        ...(preferred === undefined ? {} : { currentValue: preferred }),
+      },
+    ],
+  });
+}
+
+/**
+ * Decorate a provider's model list with observed effort capabilities: slug
+ * matches adopt their observation, the "default" alias adopts the latest one
+ * (it follows the session's current model), and models that already carry
+ * descriptors keep them.
+ */
+export function zcodeModelsWithThoughtLevels(
+  models: ReadonlyArray<ServerProviderModel>,
+  capabilitiesBySlug: ReadonlyMap<string, ModelCapabilities>,
+  lastObserved: ModelCapabilities | undefined,
+  defaultModelSlug: string,
+): ReadonlyArray<ServerProviderModel> {
+  if (capabilitiesBySlug.size === 0) return models;
+  let changed = false;
+  const decorated = models.map((model) => {
+    if (model.capabilities?.optionDescriptors?.length) return model;
+    const capabilities =
+      model.slug === defaultModelSlug ? lastObserved : capabilitiesBySlug.get(model.slug);
+    if (capabilities === undefined) return model;
+    changed = true;
+    return { ...model, capabilities };
+  });
+  return changed ? decorated : models;
 }
 
 type PermissionOption = ZCodeSchema.PermissionRequestPayload["options"][number];

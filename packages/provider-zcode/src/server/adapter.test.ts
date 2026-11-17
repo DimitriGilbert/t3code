@@ -5,6 +5,7 @@ import type * as ZCodeSchema from "@t3tools/effect-zcode-protocol/schema";
 import type {
   OrchestrationV2ProviderThread,
   OrchestrationV2RuntimeRequest,
+  ServerProviderModel,
 } from "@t3tools/contracts";
 
 import { ZcodeSettings } from "../settings.ts";
@@ -13,12 +14,15 @@ const decodeZcodeSettings = Schema.decodeSync(ZcodeSettings);
 import { buildZcodeAppServerSpawnInput } from "./zcodeAppServer.ts";
 import {
   zcodeExecutionStateForRuntimePolicy,
+  zcodeModelThoughtLevels,
+  zcodeModelsWithThoughtLevels,
   zcodePermissionAnswer,
   zcodePermissionOptionForDecision,
   zcodeReportedModelSelection,
   zcodeRequestKindForTool,
   zcodeResolveModelSelection,
   zcodeSessionModeForRuntimeMode,
+  zcodeThoughtLevelCapabilities,
   zcodeTimelineMarkerText,
   zcodeToolCallItemStatus,
   zcodeToolItemKind,
@@ -97,6 +101,81 @@ it("reports the session model selection for nativeMetadata", () => {
   expect(
     zcodeReportedModelSelection({ config: null, instanceId: "zcode-test" as never }),
   ).toBeUndefined();
+});
+
+it("observes the session's thought levels for its current model", () => {
+  const config = {
+    provider: PROVIDER_ID,
+    model: MODEL_ID,
+    thought: "high",
+    thoughtLevels: ["low", "high"],
+    followupMode: "queue" as const,
+    mode: "build",
+  };
+  expect(zcodeModelThoughtLevels(config)).toEqual({
+    slug: `${PROVIDER_ID}/${MODEL_ID}`,
+    levels: ["low", "high"],
+    current: "high",
+  });
+  // A model with a single level leaves nothing to pick.
+  expect(zcodeModelThoughtLevels({ ...config, thoughtLevels: ["high"] })).toBeUndefined();
+  expect(zcodeModelThoughtLevels(null)).toBeUndefined();
+});
+
+it("builds reasoning-effort capabilities from observed thought levels", () => {
+  const capabilities = zcodeThoughtLevelCapabilities(["low", "", "high", "high"], "high");
+  expect(capabilities.optionDescriptors).toEqual([
+    {
+      id: "reasoningEffort",
+      label: "Reasoning",
+      type: "select",
+      options: [
+        { id: "low", label: "low" },
+        { id: "high", label: "high", isDefault: true },
+      ],
+      currentValue: "high",
+    },
+  ]);
+  // Without a current level the wire default (max) preselects when offered.
+  const defaulted = zcodeThoughtLevelCapabilities(["low", "high", "max"], undefined);
+  const defaultedDescriptor = defaulted.optionDescriptors?.[0];
+  assert.equal(defaultedDescriptor?.type, "select");
+  if (defaultedDescriptor?.type !== "select") return;
+  expect(defaultedDescriptor.currentValue).toBe("max");
+  expect(defaultedDescriptor.options).toEqual([
+    { id: "low", label: "low" },
+    { id: "high", label: "high" },
+    { id: "max", label: "max", isDefault: true },
+  ]);
+});
+
+it("decorates the model list with observed effort capabilities", () => {
+  const observed = zcodeThoughtLevelCapabilities(["low", "high"], "low");
+  const capabilitiesBySlug = new Map([[`${PROVIDER_ID}/${MODEL_ID}`, observed]]);
+  const models = [
+    { slug: "default", name: "Default", isCustom: false, capabilities: { optionDescriptors: [] } },
+    {
+      slug: `${PROVIDER_ID}/${MODEL_ID}`,
+      name: MODEL_ID,
+      isCustom: false,
+      capabilities: { optionDescriptors: [] },
+    },
+    {
+      slug: "other/model",
+      name: "other",
+      isCustom: false,
+      capabilities: { optionDescriptors: [] },
+    },
+  ] as never as ReadonlyArray<ServerProviderModel>;
+  const decorated = zcodeModelsWithThoughtLevels(models, capabilitiesBySlug, observed, "default");
+  expect(decorated[1]?.capabilities).toBe(observed);
+  // The default alias follows the session's current model.
+  expect(decorated[0]?.capabilities).toBe(observed);
+  // Unobserved models are untouched and the input stays intact.
+  expect(decorated[2]?.capabilities).toEqual({ optionDescriptors: [] });
+  expect(decorated[2]).toBe(models[2]);
+  // Nothing observed keeps the list identical.
+  expect(zcodeModelsWithThoughtLevels(models, new Map(), undefined, "default")).toBe(models);
 });
 
 it("resolves model slugs into wire model selections", () => {
@@ -773,11 +852,17 @@ it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer))(
             ),
           );
 
+        const thoughtLevelObservations = yield* Queue.unbounded<{
+          slug: string;
+          levels: ReadonlyArray<string>;
+          current: string | undefined;
+        }>();
         const adapter = yield* makeZcodeAdapterV2({
           instanceId: "zcode-test" as never,
           settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
           environment,
           openClient,
+          onModelThoughtLevels: (observation) => Queue.offer(thoughtLevelObservations, observation),
         });
         const runtime = yield* adapter
           .openSession({
@@ -846,6 +931,15 @@ it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer))(
         // readThreadSnapshot awaits the conversation's first-snapshot barrier;
         // the headers round-trip and the final deltas follow it.
         yield* runtime.readThreadSnapshot({ providerThread });
+        // The conversation snapshot's config carries the model's thought
+        // levels; the adapter forwards them so the driver can advertise the
+        // effort control for this model.
+        const observed = yield* Queue.takeAll(thoughtLevelObservations);
+        assert.deepEqual(observed.at(-1), {
+          slug: `${PROVIDER_ID}/${MODEL_ID}`,
+          levels: ["low", "high", "max"],
+          current: "low",
+        });
         yield* Deferred.await(turnTerminal);
         const st = yield* Ref.get(driver.state);
         const seen = yield* Ref.get(seenEventTypes);

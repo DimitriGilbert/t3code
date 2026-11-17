@@ -87,6 +87,7 @@ import {
   zcodeExecutionStateForRuntimePolicy,
   zcodeHookReviewPrompt,
   zcodeHookReviewTrustItemIds,
+  zcodeModelThoughtLevels,
   zcodeNativeItemId,
   zcodePermissionAnswer,
   zcodePermissionDeniedReason,
@@ -390,6 +391,15 @@ export interface ZcodeAdapterV2Options {
     workspaceId: string,
     state: ZCodeSchema.WorkspaceConfigState,
   ) => Effect.Effect<void>;
+  /**
+   * Receives the session's live thought levels for its current model so the
+   * driver can advertise a `reasoningEffort` option on the picker's model.
+   */
+  readonly onModelThoughtLevels?: (observation: {
+    readonly slug: string;
+    readonly levels: ReadonlyArray<string>;
+    readonly current: string | undefined;
+  }) => Effect.Effect<void>;
   /** Resolves a chat attachment to its stored path (ProviderHost seam). */
   readonly resolveAttachmentPath?: (attachment: ChatAttachment) => string | null;
   readonly resolveExtractedTextPath?:
@@ -2211,6 +2221,17 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
           }
         });
 
+        // Session configs carry the model's live thought levels; forwarding
+        // them lets the driver advertise the effort control for that model.
+        const publishModelThoughtLevels = Effect.fnUntraced(function* (
+          conversation: ZcodeConversation,
+        ) {
+          if (adapterOptions.onModelThoughtLevels === undefined) return;
+          const observation = zcodeModelThoughtLevels(conversation.config);
+          if (observation === undefined) return;
+          yield* adapterOptions.onModelThoughtLevels(observation);
+        });
+
         const applySnapshot = Effect.fnUntraced(function* (
           conversation: ZcodeConversation,
           snapshot: ZCodeSchema.ConversationSnapshot,
@@ -2226,6 +2247,7 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
           conversation.backgroundWorks = snapshot.backgroundWorks;
           conversation.subagents = snapshot.subagents;
           conversation.goal = snapshot.goal;
+          yield* publishModelThoughtLevels(conversation);
           for (const row of snapshot.rows.window) {
             conversation.rows.set(row.rowId, row);
           }
@@ -2341,7 +2363,10 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
             if (patch.queue !== undefined) {
               yield* inspectQueueForSteerFallback(conversation, patch.queue);
             }
-            if (patch.config !== undefined) conversation.config = patch.config;
+            if (patch.config !== undefined) {
+              conversation.config = patch.config;
+              yield* publishModelThoughtLevels(conversation);
+            }
             if (patch.usage !== undefined) conversation.usage = patch.usage;
             if (patch.backgroundWorks !== undefined) {
               conversation.backgroundWorks = patch.backgroundWorks;

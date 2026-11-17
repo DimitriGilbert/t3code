@@ -6,7 +6,11 @@
  *
  * @module provider-zcode/server/driver
  */
-import { AcpRegistryOperationError, ProviderSetupError } from "@t3tools/contracts";
+import {
+  AcpRegistryOperationError,
+  type ModelCapabilities,
+  ProviderSetupError,
+} from "@t3tools/contracts";
 import { ZcodeSettings } from "../settings.ts";
 
 import * as NodeCrypto from "node:crypto";
@@ -33,8 +37,10 @@ import {
   checkZcodeProviderStatus,
   enrichZcodeSnapshot,
   probeZcodeWorkspaceCatalog,
+  ZCODE_DEFAULT_MODEL_SLUG,
   zcodeSlashCommandsFromWorkspaceConfig,
 } from "./status.ts";
+import { zcodeModelsWithThoughtLevels, zcodeThoughtLevelCapabilities } from "./zcodeRows.ts";
 import { makeZcodeAuth } from "./auth.ts";
 import { buildZcodeAppServerSpawnInput, openZcodeAppServerClient } from "./zcodeAppServer.ts";
 import { ZCODE_PROVIDER } from "./driverKind.ts";
@@ -169,6 +175,10 @@ export const ZcodeDriver: ProviderDriver<ZcodeSettings, ZcodeDriverEnv> = {
     // configOptions.mode is not projected to optionDescriptors — the runtime
     // mode control already drives sendText.mode; a second selector is dead.
     const liveWorkspaceConfigs = new Map<string, ZCodeSchema.WorkspaceConfigState>();
+    // Thought levels observed per model slug; the last observation backs the
+    // "default" alias, which follows the session's current model.
+    const thoughtLevelCapabilities = new Map<string, ModelCapabilities>();
+    let lastThoughtLevelCapabilities: ModelCapabilities | undefined;
 
     const orchestrationAdapter = yield* makeZcodeAdapterV2({
       instanceId,
@@ -177,6 +187,15 @@ export const ZcodeDriver: ProviderDriver<ZcodeSettings, ZcodeDriverEnv> = {
       onWorkspaceConfig: (workspaceId, state) =>
         Effect.sync(() => {
           liveWorkspaceConfigs.set(workspaceId, state);
+        }),
+      onModelThoughtLevels: (observation) =>
+        Effect.sync(() => {
+          const capabilities = zcodeThoughtLevelCapabilities(
+            observation.levels,
+            observation.current,
+          );
+          thoughtLevelCapabilities.set(observation.slug, capabilities);
+          lastThoughtLevelCapabilities = capabilities;
         }),
       resolveAttachmentPath: host.resolveAttachmentPath,
       resolveExtractedTextPath: host.resolveExtractedTextPath,
@@ -323,8 +342,15 @@ export const ZcodeDriver: ProviderDriver<ZcodeSettings, ZcodeDriverEnv> = {
                 live !== undefined
                   ? zcodeSlashCommandsFromWorkspaceConfig(live.slashCommands)
                   : probed?.slashCommands;
+              const models = zcodeModelsWithThoughtLevels(
+                machineSnapshot.models,
+                thoughtLevelCapabilities,
+                lastThoughtLevelCapabilities,
+                ZCODE_DEFAULT_MODEL_SLUG,
+              );
               return {
                 ...machineSnapshot,
+                ...(models === machineSnapshot.models ? {} : { models }),
                 skills: probed?.skills ?? machineSnapshot.skills,
                 ...(slashCommands === undefined ? {} : { slashCommands }),
                 // A probe that never answered leaves command discovery pending.

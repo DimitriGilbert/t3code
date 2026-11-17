@@ -8,6 +8,11 @@ import * as Path from "effect/Path";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { migrationManifest, runMigrations } from "./Migrations.ts";
+import ThreadMessageSearch from "./Migrations/069_ThreadMessageSearch.ts";
+import WatchScreen from "./Migrations/099_WatchScreen.ts";
+import WatchNotifications from "./Migrations/100_WatchNotifications.ts";
+import WatchConnectors from "./Migrations/101_WatchConnectors.ts";
+import WatchConnectorVersioning from "./Migrations/102_WatchConnectorVersioning.ts";
 
 const v2Migrations = migrationManifest.filter(([id]) => id >= 55);
 const newerMigrationId = Math.max(...migrationManifest.map(([id]) => id)) + 1;
@@ -184,6 +189,49 @@ describe("runMigrations", () => {
         migrationManifest.filter(([id]) => id >= 70),
       );
       assert.deepStrictEqual(yield* history, migrationManifest);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
+  it.effect("upgrades a fork-legacy watch ledger to the merged numbering", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations({ toMigrationInclusive: 68 });
+      // The fork recorded watch at 69-72 and ThreadMessageSearch at 73 over the same schema.
+      yield* ThreadMessageSearch;
+      yield* WatchScreen;
+      yield* WatchNotifications;
+      yield* WatchConnectors;
+      yield* WatchConnectorVersioning;
+      yield* sql`
+        INSERT INTO effect_sql_migrations (migration_id, name) VALUES
+          (69, 'WatchScreen'), (70, 'WatchNotifications'), (71, 'WatchConnectors'),
+          (72, 'WatchConnectorVersioning'), (73, 'ThreadMessageSearch')
+      `;
+
+      assert.deepStrictEqual(
+        yield* runMigrations(),
+        migrationManifest.filter(([id]) => id >= 70),
+      );
+      assert.deepStrictEqual(yield* history, migrationManifest);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
+  it.effect("leaves a partial fork-legacy ledger to the guard", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations({ toMigrationInclusive: 68 });
+      yield* sql`
+        INSERT INTO effect_sql_migrations (migration_id, name) VALUES
+          (69, 'WatchScreen'), (70, 'WatchNotifications'), (71, 'WatchConnectors'),
+          (72, 'WatchConnectorVersioning')
+      `;
+      const before = yield* history;
+
+      const exit = yield* Effect.exit(runMigrations());
+
+      assert.isTrue(Exit.isFailure(exit));
+      assert.include(String(exit), "69_ThreadMessageSearch (recorded: WatchScreen)");
+      assert.deepStrictEqual(yield* history, before);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 

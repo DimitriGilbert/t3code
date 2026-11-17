@@ -393,7 +393,8 @@ export interface ZcodeAdapterV2Options {
   ) => Effect.Effect<void>;
   /**
    * Receives the session's live thought levels for its current model so the
-   * driver can advertise a `reasoningEffort` option on the picker's model.
+   * driver can refine the `reasoningEffort` option every model already
+   * advertises statically.
    */
   readonly onModelThoughtLevels?: (observation: {
     readonly slug: string;
@@ -2222,7 +2223,7 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
         });
 
         // Session configs carry the model's live thought levels; forwarding
-        // them lets the driver advertise the effort control for that model.
+        // them lets the driver refine the statically advertised levels.
         const publishModelThoughtLevels = Effect.fnUntraced(function* (
           conversation: ZcodeConversation,
         ) {

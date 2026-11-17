@@ -175,8 +175,9 @@ export const ZcodeDriver: ProviderDriver<ZcodeSettings, ZcodeDriverEnv> = {
     // configOptions.mode is not projected to optionDescriptors — the runtime
     // mode control already drives sendText.mode; a second selector is dead.
     const liveWorkspaceConfigs = new Map<string, ZCodeSchema.WorkspaceConfigState>();
-    // Thought levels observed per model slug; the last observation backs the
-    // "default" alias, which follows the session's current model.
+    // Session-observed thought levels refine the static descriptor every
+    // model already carries; the latest observation also backs the "default"
+    // alias, which follows the session's current model.
     const thoughtLevelCapabilities = new Map<string, ModelCapabilities>();
     let lastThoughtLevelCapabilities: ModelCapabilities | undefined;
 

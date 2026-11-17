@@ -8,7 +8,6 @@
  */
 import {
   type CustomModelSetting,
-  type ModelCapabilities,
   type ServerProviderAuth,
   type ServerProviderModel,
   type ServerProviderSkill,
@@ -29,7 +28,6 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import { createModelCapabilities } from "@t3tools/shared/model";
 import { resolveCommandPath, resolveSpawnCommand } from "@t3tools/shared/shell";
 
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
@@ -57,6 +55,7 @@ import {
   type ZcodeAppServerClientOpener,
 } from "./zcodeAppServer.ts";
 import { discoverZcodeModels } from "./zcodeCredentials.ts";
+import { ZCODE_STATIC_THOUGHT_LEVEL_CAPABILITIES } from "./zcodeRows.ts";
 
 const ZCODE_PRESENTATION = {
   displayName: "ZCode",
@@ -65,9 +64,6 @@ const ZCODE_PRESENTATION = {
   showInteractionModeToggle: true,
   supportedRuntimeModes: ["approval-required", "auto-accept-edits", "auto", "full-access"],
 } as const;
-const EMPTY_CAPABILITIES: ModelCapabilities = createModelCapabilities({
-  optionDescriptors: [],
-});
 
 const VERSION_PROBE_TIMEOUT_MS = 4_000;
 // `zcode app-server --stdio` can be slow to reach storage-ready on
@@ -88,7 +84,7 @@ const ZCODE_BUILT_IN_MODELS: ReadonlyArray<ServerProviderModel> = [
     name: "Default",
     isCustom: false,
     isDefault: true,
-    capabilities: EMPTY_CAPABILITIES,
+    capabilities: ZCODE_STATIC_THOUGHT_LEVEL_CAPABILITIES,
   },
 ];
 
@@ -124,7 +120,11 @@ function zcodeModelsFromSettings(
   customModels: ReadonlyArray<CustomModelSetting> | undefined,
   builtInModels: ReadonlyArray<ServerProviderModel> = ZCODE_BUILT_IN_MODELS,
 ): ReadonlyArray<ServerProviderModel> {
-  return providerModelsFromSettings(builtInModels, customModels ?? [], EMPTY_CAPABILITIES);
+  return providerModelsFromSettings(
+    builtInModels,
+    customModels ?? [],
+    ZCODE_STATIC_THOUGHT_LEVEL_CAPABILITIES,
+  );
 }
 
 export const buildInitialZcodeProviderSnapshot = Effect.fn("buildInitialZcodeProviderSnapshot")(
@@ -310,7 +310,7 @@ function zcodeModelsFromWorkspaceOptions(
         slug,
         name: nonEmptyTrimmed(candidate.name) ?? slug,
         isCustom: false,
-        capabilities: EMPTY_CAPABILITIES,
+        capabilities: ZCODE_STATIC_THOUGHT_LEVEL_CAPABILITIES,
       });
       if (models.length >= 256) return models;
     }
@@ -626,7 +626,7 @@ export const checkZcodeProviderStatus = Effect.fn("checkZcodeProviderStatus")(fu
           slug: model.slug,
           name: model.name,
           isCustom: false,
-          capabilities: EMPTY_CAPABILITIES,
+          capabilities: ZCODE_STATIC_THOUGHT_LEVEL_CAPABILITIES,
         }))
       : (probe?.models ?? []);
   const models =

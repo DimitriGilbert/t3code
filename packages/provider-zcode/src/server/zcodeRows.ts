@@ -439,6 +439,14 @@ function zcodeSessionModelSlug(config: ZCodeSchema.SessionConfigState): string |
 /** Option id the composer's traits picker reads for reasoning effort (Codex parity). */
 export const ZCODE_REASONING_EFFORT_OPTION_ID = "reasoningEffort";
 
+/**
+ * Thought levels pinned from captured zcode wire: every session snapshot in
+ * the replay fixtures (zcode_basic_turn, zcode_model_switch, …) reports
+ * exactly this set for both GLM-5.3 and GLM-5.3-Turbo, with `max` as the
+ * wire default.
+ */
+const ZCODE_THOUGHT_LEVELS: ReadonlyArray<string> = ["low", "high", "max"];
+
 export interface ZcodeModelThoughtLevels {
   readonly slug: string;
   readonly levels: ReadonlyArray<string>;
@@ -447,7 +455,8 @@ export interface ZcodeModelThoughtLevels {
 
 /**
  * The session's live thought levels for its current model, keyed to the
- * picker's slug. Fewer than two levels leave nothing to pick.
+ * picker's slug. Any non-empty list refines the static levels the model
+ * already advertises.
  */
 export function zcodeModelThoughtLevels(
   config: ZCodeSchema.SessionConfigState | null,
@@ -455,7 +464,7 @@ export function zcodeModelThoughtLevels(
   if (config === null) return undefined;
   const slug = zcodeSessionModelSlug(config);
   const levels = config.thoughtLevels ?? [];
-  if (slug === undefined || levels.length < 2) return undefined;
+  if (slug === undefined || levels.length === 0) return undefined;
   const current =
     config.modelSelection?.options?.reasoningLevel ??
     (config.thought === "" ? undefined : config.thought);
@@ -463,8 +472,8 @@ export function zcodeModelThoughtLevels(
 }
 
 /**
- * Effort capabilities from observed thought levels: a `reasoningEffort`
- * select descriptor whose options are the wire's own level ids.
+ * Effort capabilities for a thought-level list (pinned or session-observed):
+ * a `reasoningEffort` select descriptor whose options are the given level ids.
  */
 export function zcodeThoughtLevelCapabilities(
   levels: ReadonlyArray<string>,
@@ -500,10 +509,18 @@ export function zcodeThoughtLevelCapabilities(
 }
 
 /**
- * Decorate a provider's model list with observed effort capabilities: slug
- * matches adopt their observation, the "default" alias adopts the latest one
- * (it follows the session's current model), and models that already carry
- * descriptors keep them.
+ * The effort capabilities every zcode model always advertises (Codex parity):
+ * a static `reasoningEffort` select over the pinned levels, before any
+ * session has reported its live set.
+ */
+export const ZCODE_STATIC_THOUGHT_LEVEL_CAPABILITIES: ModelCapabilities =
+  zcodeThoughtLevelCapabilities(ZCODE_THOUGHT_LEVELS, ZCODE_DEFAULT_REASONING_LEVEL);
+
+/**
+ * Refine a provider's model list with session-observed effort capabilities:
+ * slug matches adopt the wire's live levels and current value, and the
+ * "default" alias follows the latest observation (it tracks the session's
+ * current model). Unobserved models keep the static descriptor untouched.
  */
 export function zcodeModelsWithThoughtLevels(
   models: ReadonlyArray<ServerProviderModel>,
@@ -514,7 +531,6 @@ export function zcodeModelsWithThoughtLevels(
   if (capabilitiesBySlug.size === 0) return models;
   let changed = false;
   const decorated = models.map((model) => {
-    if (model.capabilities?.optionDescriptors?.length) return model;
     const capabilities =
       model.slug === defaultModelSlug ? lastObserved : capabilitiesBySlug.get(model.slug);
     if (capabilities === undefined) return model;

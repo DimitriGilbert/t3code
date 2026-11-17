@@ -12,6 +12,7 @@ import { ZcodeSettings } from "../settings.ts";
 
 const decodeZcodeSettings = Schema.decodeSync(ZcodeSettings);
 import { buildZcodeAppServerSpawnInput } from "./zcodeAppServer.ts";
+import { buildInitialZcodeProviderSnapshot } from "./status.ts";
 import {
   zcodeExecutionStateForRuntimePolicy,
   zcodeModelThoughtLevels,
@@ -27,6 +28,7 @@ import {
   zcodeToolCallItemStatus,
   zcodeToolItemKind,
   zcodeTurnItemStatusForText,
+  ZCODE_STATIC_THOUGHT_LEVEL_CAPABILITIES,
 } from "./zcodeRows.ts";
 
 it("defaults the spawn command to `zcode app-server --stdio`", () => {
@@ -117,10 +119,45 @@ it("observes the session's thought levels for its current model", () => {
     levels: ["low", "high"],
     current: "high",
   });
-  // A model with a single level leaves nothing to pick.
-  expect(zcodeModelThoughtLevels({ ...config, thoughtLevels: ["high"] })).toBeUndefined();
+  // Any non-empty observation refines the static levels.
+  expect(zcodeModelThoughtLevels({ ...config, thoughtLevels: ["high"] })).toEqual({
+    slug: `${PROVIDER_ID}/${MODEL_ID}`,
+    levels: ["high"],
+    current: "high",
+  });
+  expect(zcodeModelThoughtLevels({ ...config, thoughtLevels: [] })).toBeUndefined();
   expect(zcodeModelThoughtLevels(null)).toBeUndefined();
 });
+
+it("advertises static reasoning-effort levels before any session observation", () => {
+  // The picker only renders an effort control for a model whose capabilities
+  // carry this descriptor; it must exist with no live session to report
+  // levels (Codex parity), pinned to the levels captured on the wire.
+  expect(ZCODE_STATIC_THOUGHT_LEVEL_CAPABILITIES.optionDescriptors).toEqual([
+    {
+      id: "reasoningEffort",
+      label: "Reasoning",
+      type: "select",
+      options: [
+        { id: "low", label: "low" },
+        { id: "high", label: "high" },
+        { id: "max", label: "max", isDefault: true },
+      ],
+      currentValue: "max",
+    },
+  ]);
+});
+
+it.effect("exposes the effort descriptor on a fresh provider snapshot", () =>
+  Effect.gen(function* () {
+    const snapshot = yield* buildInitialZcodeProviderSnapshot(decodeZcodeSettings({}));
+    expect(snapshot.models).toHaveLength(1);
+    // Zero sessions observed: the static descriptor stands on its own.
+    expect(snapshot.models[0]?.capabilities?.optionDescriptors).toEqual(
+      ZCODE_STATIC_THOUGHT_LEVEL_CAPABILITIES.optionDescriptors,
+    );
+  }),
+);
 
 it("builds reasoning-effort capabilities from observed thought levels", () => {
   const capabilities = zcodeThoughtLevelCapabilities(["low", "", "high", "high"], "high");
@@ -149,32 +186,37 @@ it("builds reasoning-effort capabilities from observed thought levels", () => {
   ]);
 });
 
-it("decorates the model list with observed effort capabilities", () => {
+it("refines the model list's static effort capabilities with observations", () => {
   const observed = zcodeThoughtLevelCapabilities(["low", "high"], "low");
   const capabilitiesBySlug = new Map([[`${PROVIDER_ID}/${MODEL_ID}`, observed]]);
   const models = [
-    { slug: "default", name: "Default", isCustom: false, capabilities: { optionDescriptors: [] } },
+    {
+      slug: "default",
+      name: "Default",
+      isCustom: false,
+      capabilities: ZCODE_STATIC_THOUGHT_LEVEL_CAPABILITIES,
+    },
     {
       slug: `${PROVIDER_ID}/${MODEL_ID}`,
       name: MODEL_ID,
       isCustom: false,
-      capabilities: { optionDescriptors: [] },
+      capabilities: ZCODE_STATIC_THOUGHT_LEVEL_CAPABILITIES,
     },
     {
       slug: "other/model",
       name: "other",
       isCustom: false,
-      capabilities: { optionDescriptors: [] },
+      capabilities: ZCODE_STATIC_THOUGHT_LEVEL_CAPABILITIES,
     },
   ] as never as ReadonlyArray<ServerProviderModel>;
   const decorated = zcodeModelsWithThoughtLevels(models, capabilitiesBySlug, observed, "default");
   expect(decorated[1]?.capabilities).toBe(observed);
   // The default alias follows the session's current model.
   expect(decorated[0]?.capabilities).toBe(observed);
-  // Unobserved models are untouched and the input stays intact.
-  expect(decorated[2]?.capabilities).toEqual({ optionDescriptors: [] });
+  // Unobserved models keep the static descriptor, untouched.
+  expect(decorated[2]?.capabilities).toBe(ZCODE_STATIC_THOUGHT_LEVEL_CAPABILITIES);
   expect(decorated[2]).toBe(models[2]);
-  // Nothing observed keeps the list identical.
+  // Nothing observed keeps the list identical — the static descriptor stands.
   expect(zcodeModelsWithThoughtLevels(models, new Map(), undefined, "default")).toBe(models);
 });
 
@@ -932,7 +974,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer))(
         // the headers round-trip and the final deltas follow it.
         yield* runtime.readThreadSnapshot({ providerThread });
         // The conversation snapshot's config carries the model's thought
-        // levels; the adapter forwards them so the driver can advertise the
+        // levels; the adapter forwards them so the driver can refine the
         // effort control for this model.
         const observed = yield* Queue.takeAll(thoughtLevelObservations);
         assert.deepEqual(observed.at(-1), {

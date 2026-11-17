@@ -807,8 +807,15 @@ it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer))(
           } as never,
         });
         const seenEventTypes = yield* Ref.make<Array<string>>([]);
+        // The terminal event is the drain milestone: the transcript's last
+        // frame is gated behind the runtime-headers round-trip, so awaiting it
+        // beats blind yield batches, which starve under parallel runners.
+        const turnTerminal = yield* Deferred.make<void>();
         yield* Stream.runForEach(runtime.events, (event) =>
-          Ref.update(seenEventTypes, (acc) => [...acc, event.type]),
+          Effect.gen(function* () {
+            yield* Ref.update(seenEventTypes, (acc) => [...acc, event.type]);
+            if (event.type === "turn.terminal") yield* Deferred.succeed(turnTerminal, undefined);
+          }),
         ).pipe(Effect.forkScoped);
         yield* runtime.startTurn({
           appThread: {} as never,
@@ -836,10 +843,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer))(
             cwd: "/tmp/ws",
           } as never,
         });
-        // readThreadSnapshot awaits the conversation's first-snapshot
-        // barrier, so the emitted frames are fully drained by here.
+        // readThreadSnapshot awaits the conversation's first-snapshot barrier;
+        // the headers round-trip and the final deltas follow it.
         yield* runtime.readThreadSnapshot({ providerThread });
-        for (let i = 0; i < 100; i += 1) yield* Effect.yieldNow;
+        yield* Deferred.await(turnTerminal);
         const st = yield* Ref.get(driver.state);
         const seen = yield* Ref.get(seenEventTypes);
         assert.isNull(st.failure, JSON.stringify(st.failure));

@@ -790,6 +790,7 @@ export function WatchScreen() {
 
   // Only a supported screen consumes queued intents — registering while
   // gated off would flush (and discard) actions meant for a real mount.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes this screen's handler to the queued watch UI-intent registry once the screen is supported
   useEffect(() => {
     if (!watchSupported) return;
     return onWatchUiAction(handleUiAction);
@@ -797,6 +798,7 @@ export function WatchScreen() {
 
   // While editing, Escape exits edit mode; the shell-level `/watch` escape
   // observer then sees the key as consumed and does not navigate back.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers the editing Escape keybinding through the command registry so the shell-level /watch observer sees the key consumed
   useEffect(() => {
     if (!editing) return;
     return registerCommands(

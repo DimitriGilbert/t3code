@@ -110,9 +110,11 @@ export function WatchNotificationCoordinator() {
   useEffect(() => {
     const activeIds = new Set<string>(environmentIds);
     const count = pending.current.size;
-    for (const [tag, { environmentId, notification }] of pending.current) {
-      if (activeIds.has(environmentId)) continue;
-      notification.close();
+    const stale = [...pending.current];
+    for (const entry of stale) {
+      const [tag, record] = entry;
+      if (activeIds.has(record.environmentId)) continue;
+      record.notification.close();
       pending.current.delete(tag);
     }
     if (count !== pending.current.size) {

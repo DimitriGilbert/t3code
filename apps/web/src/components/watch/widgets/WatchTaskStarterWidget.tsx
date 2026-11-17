@@ -131,6 +131,7 @@ export function WatchTaskStarterWidget(props: {
   // is in flight, so a warm revisit doesn't gate Start on a refetch.
   const workspaceRoot = project?.workspaceRoot ?? null;
   const liveIsGitRepo = gitStatusQuery.data?.isRepo;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- writes the resolved git status into the composer's checkout memory so a warm revisit need not wait on a refetch
   useEffect(() => {
     if (workspaceRoot !== null && liveIsGitRepo !== undefined) {
       rememberCheckoutIsRepo(props.environmentId, workspaceRoot, liveIsGitRepo);
@@ -156,15 +157,15 @@ export function WatchTaskStarterWidget(props: {
     model !== null &&
     prompt.trim() !== "";
 
-  const onStart = async () => {
+  const onStart = () => {
     if (!canStart || project === null || provider === null || model === null) return;
     const text = prompt.trim();
     const title = taskTitleFromPrompt(text);
     const threadId = newThreadId();
     const selection: ModelSelection = { instanceId: provider.instanceId, model: model.slug };
-    const createdAt = new Date().toISOString();
     setStarting(true);
-    try {
+    const run = async () => {
+      const createdAt = new Date().toISOString();
       // Composer defaults: project override → environment → t3.json →
       // built-in "local", with the new-project-folder carve-out. The file
       // read only happens when the settings tiers defer to it.
@@ -247,9 +248,8 @@ export function WatchTaskStarterWidget(props: {
         title: "Could not start the task",
         description: error instanceof Error ? error.message : "The start request failed.",
       });
-    } finally {
-      setStarting(false);
-    }
+    };
+    void run().finally(() => setStarting(false));
   };
 
   if (projects.length === 0) {

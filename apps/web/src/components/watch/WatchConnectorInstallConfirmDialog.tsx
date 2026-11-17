@@ -387,11 +387,13 @@ export function WatchConnectorInstallConfirmDialog(props: {
   // before the auto-prepare below reads the ref — covering the close-then-
   // reopen-same-request case the render-phase reset cannot reach. The effect
   // body deliberately only touches the ref; `requestId` is the trigger.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the prepare-attempted ref when the request changes so a close-and-reopen of the same request can auto-prepare again
   useEffect(() => {
     prepareAttemptedRef.current = null;
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- the body only touches the ref; requestId is the intentional trigger
   }, [requestId]);
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- runs the connector install prepare request once per requestId, recording the attempt in a ref so it never refires
   useEffect(() => {
     if (
       requestId === null ||

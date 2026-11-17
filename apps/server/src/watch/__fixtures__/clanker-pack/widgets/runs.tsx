@@ -38,10 +38,12 @@ const snapshotRuns = (item: unknown): ClankerRun[] => {
 
 const view = () =>
   (
+    // oxlint-disable-next-line react/style-prop-object -- pack widget dialect: the app-bridge prelude applies string styles through element.style.cssText
     <div style="font:12px/1.4 monospace;padding:8px">
       {waiting ? <div>Awaiting clanker data…</div> : null}
       {lastError !== null ? <div>Error: {lastError}</div> : null}
       {runs.map((run) => (
+        // oxlint-disable-next-line react/style-prop-object -- pack widget dialect: the app-bridge prelude applies string styles through element.style.cssText
         <div key={run.runId} style="display:flex;gap:8px;padding:2px 0">
           <span>{run.runId}</span>
           <span>{run.status}</span>

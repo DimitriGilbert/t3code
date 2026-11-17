@@ -159,6 +159,7 @@ export function WatchWidgetSettingsForm(props: {
       ? document.activeElement
       : null,
   );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- returns focus to the element that opened the configure surface when the form unmounts
   useEffect(
     () => () => {
       restoreFocus?.focus({ preventScroll: true });

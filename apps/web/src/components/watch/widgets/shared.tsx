@@ -62,6 +62,7 @@ export function WatchElapsed(props: { readonly startedAt: string | null }) {
   const textRef = useRef<HTMLSpanElement | null>(null);
   const startedAt = props.startedAt;
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- ticks a one-second interval that writes the elapsed readout straight into the text node, with zero React commits per tick
   useEffect(() => {
     const node = textRef.current;
     if (node === null) return;

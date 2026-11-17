@@ -93,9 +93,11 @@ export function WatchAppWidget(props: {
   // through a ref and the report itself fires exactly once on mount/unmount
   // (the widget instance is keyed by id in the parent stack).
   const visibilityRef = useRef(props.onVisibilityChange);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the visibility callback ref in step with the caller's fresh closure so the mount report below fires once per mount, not per render
   useEffect(() => {
     visibilityRef.current = props.onVisibilityChange;
   }, [props.onVisibilityChange]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the page's mount registry this widget holds a seat while mounted and releases it on unmount
   useEffect(() => {
     visibilityRef.current(true);
     return () => visibilityRef.current(false);
@@ -185,6 +187,7 @@ function WatchAppArtifactBody(props: {
   } | null>(null);
 
   const artifactHash = record?.status === "ready" ? record.artifactHash : null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- fetches the widget artifact bundle from the server once per published artifactHash, dropping stale resolves
   useEffect(() => {
     if (artifactHash === null) return;
     let cancelled = false;

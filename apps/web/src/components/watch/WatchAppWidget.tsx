@@ -104,6 +104,7 @@ export function WatchAppWidget(props: {
   // The ref syncs ahead of the observer effect, which re-runs only when the
   // widget identity changes.
   const onVisibilityChangeRef = useRef(props.onVisibilityChange);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the visibility callback ref in step with the caller's fresh closure so the observer below never resubscribes per render
   useEffect(() => {
     onVisibilityChangeRef.current = props.onVisibilityChange;
   });
@@ -112,6 +113,7 @@ export function WatchAppWidget(props: {
   // region gives it a real box even while the body renders nothing, so the
   // registry hears every enter/leave regardless of mount state. Cleanup
   // reports hidden — an unmounted widget must not hold a mount seat.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- observes the filling wrapper with IntersectionObserver and reports enter/leave to the mount registry; cleanup releases the seat
   useEffect(() => {
     const element = rootRef.current;
     if (element === null) return;
@@ -210,9 +212,11 @@ function WatchAppArtifactBody(props: {
   // changes identity every render, so the ref carries it and the effect keys
   // on the record alone — a re-render must not clear-and-re-report.
   const onRecordRef = useRef(props.onRecord);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the record callback ref in step with the caller's fresh closure so a re-render must not clear-and-re-report
   useEffect(() => {
     onRecordRef.current = props.onRecord;
   });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reports the resolved widget record to the host chrome through the ref and clears it on unmount so its menu never offers a stale "View source"
   useEffect(() => {
     onRecordRef.current(record === undefined ? null : record);
     // Unmounting (evicted, removed, or a later failed resolution) clears the
@@ -229,6 +233,7 @@ function WatchAppArtifactBody(props: {
   } | null>(null);
 
   const artifactHash = record?.status === "ready" ? record.artifactHash : null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- fetches the widget artifact bundle from the server once per published artifactHash, dropping stale resolves
   useEffect(() => {
     if (artifactHash === null) return;
     let cancelled = false;

@@ -212,6 +212,7 @@ export function WatchBoard(props: {
   // listener performs the cancel; marking the event handled is enough. The
   // boolean dep keeps candidate churn from re-registering the listener.
   const gestureActive = interaction !== null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers a capture-phase document keydown while a gesture is in flight so Escape cancels it without exiting edit mode
   useEffect(() => {
     if (!gestureActive) return;
     const onKeyDown = (event: KeyboardEvent) => {

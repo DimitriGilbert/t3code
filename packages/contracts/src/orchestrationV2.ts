@@ -273,6 +273,9 @@ export type OrchestrationV2ContextTransfer = typeof OrchestrationV2ContextTransf
 
 export const OrchestrationV2SessionCapabilities = Schema.Struct({
   supportsMultipleProviderThreadsPerSession: Schema.Boolean,
+  // The session's process binds to the workspace it opened with (zcode's app-server),
+  // so the orchestrator derives the shared session id per cwd instead of per instance.
+  bindsSessionToCwd: Schema.optional(Schema.Boolean),
   supportsModelSwitchInSession: Schema.Boolean,
   supportsProviderSwitchingViaHandoff: Schema.Boolean,
   supportsRuntimeModeSwitchInSession: Schema.Boolean,

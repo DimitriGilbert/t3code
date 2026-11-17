@@ -6,5 +6,9 @@
  * @module provider-zcode/server
  */
 export { ZCODE_DEFAULT_INSTANCE_ID, ZCODE_PROVIDER } from "./server/driverKind.ts";
-export { ZcodeAdapterV2Driver, type ZcodeAdapterV2DriverEnv } from "./server/adapter.ts";
+export {
+  ZcodeAdapterV2Driver,
+  type ZcodeAdapterV2DriverEnv,
+  ZcodeProviderCapabilitiesV2,
+} from "./server/adapter.ts";
 export { ZcodeDriver, type ZcodeDriverEnv } from "./server/driver.ts";

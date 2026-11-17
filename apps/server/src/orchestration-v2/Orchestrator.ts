@@ -1631,25 +1631,31 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ),
     );
 
-  const providerSessionIdFor = (input: {
+  const providerSessionIdFor = Effect.fn("Orchestrator.providerSessionIdFor")(function* (input: {
     readonly adapter: ProviderAdapter.ProviderAdapterV2["Service"];
     readonly providerInstanceId: ProviderInstanceId;
-    readonly threadId: ThreadId;
-  }) =>
-    input.adapter.getCapabilities().pipe(
-      Effect.flatMap((capabilities) =>
-        capabilities.sessions.supportsMultipleProviderThreadsPerSession
-          ? Effect.succeed(
-              idAllocator.derive.providerSession({
-                providerInstanceId: input.providerInstanceId,
-              }),
-            )
-          : idAllocator.allocate.providerSession({
-              providerInstanceId: input.providerInstanceId,
-              threadId: input.threadId,
-            }),
-      ),
-    );
+    readonly thread: OrchestrationV2AppThread;
+    readonly modelSelection: ModelSelection;
+  }) {
+    const capabilities = yield* input.adapter.getCapabilities();
+    if (!capabilities.sessions.supportsMultipleProviderThreadsPerSession) {
+      return yield* idAllocator.allocate.providerSession({
+        providerInstanceId: input.providerInstanceId,
+        threadId: input.thread.id,
+      });
+    }
+    const cwd =
+      capabilities.sessions.bindsSessionToCwd === true
+        ? (yield* runtimePolicy.resolve({
+            thread: input.thread,
+            modelSelection: input.modelSelection,
+          })).cwd
+        : null;
+    return idAllocator.derive.providerSession({
+      providerInstanceId: input.providerInstanceId,
+      ...(cwd === null ? {} : { cwd }),
+    });
+  });
 
   const makeEvent =
     /* This helper runs for individual orchestration events; the enclosing operation owns the span. */
@@ -2895,7 +2901,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             providerSessionIdFor({
               adapter,
               providerInstanceId: queuedRun.providerInstanceId,
-              threadId,
+              thread: projection.thread,
+              modelSelection: queuedRun.modelSelection,
             }),
           ),
           Effect.mapError(
@@ -6401,7 +6408,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           providerSessionIdFor({
             adapter: targetAdapter,
             providerInstanceId: input.modelSelection.instanceId,
-            threadId: input.command.threadId,
+            thread: input.projection.thread,
+            modelSelection: input.modelSelection,
           }),
         ));
       const targetProviderThreadBase: OrchestrationV2ProviderThread =
@@ -7993,7 +8001,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           providerSessionIdFor({
             adapter,
             providerInstanceId: modelSelection.instanceId,
-            threadId: command.threadId,
+            thread: projection.thread,
+            modelSelection,
           }),
         ));
       const providerThreadId =
@@ -8430,7 +8439,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         providerSessionIdFor({
           adapter,
           providerInstanceId: modelSelection.instanceId,
-          threadId: command.threadId,
+          thread: projection.thread,
+          modelSelection,
         }),
       ));
     const existingProviderSession = projection.providerSessions.find(

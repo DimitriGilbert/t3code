@@ -120,6 +120,9 @@ const ASSISTANT_FLUSH_MS = 50;
 export const ZcodeProviderCapabilitiesV2 = {
   sessions: {
     supportsMultipleProviderThreadsPerSession: true,
+    // The app-server process and its workspace id are fixed at openSession, so
+    // threads in another directory must not reuse this session.
+    bindsSessionToCwd: true,
     supportsModelSwitchInSession: true,
     supportsProviderSwitchingViaHandoff: false,
     supportsRuntimeModeSwitchInSession: true,

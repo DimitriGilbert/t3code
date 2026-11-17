@@ -525,10 +525,7 @@ const RootStackConfig = createWorkspaceStackNavigator({
     Watch: createNativeStackScreen({
       screen: WatchRouteScreen,
       linking: "watch",
-      options: {
-        ...DETAIL_HEADER_OPTIONS,
-        title: "Watch",
-      },
+      options: pageRoute({ title: "Watch" }),
     }),
     PullRequest: createNativeStackScreen({
       screen: PullRequestRouteScreen,

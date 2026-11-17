@@ -78,6 +78,10 @@ describe("V2 preview upgrade", () => {
         [96, "RepairStaleTitleRegeneration"],
         [97, "IssueTrackerBindings"],
         [98, "ActiveShellIndexIndexes"],
+        [99, "WatchScreen"],
+        [100, "WatchNotifications"],
+        [101, "WatchConnectors"],
+        [102, "WatchConnectorVersioning"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
       assert.deepStrictEqual(yield* sql`SELECT * FROM orchestration_v2_legacy_imports`, imports);
@@ -199,6 +203,10 @@ describe("V2 preview upgrade", () => {
         [96, "RepairStaleTitleRegeneration"],
         [97, "IssueTrackerBindings"],
         [98, "ActiveShellIndexIndexes"],
+        [99, "WatchScreen"],
+        [100, "WatchNotifications"],
+        [101, "WatchConnectors"],
+        [102, "WatchConnectorVersioning"],
       ]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );

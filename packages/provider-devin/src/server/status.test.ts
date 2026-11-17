@@ -3,8 +3,10 @@ import { expect, it } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as EffectAcpErrors from "effect-acp/errors";
 import type * as EffectAcpSchema from "effect-acp/compat";
 
@@ -80,7 +82,7 @@ const readyRuntime = (commands: ReadonlyArray<EffectAcpSchema.AvailableCommand>)
     }),
 });
 
-it.layer(NodeServices.layer)("Devin status", (it) => {
+it.layer(Layer.mergeAll(NodeServices.layer, SecureRandom.layerWebCrypto))("Devin status", (it) => {
   it.effect("reports disabled without probing the CLI", () =>
     Effect.gen(function* () {
       const snapshot = yield* checkDevinProviderStatus(settings({}), { PATH: "" });

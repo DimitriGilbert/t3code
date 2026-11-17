@@ -443,7 +443,11 @@ describe("FxAdapterV2", () => {
             agentInfo: { name: "fx", title: "fx", version: "0.0.13" },
             authMethods: [],
           }),
-          outbound("session/new", { cwd: "<workspace>", mcpServers: "<any>" }),
+          outbound("session/new", {
+            cwd: "<workspace>",
+            mcpServers: "<any>",
+            _meta: { fx: { profileMcpServers: true } },
+          }),
           answer("session/new", fxSession({ model: FX_DEFAULT_MODEL, modes: FX_0_0_13_MODES })),
           ...setConfig(
             "mode",

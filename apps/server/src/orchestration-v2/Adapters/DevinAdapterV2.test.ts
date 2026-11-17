@@ -107,7 +107,6 @@ describe("DevinAdapterV2", () => {
     assert.isTrue(DevinProviderCapabilitiesV2.subagents.emitsSubagentLifecycle);
     assert.isTrue(DevinProviderCapabilitiesV2.checkpointing.providerCanReadConversationSnapshot);
     assert.isTrue(DevinProviderCapabilitiesV2.planning.emitsProposedPlan);
-    assert.isTrue(flavor.preferResumeSession);
     assert.isTrue(flavor.supportsCompaction);
     assert.isTrue(flavor.supportsImagePrompts);
   });

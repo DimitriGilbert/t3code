@@ -63,6 +63,7 @@ const REASON_ICON: Record<WatchAttentionReason, typeof TriangleAlertIcon> = {
 };
 
 function SnoozeMenu(props: {
+  readonly environmentId: EnvironmentId;
   readonly timestampFormat: TimestampFormat;
   readonly onSnooze: (until: string) => void;
 }) {
@@ -74,7 +75,9 @@ function SnoozeMenu(props: {
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        if (next) setPresets(resolveSnoozePresets(new Date(), props.timestampFormat));
+        if (next) {
+          setPresets(resolveSnoozePresets(new Date(), props.timestampFormat, props.environmentId));
+        }
       }}
     >
       <Tooltip>
@@ -190,6 +193,7 @@ function AttentionRow(props: {
           </Tooltip>
         ) : props.snoozeSupported && props.canSnoozeThread ? (
           <SnoozeMenu
+            environmentId={props.environmentId}
             timestampFormat={props.timestampFormat}
             onSnooze={(until) => props.onSnooze(threadRef, until)}
           />

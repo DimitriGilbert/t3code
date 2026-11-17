@@ -802,7 +802,7 @@ const serverWsRpcs = Array.from(ServerWsCoreRpcGroup.requests.values());
 const SplitWsRpcGroup = RpcGroup.make(...serverWsRpcs.filter(isSplitWsRpc));
 const OtherWsRpcGroup = RpcGroup.make(...serverWsRpcs.filter(isOtherWsRpc));
 
-const layerWsWatchRpc = ServerWsWatchRpcGroup.toLayer(
+export const layerWsWatchRpc = ServerWsWatchRpcGroup.toLayer(
   Effect.gen(function* () {
     const watchPages = yield* WatchPageService.WatchPageService;
     const userNotifications = yield* UserNotificationService.UserNotificationService;

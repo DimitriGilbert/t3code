@@ -5,6 +5,7 @@ import type {
   WatchWidgetSourceRecord,
 } from "@t3tools/contracts";
 import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
 
 /**
  * The host side of the agent-authored watch-widget bridge: JSON-RPC 2.0 over
@@ -73,7 +74,10 @@ export interface WatchAppBridgeViolation {
 }
 
 /** Thrown by host callbacks to refuse a request with a message the widget can show. */
-export class WatchAppHostRefusal extends Error {}
+export class WatchAppHostRefusal extends Schema.TaggedError<WatchAppHostRefusal>()(
+  "WatchAppHostRefusal",
+  { message: Schema.String },
+) {}
 
 /**
  * The platform side of the bridge. `openSubscription` resolves once the feed is

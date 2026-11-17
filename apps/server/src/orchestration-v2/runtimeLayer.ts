@@ -317,13 +317,7 @@ const layerClankerRunExecutorProvided = ClankerRunService.layerExecutor.pipe(
   ),
 );
 const layerClankerRunProvided = ClankerRunService.layer.pipe(
-  Layer.provide(
-    Layer.mergeAll(
-      layerProjectService,
-      layerClankerWorkflowProvided,
-      layerClankerRunExecutorProvided,
-    ),
-  ),
+  Layer.provide(Layer.mergeAll(layerClankerWorkflowProvided, layerClankerRunExecutorProvided)),
 );
 const layerScheduledTaskProvided = ScheduledTaskService.layer.pipe(
   Layer.provide(
@@ -403,7 +397,7 @@ const layerMcpAppRequestsProvided = McpAppRequests.layer.pipe(
   ),
 );
 const layerUserNotificationsProvided = UserNotificationService.layer.pipe(
-  Layer.provide(Layer.mergeAll(layerEventSinkProvided, ProjectionStore.layer)),
+  Layer.provide(Layer.mergeAll(layerEventSink, ProjectionStore.layer)),
 );
 const layerWidgetTranspileProvided = WidgetTranspileService.layer.pipe(
   Layer.provide(WidgetTranspileService.layerTranspiler),

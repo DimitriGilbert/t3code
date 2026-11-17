@@ -82,6 +82,12 @@ import * as BackgroundPolicy from "./background/BackgroundPolicy.ts";
 import * as CheckpointDiffQuery from "./checkpointing/CheckpointDiffQuery.ts";
 import * as ClankerRunService from "./clanker/ClankerRunService.ts";
 import * as ClankerWorkflowService from "./clanker/ClankerWorkflowService.ts";
+import * as WatchPageService from "./watch/WatchPageService.ts";
+import * as WidgetTranspileService from "./watch/WidgetTranspileService.ts";
+import * as WatchWidgetTransferService from "./watch/WatchWidgetTransferService.ts";
+import * as ConnectorPoller from "./watch/connectors/ConnectorPoller.ts";
+import * as ConnectorService from "./watch/connectors/ConnectorService.ts";
+import * as UserNotificationService from "./notifications/UserNotificationService.ts";
 import * as NativeChildWorkQuery from "./orchestration-v2/NativeChildWorkQuery.ts";
 import * as CommandOutputHub from "./orchestration-v2/CommandOutputHub.ts";
 import * as CodexInstallation from "./provider/CodexInstallation.ts";
@@ -178,6 +184,7 @@ import * as ProjectEnrichment from "./project/ProjectEnrichmentService.ts";
 import * as ProjectService from "./project/ProjectService.ts";
 import {
   layerWsRpc,
+  layerWsWatchRpc,
   resolveOpenDiscoveryForConfig,
   subscribeOrchestrationV2Shell,
   subscribeOrchestrationV2Thread,
@@ -812,6 +819,19 @@ it.effect("shell snapshots omit idle children and older settled threads only on 
 );
 
 // Build the production RPC layer; unrelated capabilities fail if this test calls them.
+const layerWatchRpcHandlers = layerWsWatchRpc.pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      Layer.mock(WatchPageService.WatchPageService)({}),
+      Layer.mock(WidgetTranspileService.WidgetTranspileService)({}),
+      Layer.mock(WatchWidgetTransferService.WatchWidgetTransferService)({}),
+      Layer.mock(ConnectorPoller.ConnectorPoller)({}),
+      Layer.mock(ConnectorService.ConnectorService)({}),
+      Layer.mock(UserNotificationService.UserNotificationService)({}),
+    ),
+  ),
+);
+
 const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(DocumentText.DocumentText)({}),
   Layer.mock(ServerSecretStore.ServerSecretStore)({}),
@@ -833,6 +853,13 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(CheckpointDiffQuery.CheckpointDiffQuery)({}),
   Layer.mock(ClankerRunService.ClankerRunService)({}),
   Layer.mock(ClankerWorkflowService.ClankerWorkflowService)({}),
+  Layer.mock(WatchPageService.WatchPageService)({}),
+  Layer.mock(WidgetTranspileService.WidgetTranspileService)({}),
+  Layer.mock(WatchWidgetTransferService.WatchWidgetTransferService)({}),
+  Layer.mock(ConnectorPoller.ConnectorPoller)({}),
+  Layer.mock(ConnectorService.ConnectorService)({}),
+  Layer.mock(UserNotificationService.UserNotificationService)({}),
+  layerWatchRpcHandlers,
   Layer.mock(NativeChildWorkQuery.NativeChildWorkQuery)({}),
   Layer.mock(CommandOutputHub.CommandOutputHub)({}),
   Layer.mock(CodexInstallation.CodexInstallation)({ managedDirectory: "/unused" }),
@@ -1303,6 +1330,7 @@ it.effect("access changes made while the snapshot loads reach the client after i
           { secretReferences: true },
         ).pipe(
           Layer.merge(RpcAuthorization.layer([AuthAccessReadScope])),
+          Layer.merge(layerWatchRpcHandlers),
           Layer.provide(
             Layer.mergeAll(
               layerUnusedConfigRpcServices,
@@ -1960,6 +1988,7 @@ it.effect("a git action that fails partway still refreshes the repository status
         ).pipe(
           Layer.provide(services),
           Layer.merge(RpcAuthorization.layer([AuthSourceControlWriteScope])),
+          Layer.merge(layerWatchRpcHandlers),
         ),
       ),
     );
@@ -2040,6 +2069,7 @@ it.effect("a publish whose push fails still refreshes the new remote", () =>
         ).pipe(
           Layer.provide(services),
           Layer.merge(RpcAuthorization.layer([AuthSourceControlWriteScope])),
+          Layer.merge(layerWatchRpcHandlers),
         ),
       ),
     );

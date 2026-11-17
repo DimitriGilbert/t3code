@@ -1883,14 +1883,10 @@ const commandPayloadDecoders = new Map(
 );
 
 /** Thrown when an outbound envelope violates upstream CAS rules. */
-export class CommandEnvelopeValidationError extends Error {
-  readonly field: string;
-  constructor(field: string) {
-    super(`CAS commands require ${field}`);
-    this.name = "CommandEnvelopeValidationError";
-    this.field = field;
-  }
-}
+export class CommandEnvelopeValidationError extends Schema.TaggedError<CommandEnvelopeValidationError>()(
+  "CommandEnvelopeValidationError",
+  { field: Schema.String },
+) {}
 
 /**
  * Typed outbound envelope factory. Enforces the same invariants upstream's
@@ -1902,10 +1898,10 @@ export const makeCommandEnvelope = <T extends CommandType>(
   envelope: CommandEnvelopeFor<T>,
 ): CommandEnvelopeFor<T> => {
   if (COMMANDS_REQUIRING_BASE_REVISION.has(envelope.type) && envelope.baseRevision === undefined) {
-    throw new CommandEnvelopeValidationError("baseRevision");
+    throw new CommandEnvelopeValidationError({ field: "baseRevision" });
   }
   if (ROW_TARGETING_COMMANDS.has(envelope.type) && envelope.baseLogEpoch === undefined) {
-    throw new CommandEnvelopeValidationError("baseLogEpoch");
+    throw new CommandEnvelopeValidationError({ field: "baseLogEpoch" });
   }
   commandPayloadDecoders.get(envelope.type)?.(envelope.payload);
   return envelope;

@@ -1,3 +1,4 @@
+// @effect-diagnostics nodeBuiltinImport:off
 /**
  * ZCode's orchestration-v2 adapter: `ProviderAdapterV2` over
  * `zcode app-server --stdio` (Protocol v4). One process per provider session;
@@ -32,7 +33,8 @@ import * as ZCodeError from "@t3tools/effect-zcode-protocol/errors";
 import * as ZCodeRpc from "@t3tools/effect-zcode-protocol/rpc";
 import * as ZCodeSchema from "@t3tools/effect-zcode-protocol/schema";
 import * as ZCodeWire from "@t3tools/effect-zcode-protocol/wire";
-import * as Crypto from "effect/Crypto";
+import * as NodeCrypto from "node:crypto";
+
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -66,6 +68,7 @@ import {
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
+import { getModelSelectionStringOptionValue } from "@t3tools/shared/model";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import { ZcodeSettings } from "../settings.ts";
@@ -398,7 +401,6 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
   adapterOptions: ZcodeAdapterV2Options,
 ) {
   const idAllocator = yield* IdAllocator.IdAllocatorV2;
-  const crypto = yield* Crypto.Crypto;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -680,7 +682,7 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
           const conversation =
             input.sessionId === null ? undefined : conversations.get(input.sessionId);
           const envelope = ZCodeSchema.makeCommandEnvelope({
-            commandId: yield* Effect.orDie(crypto.randomUUIDv7()),
+            commandId: NodeCrypto.randomUUID(),
             clientId,
             sessionId: input.sessionId,
             ...(conversation !== undefined &&
@@ -2734,14 +2736,8 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
                 protocolError(`Failed to read attachment '${attachment.id}'.`, cause),
               ),
             );
-          const uploadId = yield* Effect.orDie(crypto.randomUUIDv7());
-          const digest = yield* crypto
-            .digest("SHA-256", bytes)
-            .pipe(
-              Effect.mapError((cause) =>
-                protocolError(`Failed to checksum attachment '${attachment.id}'.`, cause),
-              ),
-            );
+          const uploadId = NodeCrypto.randomUUID();
+          const digest = NodeCrypto.createHash("sha256").update(bytes).digest();
           const upload = {
             connectionId: clientId,
             uploadId,
@@ -2755,7 +2751,7 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
               mime: attachment.mimeType,
               totalBytes: bytes.length,
               totalChunks,
-              checksum: `sha256:${Buffer.from(digest).toString("hex")}`,
+              checksum: `sha256:${digest.toString("hex")}`,
             });
             // begin replays an interrupted upload: "committed" resumes with its ref.
             if (begun.state === "committed") {
@@ -3021,7 +3017,10 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
             // T3 slug alone; the session snapshot carries it from then on.
             const resolved = zcodeResolveModelSelection({
               model: threadInput.modelSelection.model,
-              reasoningEffort: threadInput.runtimePolicy.reasoningEffort,
+              reasoningEffort: getModelSelectionStringOptionValue(
+                threadInput.modelSelection,
+                "reasoningEffort",
+              ),
               config: null,
             });
             const { ack } = yield* sendCommand({
@@ -3139,7 +3138,7 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
               // 记住 T3 线程记录：observed/嵌套 subagent 投影需要它作父线程。
               conversation.appThread = turnInput.appThread;
               knownAppThreads.set(turnInput.threadId, turnInput.appThread);
-              const commandId = yield* Effect.orDie(crypto.randomUUIDv7());
+              const commandId = NodeCrypto.randomUUID();
               if (conversation.pendingInputs.size >= 256) {
                 const oldest = conversation.pendingInputs.keys().next().value;
                 if (oldest !== undefined) conversation.pendingInputs.delete(oldest);
@@ -3149,7 +3148,10 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
               // accepted command without it still fails invalid_model_request.
               const resolved = zcodeResolveModelSelection({
                 model: turnInput.modelSelection.model,
-                reasoningEffort: turnInput.runtimePolicy.reasoningEffort,
+                reasoningEffort: getModelSelectionStringOptionValue(
+                  turnInput.modelSelection,
+                  "reasoningEffort",
+                ),
                 config: conversation.config,
               });
               yield* syncSessionConfig(conversation, turnInput.runtimePolicy, resolved);
@@ -3884,7 +3886,6 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
 
 export type ZcodeAdapterV2DriverEnv =
   | ChildProcessSpawner.ChildProcessSpawner
-  | Crypto.Crypto
   | FileSystem.FileSystem
   | IdAllocator.IdAllocatorV2
   | Path.Path;

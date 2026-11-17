@@ -11,7 +11,7 @@ import {
   type ProviderInstanceId,
 } from "@t3tools/contracts";
 import type { DevinSettings } from "../settings.ts";
-import * as Crypto from "effect/Crypto";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -44,7 +44,7 @@ export const makeDevinAuth = Effect.fn("makeDevinAuth")(function* (options: {
   readonly onChanged: (authenticated: boolean) => Effect.Effect<void, ProviderSetupError>;
 }) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const crypto = yield* Crypto.Crypto;
+  const random = yield* SecureRandom.SecureRandom;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const pty = yield* Effect.serviceOption(PtyAdapter.PtyAdapter);
@@ -65,7 +65,7 @@ export const makeDevinAuth = Effect.fn("makeDevinAuth")(function* (options: {
       authenticateOnAuthRequired: false,
     }).pipe(
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-      Effect.provideService(Crypto.Crypto, crypto),
+      Effect.provideService(SecureRandom.SecureRandom, random),
       Effect.mapError((cause) => failure("start", "Could not start the Devin ACP server.", cause)),
     );
 

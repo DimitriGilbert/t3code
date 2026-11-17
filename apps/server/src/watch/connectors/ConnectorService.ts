@@ -1,3 +1,6 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodeCrypto from "node:crypto";
+
 import {
   WatchConnectorError,
   type WatchConnectorErrorReason,
@@ -40,7 +43,6 @@ import {
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
-import * as Crypto from "effect/Crypto";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -552,7 +554,6 @@ export const layer = Layer.effect(
   ConnectorService,
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const crypto = yield* Crypto.Crypto;
     const secrets = yield* ServerSecretStore.ServerSecretStore;
     const tokens = yield* ConfirmationTokens.WatchConfirmationTokens;
     const notifications = yield* UserNotificationService;
@@ -577,12 +578,7 @@ export const layer = Layer.effect(
         isConnectorError(cause) ? cause : connectorError("fetchFailed", message, { cause });
 
     const sha256Text = (text: string) =>
-      crypto.digest("SHA-256", new TextEncoder().encode(text)).pipe(
-        Effect.map((bytes) => Buffer.from(bytes).toString("hex")),
-        Effect.mapError((cause) =>
-          connectorError("fetchFailed", "Could not hash the declared manifest.", { cause }),
-        ),
-      );
+      Effect.sync(() => NodeCrypto.createHash("sha256").update(text).digest("hex"));
 
     const fetchPackBundle = (origin: WatchConnectorOrigin) =>
       PackStore.fetchOrigin(origin).pipe(Effect.provide(packRuntime));
@@ -603,18 +599,12 @@ export const layer = Layer.effect(
         ? PackStore.urlResolvesLocal(origin.url).pipe(Effect.provide(packRuntime))
         : Effect.succeed(false);
 
-    const newInstanceId = crypto.randomUUIDv4().pipe(
-      Effect.map((uuid) => WatchConnectorInstanceId.make(`watch-connector-instance:${uuid}`)),
-      Effect.mapError((cause) =>
-        connectorError("fetchFailed", "Could not generate connector instance id.", { cause }),
-      ),
+    const newInstanceId = Effect.sync(() =>
+      WatchConnectorInstanceId.make(`watch-connector-instance:${NodeCrypto.randomUUID()}`),
     );
-    const newRequestId = crypto.randomUUIDv4().pipe(
-      Effect.map((uuid) =>
-        WatchConnectorInstallRequestId.make(`watch-connector-install-request:${uuid}`),
-      ),
-      Effect.mapError((cause) =>
-        connectorError("fetchFailed", "Could not generate install request id.", { cause }),
+    const newRequestId = Effect.sync(() =>
+      WatchConnectorInstallRequestId.make(
+        `watch-connector-install-request:${NodeCrypto.randomUUID()}`,
       ),
     );
 
@@ -1205,7 +1195,7 @@ export const layer = Layer.effect(
       const resolvedSecrets = yield* resolveSecrets(instance, bundle.manifest);
       const ctx: PackModule.ConnectorModuleContext = {
         config: instance.config,
-        failAuthExpired: (message: string) => new PackModule.ConnectorAuthExpiredError(message),
+        failAuthExpired: (message: string) => new PackModule.ConnectorAuthExpiredError({ message }),
       };
       const migrated = yield* PackModule.invokePackFunction(() =>
         migrate(instance.schemaVersion, toSchemaVersion, ctx),

@@ -783,23 +783,27 @@ it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer))(
           .openSession({
             threadId: "thread-1" as never,
             providerSessionId: "ps1" as never,
-            modelSelection: { model: `${PROVIDER_ID}/${MODEL_ID}` } as never,
+            modelSelection: {
+              model: `${PROVIDER_ID}/${MODEL_ID}`,
+              options: [{ id: "reasoningEffort", value: "low" }],
+            } as never,
             runtimePolicy: {
               runtimeMode: "approval-required",
               interactionMode: "default",
               cwd: "/tmp/ws",
-              reasoningEffort: "low",
             } as never,
           })
           .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
         const providerThread = yield* runtime.ensureThread({
           threadId: "thread-1" as never,
-          modelSelection: { model: `${PROVIDER_ID}/${MODEL_ID}` } as never,
+          modelSelection: {
+            model: `${PROVIDER_ID}/${MODEL_ID}`,
+            options: [{ id: "reasoningEffort", value: "low" }],
+          } as never,
           runtimePolicy: {
             runtimeMode: "approval-required",
             interactionMode: "default",
             cwd: "/tmp/ws",
-            reasoningEffort: "low",
           } as never,
         });
         const seenEventTypes = yield* Ref.make<Array<string>>([]);
@@ -822,12 +826,14 @@ it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer))(
             createdBy: null,
             creationSource: "web",
           } as never,
-          modelSelection: { model: `${PROVIDER_ID}/${MODEL_ID}` } as never,
+          modelSelection: {
+            model: `${PROVIDER_ID}/${MODEL_ID}`,
+            options: [{ id: "reasoningEffort", value: "low" }],
+          } as never,
           runtimePolicy: {
             runtimeMode: "approval-required",
             interactionMode: "default",
             cwd: "/tmp/ws",
-            reasoningEffort: "low",
           } as never,
         });
         // readThreadSnapshot awaits the conversation's first-snapshot
@@ -1034,23 +1040,27 @@ it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer))(
           .openSession({
             threadId: "thread-u" as never,
             providerSessionId: "psU" as never,
-            modelSelection: { model: `${PROVIDER_ID}/${MODEL_ID}` } as never,
+            modelSelection: {
+              model: `${PROVIDER_ID}/${MODEL_ID}`,
+              options: [{ id: "reasoningEffort", value: "low" }],
+            } as never,
             runtimePolicy: {
               runtimeMode: "approval-required",
               interactionMode: "default",
               cwd: "/tmp/ws",
-              reasoningEffort: "low",
             } as never,
           })
           .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
         const providerThread = yield* runtime.ensureThread({
           threadId: "thread-u" as never,
-          modelSelection: { model: `${PROVIDER_ID}/${MODEL_ID}` } as never,
+          modelSelection: {
+            model: `${PROVIDER_ID}/${MODEL_ID}`,
+            options: [{ id: "reasoningEffort", value: "low" }],
+          } as never,
           runtimePolicy: {
             runtimeMode: "approval-required",
             interactionMode: "default",
             cwd: "/tmp/ws",
-            reasoningEffort: "low",
           } as never,
         });
 
@@ -1299,24 +1309,32 @@ it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer))(
           runtimeMode: "approval-required",
           interactionMode: "default",
           cwd: "/tmp/ws",
-          reasoningEffort: "low",
         } as never;
         const runtime = yield* adapter
           .openSession({
             threadId: "thread-d1" as never,
             providerSessionId: "psD" as never,
-            modelSelection: { model: `${PROVIDER_ID}/${MODEL_ID}` } as never,
+            modelSelection: {
+              model: `${PROVIDER_ID}/${MODEL_ID}`,
+              options: [{ id: "reasoningEffort", value: "low" }],
+            } as never,
             runtimePolicy,
           })
           .pipe(Effect.provideService(Scope.Scope, sessionScope));
         const providerThread1 = yield* runtime.ensureThread({
           threadId: "thread-d1" as never,
-          modelSelection: { model: `${PROVIDER_ID}/${MODEL_ID}` } as never,
+          modelSelection: {
+            model: `${PROVIDER_ID}/${MODEL_ID}`,
+            options: [{ id: "reasoningEffort", value: "low" }],
+          } as never,
           runtimePolicy,
         });
         const providerThread2 = yield* runtime.ensureThread({
           threadId: "thread-d2" as never,
-          modelSelection: { model: `${PROVIDER_ID}/${MODEL_ID}` } as never,
+          modelSelection: {
+            model: `${PROVIDER_ID}/${MODEL_ID}`,
+            options: [{ id: "reasoningEffort", value: "low" }],
+          } as never,
           runtimePolicy,
         });
 
@@ -1470,13 +1488,15 @@ it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer))(
           runtimeMode: "approval-required",
           interactionMode: "default",
           cwd: "/tmp/ws",
-          reasoningEffort: "low",
         } as never;
         const runtime = yield* adapter
           .openSession({
             threadId: "thread-c1" as never,
             providerSessionId: "psC" as never,
-            modelSelection: { model: `${PROVIDER_ID}/${MODEL_ID}` } as never,
+            modelSelection: {
+              model: `${PROVIDER_ID}/${MODEL_ID}`,
+              options: [{ id: "reasoningEffort", value: "low" }],
+            } as never,
             runtimePolicy,
           })
           .pipe(Effect.provideService(Scope.Scope, sessionScope));
@@ -1484,7 +1504,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer))(
         const ensureFiber = yield* runtime
           .ensureThread({
             threadId: "thread-c1" as never,
-            modelSelection: { model: `${PROVIDER_ID}/${MODEL_ID}` } as never,
+            modelSelection: {
+              model: `${PROVIDER_ID}/${MODEL_ID}`,
+              options: [{ id: "reasoningEffort", value: "low" }],
+            } as never,
             runtimePolicy,
           })
           .pipe(Effect.forkScoped);
@@ -1505,7 +1528,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer))(
         const lateExit = yield* Effect.exit(
           runtime.ensureThread({
             threadId: "thread-c2" as never,
-            modelSelection: { model: `${PROVIDER_ID}/${MODEL_ID}` } as never,
+            modelSelection: {
+              model: `${PROVIDER_ID}/${MODEL_ID}`,
+              options: [{ id: "reasoningEffort", value: "low" }],
+            } as never,
             runtimePolicy,
           }),
         );
@@ -1619,13 +1645,15 @@ it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer))(
           runtimeMode: "approval-required",
           interactionMode: "default",
           cwd: "/tmp/ws",
-          reasoningEffort: "low",
         } as never;
         const runtime = yield* adapter
           .openSession({
             threadId: "thread-s0" as never,
             providerSessionId: "psS" as never,
-            modelSelection: { model: `${PROVIDER_ID}/${MODEL_ID}` } as never,
+            modelSelection: {
+              model: `${PROVIDER_ID}/${MODEL_ID}`,
+              options: [{ id: "reasoningEffort", value: "low" }],
+            } as never,
             runtimePolicy,
           })
           .pipe(Effect.provideService(Scope.Scope, sessionScope));
@@ -1817,19 +1845,24 @@ it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer))(
           runtimeMode: "approval-required",
           interactionMode: "default",
           cwd: "/tmp/ws",
-          reasoningEffort: "low",
         } as never;
         const runtime = yield* adapter
           .openSession({
             threadId: "thread-w1" as never,
             providerSessionId: "psW" as never,
-            modelSelection: { model: `${PROVIDER_ID}/${MODEL_ID}` } as never,
+            modelSelection: {
+              model: `${PROVIDER_ID}/${MODEL_ID}`,
+              options: [{ id: "reasoningEffort", value: "low" }],
+            } as never,
             runtimePolicy,
           })
           .pipe(Effect.provideService(Scope.Scope, sessionScope));
         const providerThread = yield* runtime.ensureThread({
           threadId: "thread-w1" as never,
-          modelSelection: { model: `${PROVIDER_ID}/${MODEL_ID}` } as never,
+          modelSelection: {
+            model: `${PROVIDER_ID}/${MODEL_ID}`,
+            options: [{ id: "reasoningEffort", value: "low" }],
+          } as never,
           runtimePolicy,
         });
         let st = yield* Ref.get(driver.state);
@@ -2018,23 +2051,27 @@ it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer))(
           .openSession({
             threadId: "thread-1" as never,
             providerSessionId: "ps3" as never,
-            modelSelection: { model: `${PROVIDER_ID}/${MODEL_ID}` } as never,
+            modelSelection: {
+              model: `${PROVIDER_ID}/${MODEL_ID}`,
+              options: [{ id: "reasoningEffort", value: "low" }],
+            } as never,
             runtimePolicy: {
               runtimeMode: "approval-required",
               interactionMode: "default",
               cwd: "/tmp/ws",
-              reasoningEffort: "low",
             } as never,
           })
           .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
         const providerThread = yield* runtime.ensureThread({
           threadId: "thread-1" as never,
-          modelSelection: { model: `${PROVIDER_ID}/${MODEL_ID}` } as never,
+          modelSelection: {
+            model: `${PROVIDER_ID}/${MODEL_ID}`,
+            options: [{ id: "reasoningEffort", value: "low" }],
+          } as never,
           runtimePolicy: {
             runtimeMode: "approval-required",
             interactionMode: "default",
             cwd: "/tmp/ws",
-            reasoningEffort: "low",
           } as never,
         });
         yield* Stream.runDrain(runtime.events).pipe(Effect.forkScoped);
@@ -2055,12 +2092,14 @@ it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer))(
             creationSource: "web",
           } as never,
           // The stale slug the ACP bridge advertised (literal backslash).
-          modelSelection: { model: "builtin:zai-coding-plan\\GLM-5.3" } as never,
+          modelSelection: {
+            model: "builtin:zai-coding-plan\\GLM-5.3",
+            options: [{ id: "reasoningEffort", value: "low" }],
+          } as never,
           runtimePolicy: {
             runtimeMode: "approval-required",
             interactionMode: "default",
             cwd: "/tmp/ws",
-            reasoningEffort: "low",
           } as never,
         });
         yield* runtime.readThreadSnapshot({ providerThread });
@@ -2422,23 +2461,27 @@ it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer))(
           .openSession({
             threadId: "thread-1" as never,
             providerSessionId: "ps2" as never,
-            modelSelection: { model: `${PROVIDER_ID}/${MODEL_ID}` } as never,
+            modelSelection: {
+              model: `${PROVIDER_ID}/${MODEL_ID}`,
+              options: [{ id: "reasoningEffort", value: "low" }],
+            } as never,
             runtimePolicy: {
               runtimeMode: "approval-required",
               interactionMode: "default",
               cwd: "/tmp/ws",
-              reasoningEffort: "low",
             } as never,
           })
           .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
         const providerThread = yield* runtime.ensureThread({
           threadId: "thread-1" as never,
-          modelSelection: { model: `${PROVIDER_ID}/${MODEL_ID}` } as never,
+          modelSelection: {
+            model: `${PROVIDER_ID}/${MODEL_ID}`,
+            options: [{ id: "reasoningEffort", value: "low" }],
+          } as never,
           runtimePolicy: {
             runtimeMode: "approval-required",
             interactionMode: "default",
             cwd: "/tmp/ws",
-            reasoningEffort: "low",
           } as never,
         });
         const events = yield* Queue.unbounded<
@@ -2480,12 +2523,14 @@ it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer))(
             createdBy: null,
             creationSource: "web",
           } as never,
-          modelSelection: { model: `${PROVIDER_ID}/${MODEL_ID}` } as never,
+          modelSelection: {
+            model: `${PROVIDER_ID}/${MODEL_ID}`,
+            options: [{ id: "reasoningEffort", value: "low" }],
+          } as never,
           runtimePolicy: {
             runtimeMode: "full-access",
             interactionMode: "default",
             cwd: "/tmp/ws",
-            reasoningEffort: "low",
           } as never,
         });
         // The adopted running turn is the steer precondition.
@@ -2957,23 +3002,27 @@ it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer))(
             .openSession({
               threadId: "thread-1" as never,
               providerSessionId: "ps3" as never,
-              modelSelection: { model: `${PROVIDER_ID}/${MODEL_ID}` } as never,
+              modelSelection: {
+                model: `${PROVIDER_ID}/${MODEL_ID}`,
+                options: [{ id: "reasoningEffort", value: "low" }],
+              } as never,
               runtimePolicy: {
                 runtimeMode: "approval-required",
                 interactionMode: "default",
                 cwd: "/tmp/ws",
-                reasoningEffort: "low",
               } as never,
             })
             .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
           const providerThread = yield* runtime.ensureThread({
             threadId: "thread-1" as never,
-            modelSelection: { model: `${PROVIDER_ID}/${MODEL_ID}` } as never,
+            modelSelection: {
+              model: `${PROVIDER_ID}/${MODEL_ID}`,
+              options: [{ id: "reasoningEffort", value: "low" }],
+            } as never,
             runtimePolicy: {
               runtimeMode: "approval-required",
               interactionMode: "default",
               cwd: "/tmp/ws",
-              reasoningEffort: "low",
             } as never,
           });
           const requestEvents = yield* Queue.unbounded<{
@@ -3007,12 +3056,14 @@ it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer))(
               createdBy: null,
               creationSource: "web",
             } as never,
-            modelSelection: { model: `${PROVIDER_ID}/${MODEL_ID}` } as never,
+            modelSelection: {
+              model: `${PROVIDER_ID}/${MODEL_ID}`,
+              options: [{ id: "reasoningEffort", value: "low" }],
+            } as never,
             runtimePolicy: {
               runtimeMode: "approval-required",
               interactionMode: "default",
               cwd: "/tmp/ws",
-              reasoningEffort: "low",
             } as never,
           });
           const awaitPendingRequest = Effect.fnUntraced(function* (nativeId: string) {
@@ -3260,23 +3311,27 @@ it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer))(
           .openSession({
             threadId: "thread-1" as never,
             providerSessionId: "ps4" as never,
-            modelSelection: { model: `${PROVIDER_ID}/${MODEL_ID}` } as never,
+            modelSelection: {
+              model: `${PROVIDER_ID}/${MODEL_ID}`,
+              options: [{ id: "reasoningEffort", value: "low" }],
+            } as never,
             runtimePolicy: {
               runtimeMode: "approval-required",
               interactionMode: "default",
               cwd: "/tmp/ws",
-              reasoningEffort: "low",
             } as never,
           })
           .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
         const providerThread = yield* runtime.ensureThread({
           threadId: "thread-1" as never,
-          modelSelection: { model: `${PROVIDER_ID}/${MODEL_ID}` } as never,
+          modelSelection: {
+            model: `${PROVIDER_ID}/${MODEL_ID}`,
+            options: [{ id: "reasoningEffort", value: "low" }],
+          } as never,
           runtimePolicy: {
             runtimeMode: "approval-required",
             interactionMode: "default",
             cwd: "/tmp/ws",
-            reasoningEffort: "low",
           } as never,
         });
         const requestEvents = yield* Queue.unbounded<{
@@ -3476,7 +3531,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer))(
         );
     const sessionOpenInput = {
       threadId: "thread-1" as never,
-      modelSelection: { model: `${PROVIDER_ID}/${MODEL_ID}` } as never,
+      modelSelection: {
+        model: `${PROVIDER_ID}/${MODEL_ID}`,
+        options: [{ id: "reasoningEffort", value: "low" }],
+      } as never,
       runtimePolicy: {
         runtimeMode: "approval-required",
         interactionMode: "default",

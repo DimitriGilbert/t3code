@@ -56,6 +56,7 @@ function WatchAppConnectorFeed(props: WatchAppFeedProps) {
       },
     }),
   );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- forwards the subscription stream into the webview's injected-script host while mounted
   useEffect(() => {
     if (result._tag === "Success") {
       // A stream item kind this build does not know (a newer server's
@@ -129,6 +130,7 @@ export function WatchAppWebView(props: {
 
   const live = { props, theme };
   const latest = useRef(live);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the ref the host's stable callbacks read in step with current props and theme
   useEffect(() => {
     latest.current = live;
   });
@@ -143,6 +145,7 @@ export function WatchAppWebView(props: {
     setLoaded(false);
   }
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- creates and disposes the webview's message host, a resource held while mounted
   useEffect(() => {
     const next = makeWatchAppHost({
       manifest: latest.current.props.manifest,
@@ -155,7 +158,9 @@ export function WatchAppWebView(props: {
       },
       openSubscription: async ({ name, instanceId }) => {
         if (instanceId === undefined) {
-          throw new WatchAppHostRefusal("This widget has no connector instance bound.");
+          throw new WatchAppHostRefusal({
+            message: "This widget has no connector instance bound.",
+          });
         }
         const feed = { name, instanceId };
         setSubscriptions((current) =>
@@ -168,7 +173,7 @@ export function WatchAppWebView(props: {
       invokeAction: async ({ name, arguments: args }) => {
         const handler = latest.current.props.actions?.[name];
         if (handler === undefined) {
-          throw new WatchAppHostRefusal("This action is not available here.");
+          throw new WatchAppHostRefusal({ message: "This action is not available here." });
         }
         return handler(args);
       },
@@ -197,6 +202,7 @@ export function WatchAppWebView(props: {
   // its T3.onContext listeners when what the host would answer changes. A push
   // posted before the document has loaded is simply missed — the pull covers
   // the initial value.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pushes context changes into the webview so its T3.onContext listeners re-fire
   useEffect(() => {
     hostRef.current?.updateHostContext();
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Context changes trigger a resend.

@@ -9,6 +9,7 @@ export { DEVIN_DEFAULT_INSTANCE_ID, DEVIN_PROVIDER } from "./server/driverKind.t
 export { DevinAdapterV2Driver, type DevinAdapterV2DriverEnv } from "./server/adapter.ts";
 export { DevinDriver, type DevinDriverEnv } from "./server/driver.ts";
 export {
+  devinAnswerablePermissionOptions,
   extractDevinSubagentUpdate,
   normalizeDevinSessionUpdate,
   normalizeDevinToolCall,

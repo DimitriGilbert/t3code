@@ -54,12 +54,20 @@ export const installZcodeRuntimeRequestHandlers = Effect.fn("installZcodeRuntime
           Effect.provideService(Path.Path, services.path),
           Effect.map((credentials) => {
             const apiKey = resolveZcodeRequestApiKey(credentials, params.providerId);
-            return apiKey === undefined
-              ? {
-                  headersApplied: false as const,
-                  errorMessage: `No ZCode credential for provider ${params.providerId}.`,
-                }
-              : { headersApplied: true as const, requestAuth: { apiKey } };
+            if (apiKey === undefined) {
+              return {
+                headersApplied: false as const,
+                errorMessage: `No ZCode credential for provider ${params.providerId}.`,
+              };
+            }
+            // An undecrypted value must never ride an auth header as-is.
+            if (apiKey.startsWith("enc:")) {
+              return {
+                headersApplied: false as const,
+                errorMessage: `ZCode credential for provider ${params.providerId} is encrypted in an unsupported format; re-authenticate with the zcode CLI.`,
+              };
+            }
+            return { headersApplied: true as const, requestAuth: { apiKey } };
           }),
         ),
     );

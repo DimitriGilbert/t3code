@@ -23,26 +23,94 @@ import { zcodeHomePath } from "./status.ts";
 import { ZCODE_BUILTIN_PROVIDER_CONFIG_ENV } from "./zcodeAppServer.ts";
 
 const ENCRYPTED_VALUE_PREFIX = "enc:v1:";
+const ENCRYPTED_V2_VALUE_PREFIX = "enc:v2:";
 const CREDENTIAL_SECRET_ENV_KEY = "ZCODE_CREDENTIAL_SECRET";
+const CREDENTIAL_SECRET_FILE_ENV_KEY = "ZCODE_CREDENTIAL_SECRET_FILE";
+const CREDENTIAL_SECRET_FILE_NAME = "credential-secret";
+const CREDENTIAL_SECRET_MIN_BYTES = 32;
+const CREDENTIAL_SECRET_MAX_BYTES = 4096;
 const ZHIPU_ACCOUNT_ACCESS = "zhipu-account";
 /** Plan modes that take the single-active-connection `current` flag. */
 const CURRENT_SCOPED_MODES = new Set(["individual-coding-plan", "team-coding-plan", "start-plan"]);
 
-const credentialSecret = Effect.fn("credentialSecret")(function* (environment: NodeJS.ProcessEnv) {
-  const configured = environment[CREDENTIAL_SECRET_ENV_KEY]?.trim();
-  if (configured !== undefined && configured !== "") return configured;
+const sha256 = (value: string | Buffer): Buffer =>
+  NodeCrypto.createHash("sha256").update(value).digest();
+
+/**
+ * Key fingerprint embedded in `enc:v2:` values: the first 12 bytes of
+ * sha256(key) as hex. Mirrors the CLI's `pvt` (credential-crypto).
+ */
+const keyFingerprint = (key: Buffer): string => sha256(key).toString("hex").slice(0, 24);
+
+/** Legacy `enc:v1:` candidates, mirroring the CLI's `fka`: raw env secret,
+ * trimmed env secret, then the platform fallback — deduped, in try order. */
+const legacyCredentialSecrets = (
+  environment: NodeJS.ProcessEnv,
+  fallback: string,
+): ReadonlyArray<string> => {
+  const raw = environment[CREDENTIAL_SECRET_ENV_KEY];
+  const candidates = [
+    raw === undefined || raw === "" ? fallback : raw,
+    raw?.trim() || fallback,
+    fallback,
+  ];
+  return [...new Set(candidates)];
+};
+
+const fallbackCredentialSecret = Effect.fn("fallbackCredentialSecret")(function* () {
   const platform = yield* HostProcess.Platform;
   const home = yield* HostProcess.HomeDirectory;
   const username = (yield* HostProcess.Username) ?? "unknown";
   return `zcode-credential-fallback:${platform}:${home}:${username}`;
 });
 
-const decryptCredential = (key: Buffer, value: string): string | undefined => {
-  if (!value.startsWith(ENCRYPTED_VALUE_PREFIX)) return value;
-  const parts = value.slice(ENCRYPTED_VALUE_PREFIX.length).split(".");
-  if (parts.length !== 3) return undefined;
+/**
+ * Managed secret for `enc:v2:env:` values: the raw `ZCODE_CREDENTIAL_SECRET`
+ * env value, else `ZCODE_CREDENTIAL_SECRET_FILE`, else
+ * `<credentials dir>/credential-secret` used verbatim, never trimmed; the
+ * default location must be a 0600 regular file of 32..4096 bytes.
+ */
+const managedCredentialSecret = Effect.fn("managedCredentialSecret")(function* (input: {
+  readonly environment: NodeJS.ProcessEnv;
+  readonly credentialsDir: string;
+}) {
+  const fromEnv = input.environment[CREDENTIAL_SECRET_ENV_KEY];
+  const fromEnvFilePath = input.environment[CREDENTIAL_SECRET_FILE_ENV_KEY]?.trim();
+  if (
+    fromEnv !== undefined &&
+    fromEnv !== "" &&
+    fromEnvFilePath !== undefined &&
+    fromEnvFilePath !== ""
+  ) {
+    return undefined;
+  }
+  if (fromEnv !== undefined && fromEnv !== "") return fromEnv;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const defaultLocation = fromEnvFilePath === undefined || fromEnvFilePath === "";
+  const target = defaultLocation
+    ? path.join(input.credentialsDir, CREDENTIAL_SECRET_FILE_NAME)
+    : fromEnvFilePath;
+  const stat = yield* fileSystem.stat(target).pipe(Effect.option);
+  if (stat._tag === "None") return undefined;
+  if (stat.value.type !== "File") return undefined;
+  if (defaultLocation && (stat.value.mode & 0o77) !== 0) return undefined;
+  const content = yield* fileSystem.readFileString(target).pipe(Effect.option);
+  if (content._tag === "None") return undefined;
+  const bytes = Buffer.byteLength(content.value, "utf-8");
+  if (bytes < CREDENTIAL_SECRET_MIN_BYTES || bytes > CREDENTIAL_SECRET_MAX_BYTES) return undefined;
+  return content.value;
+});
+
+export interface ZcodeCredentialCipher {
+  readonly decrypt: (value: string) => string | undefined;
+}
+
+const decryptAesGcmPayload = (payload: string, key: Buffer): string | undefined => {
+  const parts = payload.split(".");
+  if (parts.length !== 3 || parts.some((part) => !/^[A-Za-z0-9_-]+$/.test(part))) return undefined;
   const [ivRaw, authTagRaw, cipherRaw] = parts;
-  if (!ivRaw || !authTagRaw || cipherRaw === undefined) return undefined;
+  if (ivRaw === undefined || authTagRaw === undefined || cipherRaw === undefined) return undefined;
   try {
     const iv = Buffer.from(ivRaw, "base64url");
     const authTag = Buffer.from(authTagRaw, "base64url");
@@ -57,6 +125,46 @@ const decryptCredential = (key: Buffer, value: string): string | undefined => {
     return undefined;
   }
 };
+
+/**
+ * Decrypts like the zcode CLI: `enc:v1:` tries legacy keys, `enc:v2:env:`
+ * needs the managed-secret key its fingerprint names, `enc:v2:os:` is
+ * OS-keyring-bound (CLI-only). Undecryptable `enc:` values fail closed —
+ * ciphertext must never ride an auth header.
+ */
+export const makeZcodeCredentialCipher = (input: {
+  readonly legacyKeys: ReadonlyArray<Buffer>;
+  readonly v2EnvKey: Buffer | undefined;
+}): ZcodeCredentialCipher => ({
+  decrypt: (value) => {
+    if (value.startsWith(ENCRYPTED_V2_VALUE_PREFIX)) {
+      const segments = value.slice(ENCRYPTED_V2_VALUE_PREFIX.length).split(":");
+      if (segments.length !== 3 || segments.some((segment) => segment === "")) return undefined;
+      const [source, fingerprint, payload] = segments;
+      if (
+        source === undefined ||
+        fingerprint === undefined ||
+        payload === undefined ||
+        (source !== "env" && source !== "os") ||
+        !/^[a-f0-9]{24}$/.test(fingerprint)
+      ) {
+        return undefined;
+      }
+      if (source !== "env" || input.v2EnvKey === undefined) return undefined;
+      if (keyFingerprint(input.v2EnvKey) !== fingerprint) return undefined;
+      return decryptAesGcmPayload(payload, input.v2EnvKey);
+    }
+    if (value.startsWith(ENCRYPTED_VALUE_PREFIX)) {
+      for (const key of input.legacyKeys) {
+        const decrypted = decryptAesGcmPayload(value.slice(ENCRYPTED_VALUE_PREFIX.length), key);
+        if (decrypted !== undefined) return decrypted;
+      }
+      return undefined;
+    }
+    if (value.startsWith("enc:")) return undefined;
+    return value;
+  },
+});
 
 const decodeJsonString = Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown));
 
@@ -84,15 +192,20 @@ export const readZcodeCredentialStore = Effect.fn("readZcodeCredentialStore")(fu
 ): Effect.fn.Return<ReadonlyMap<string, string>, never, FileSystem.FileSystem | Path.Path> {
   const home = yield* zcodeHomePath(environment);
   const path = yield* Path.Path;
-  const store = yield* readJsonObject(path.join(home, "v2", "credentials.json"));
+  const credentialsDir = path.join(home, "v2");
+  const store = yield* readJsonObject(path.join(credentialsDir, "credentials.json"));
   const result = new Map<string, string>();
   if (store === undefined) return result;
-  const secret = yield* credentialSecret(environment);
-  const key = NodeCrypto.createHash("sha256").update(secret).digest();
+  const fallback = yield* fallbackCredentialSecret();
+  const managedSecret = yield* managedCredentialSecret({ environment, credentialsDir });
+  const cipher = makeZcodeCredentialCipher({
+    legacyKeys: legacyCredentialSecrets(environment, fallback).map(sha256),
+    v2EnvKey: managedSecret === undefined ? undefined : sha256(managedSecret),
+  });
   for (const [name, raw] of Object.entries(store)) {
     if (typeof raw !== "string") continue;
-    const value = decryptCredential(key, raw);
-    if (value !== undefined) result.set(name, value);
+    const value = cipher.decrypt(raw);
+    if (value !== undefined && !value.startsWith("enc:")) result.set(name, value);
   }
   return result;
 });

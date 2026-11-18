@@ -23,6 +23,7 @@ import {
   RunAttemptId,
   RunId,
   RuntimeRequestId,
+  ThreadId,
   TurnItemId,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
@@ -1206,6 +1207,243 @@ layer("ProviderEventIngestorV2", (it) => {
       assert.equal(storedTerminals.length, 1);
       assert.equal(acceptedRouters.length, 1);
       assert.equal(acceptedRouters[0]?.identity.runId, priorRunId);
+    }),
+  );
+
+  // zcode delivers a finished background subagent by starting a provider-initiated turn
+  // (origin "backgroundResult") on the thread's own session: every event carries runId
+  // null and the parent thread id, so only provider-thread ownership can route them.
+  it.effect("ingests a provider-initiated background result on the run's own thread", () =>
+    Effect.gen(function* () {
+      const now = yield* DateTime.now;
+      const eventSink = yield* EventSink.EventSinkV2;
+      const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
+      const ingestor = yield* ProviderEventIngestor.ProviderEventIngestorV2;
+      const idAllocator = yield* IdAllocator.IdAllocatorV2;
+      const threadEvent = yield* threadCreatedEvent(now);
+      const threadId = threadEvent.threadId;
+      yield* eventSink.write({ events: [threadEvent] });
+      const providerSessionId = yield* idAllocator.allocate.providerSession({
+        providerInstanceId: modelSelection.instanceId,
+        threadId,
+      });
+      const ZCODE_DRIVER = ProviderDriverKind.make("zcode");
+      // The run started on a pending placeholder thread; the session bound the real one.
+      const identity: ProviderEventRouteIdentity = {
+        threadId,
+        runId: RunId.make("run:background-result:current"),
+        attemptId: RunAttemptId.make("attempt:background-result:current"),
+        providerThreadId: idAllocator.derive.providerThread({
+          driver: ZCODE_DRIVER,
+          nativeThreadId: `pending:${threadId}`,
+        }),
+      };
+      const sessionProviderThreadId = idAllocator.derive.providerThread({
+        driver: ZCODE_DRIVER,
+        nativeThreadId: "sess-background-result",
+      });
+      const providerTurnId = idAllocator.derive.providerTurn({
+        driver: ZCODE_DRIVER,
+        nativeTurnId: "turn-bg",
+      });
+      const rootNodeId = NodeId.make("node:background-result:root");
+      const rootNode: OrchestrationV2ExecutionNode = {
+        id: rootNodeId,
+        threadId,
+        runId: null,
+        parentNodeId: null,
+        rootNodeId,
+        kind: "root_turn",
+        status: "running",
+        countsForRun: false,
+        providerThreadId: sessionProviderThreadId,
+        providerTurnId,
+        nativeItemRef: null,
+        runtimeRequestId: null,
+        checkpointScopeId: null,
+        startedAt: now,
+        completedAt: null,
+      };
+      const nodeEvent = {
+        type: "node.updated",
+        driver: ZCODE_DRIVER,
+        node: rootNode,
+      } as const;
+      const providerTurnEvent = {
+        type: "provider_turn.updated",
+        driver: ZCODE_DRIVER,
+        threadId,
+        providerTurn: {
+          id: providerTurnId,
+          providerThreadId: sessionProviderThreadId,
+          nodeId: rootNodeId,
+          runAttemptId: null,
+          nativeTurnRef: null,
+          ordinal: 2,
+          status: "running",
+          startedAt: now,
+          completedAt: null,
+        },
+      } as const;
+      const promptEvent = {
+        type: "message.updated",
+        driver: ZCODE_DRIVER,
+        message: {
+          createdBy: "agent",
+          creationSource: "provider",
+          id: MessageId.make("message:background-result:prompt"),
+          threadId,
+          runId: null,
+          nodeId: rootNodeId,
+          role: "user",
+          text: "[background] subagent finished",
+          attachments: [],
+          streaming: false,
+          createdAt: now,
+          updatedAt: now,
+        },
+      } as const;
+      const replyItemEvent = {
+        type: "turn_item.updated",
+        driver: ZCODE_DRIVER,
+        turnItem: {
+          id: TurnItemId.make("turn-item:background-result:reply"),
+          threadId,
+          runId: null,
+          nodeId: rootNodeId,
+          providerThreadId: sessionProviderThreadId,
+          providerTurnId,
+          nativeItemRef: null,
+          parentItemId: null,
+          ordinal: 0,
+          status: "running",
+          title: null,
+          startedAt: now,
+          completedAt: null,
+          updatedAt: now,
+          type: "assistant_message",
+          messageId: MessageId.make("message:background-result:reply"),
+          text: "Background result applied.",
+          streaming: false,
+        },
+      } as const;
+      const boundThreadEvent = {
+        type: "provider_thread.updated",
+        driver: ZCODE_DRIVER,
+        providerThread: {
+          id: sessionProviderThreadId,
+          driver: ZCODE_DRIVER,
+          providerInstanceId: modelSelection.instanceId,
+          providerSessionId,
+          appThreadId: threadId,
+          ownerNodeId: null,
+          nativeThreadRef: {
+            driver: ZCODE_DRIVER,
+            nativeId: "sess-background-result",
+            strength: "strong",
+          },
+          nativeConversationHeadRef: null,
+          status: "idle",
+          firstRunOrdinal: null,
+          lastRunOrdinal: null,
+          handoffIds: [],
+          forkedFrom: null,
+          createdAt: now,
+          updatedAt: now,
+        },
+      } as const;
+
+      const unowned = makeProviderEventRoutingState({ identity, providerTurnId: null });
+      assert.isFalse(routeProviderEvent(nodeEvent, identity, unowned)[0]);
+      assert.isFalse(routeProviderEvent(providerTurnEvent, identity, unowned)[0]);
+      assert.isFalse(routeProviderEvent(promptEvent, identity, unowned)[0]);
+      assert.isFalse(routeProviderEvent(replyItemEvent, identity, unowned)[0]);
+
+      const [boundAccepted, bound] = routeProviderEvent(boundThreadEvent, identity, unowned);
+      assert.isTrue(boundAccepted);
+      const [nodeAccepted, withNode] = routeProviderEvent(nodeEvent, identity, bound);
+      assert.isTrue(nodeAccepted);
+      assert.isTrue(withNode.ownedNodeIds.has(rootNodeId));
+      assert.isTrue(withNode.ownedProviderThreadIds.has(sessionProviderThreadId));
+      const [turnAccepted, withTurn] = routeProviderEvent(providerTurnEvent, identity, withNode);
+      assert.isTrue(turnAccepted);
+      const [promptAccepted] = routeProviderEvent(promptEvent, identity, withTurn);
+      assert.isTrue(promptAccepted);
+      assert.isTrue(routeProviderEvent(replyItemEvent, identity, withTurn)[0]);
+
+      for (const event of [
+        boundThreadEvent,
+        nodeEvent,
+        providerTurnEvent,
+        promptEvent,
+        replyItemEvent,
+      ]) {
+        yield* ingestor.ingestNormalized({
+          providerSessionId,
+          providerInstanceId: modelSelection.instanceId,
+          threadId,
+          runId: identity.runId,
+          event,
+        });
+      }
+      const projection = yield* projectionStore.getThreadProjection(threadId);
+      const storedNode = projection.nodes.find((node) => node.id === rootNodeId);
+      assert.equal(storedNode?.runId, null);
+      assert.equal(storedNode?.countsForRun, false);
+      assert.equal(
+        projection.providerTurns.find((turn) => turn.id === providerTurnId)?.runAttemptId,
+        null,
+      );
+      assert.equal(
+        projection.messages.find((message) => message.id === promptEvent.message.id)?.runId,
+        null,
+      );
+      assert.equal(
+        projection.turnItems.find((item) => item.id === replyItemEvent.turnItem.id)?.runId,
+        null,
+      );
+    }),
+  );
+
+  it.effect("seeds routing with the thread's bound provider threads for runless turns", () =>
+    Effect.gen(function* () {
+      const now = yield* DateTime.now;
+      const threadId = ThreadId.make("thread:background-bash");
+      const identity: ProviderEventRouteIdentity = {
+        threadId,
+        runId: RunId.make("run:background-bash"),
+        attemptId: RunAttemptId.make("attempt:background-bash"),
+        providerThreadId: ProviderThreadId.make("provider-thread:background-bash:pending"),
+      };
+      // A background bash result lands on a session the thread bound without ever
+      // emitting a subagent node, so only the seeded ownership can let it through.
+      const boundProviderThreadId = ProviderThreadId.make(
+        "provider-thread:background-bash:session",
+      );
+      const state = makeProviderEventRoutingState({
+        identity,
+        providerTurnId: null,
+        relatedProviderThreadIds: [boundProviderThreadId],
+      });
+      const turnEvent = {
+        type: "provider_turn.updated",
+        driver: CODEX_DRIVER,
+        threadId,
+        providerTurn: {
+          id: ProviderTurnId.make("provider-turn:background-bash"),
+          providerThreadId: boundProviderThreadId,
+          nodeId: NodeId.make("node:background-bash"),
+          runAttemptId: null,
+          nativeTurnRef: null,
+          ordinal: 1,
+          status: "running",
+          startedAt: now,
+          completedAt: null,
+        },
+      } as const;
+      assert.isTrue(routeProviderEvent(turnEvent, identity, state)[0]);
+      const unseeded = makeProviderEventRoutingState({ identity, providerTurnId: null });
+      assert.isFalse(routeProviderEvent(turnEvent, identity, unseeded)[0]);
     }),
   );
 

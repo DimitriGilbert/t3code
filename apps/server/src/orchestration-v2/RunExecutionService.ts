@@ -67,6 +67,8 @@ export interface ProviderEventRoutingState {
   readonly workflowMemberParents: ReadonlyMap<ThreadId, ThreadId>;
   readonly ownedProviderThreadIds: ReadonlySet<ProviderThreadId>;
   readonly ownedProviderTurns: ReadonlyMap<ProviderTurnId, ProviderThreadId>;
+  // Root-thread nodes accepted without a run id, so their runless messages route back here.
+  readonly ownedNodeIds: ReadonlySet<NodeId>;
   readonly inheritedBackgroundTurnItems: ReadonlyMap<TurnItemId, OrchestrationV2Run["id"]>;
   readonly rootProviderTurnId: ProviderTurnId | null;
 }
@@ -399,6 +401,7 @@ export function makeProviderEventRoutingState(input: {
       input.providerTurnId === null
         ? new Map()
         : new Map([[input.providerTurnId, input.identity.providerThreadId]]),
+    ownedNodeIds: new Set(),
     inheritedBackgroundTurnItems: new Map(
       (input.inheritedBackgroundTurnItems ?? []).map((item) => [item.id, item.runId]),
     ),
@@ -415,13 +418,27 @@ export function routeProviderEvent(
   const ownsChildThread = (threadId: ThreadId): boolean =>
     threadId !== input.threadId && ownsThread(threadId);
   const ownsRun = (runId: string | null): boolean => runId === input.runId;
+  // Provider-initiated turns (a delivered background result) carry no run id, so their
+  // content routes by the provider thread this run already owns instead of attribution.
+  const ownsProviderThread = (providerThreadId: ProviderThreadId | null | undefined): boolean =>
+    providerThreadId != null && state.ownedProviderThreadIds.has(providerThreadId);
   // ACP plan ids are session-scoped, so a turn can update a plan an earlier turn of this
   // thread reported. Only an active root turn adopts those rows, never a lingering run.
   const adoptsEarlierPlan = (threadId: ThreadId): boolean =>
     threadId === input.threadId && !state.rootTurnEnded;
-  const addProviderThread = (providerThreadId: ProviderThreadId): ProviderEventRoutingState => ({
-    ...state,
-    ownedProviderThreadIds: new Set([...state.ownedProviderThreadIds, providerThreadId]),
+  const addProviderThread = (
+    providerThreadId: ProviderThreadId,
+    base: ProviderEventRoutingState = state,
+  ): ProviderEventRoutingState => ({
+    ...base,
+    ownedProviderThreadIds: new Set([...base.ownedProviderThreadIds, providerThreadId]),
+  });
+  const addOwnedNode = (
+    nodeId: NodeId,
+    base: ProviderEventRoutingState = state,
+  ): ProviderEventRoutingState => ({
+    ...base,
+    ownedNodeIds: new Set([...base.ownedNodeIds, nodeId]),
   });
   const addProviderTurn = (
     providerTurnId: ProviderTurnId,
@@ -480,15 +497,22 @@ export function routeProviderEvent(
         : [false, state];
     }
     case "node.updated": {
+      const observedOnOwnedThread =
+        event.node.runId === null && ownsProviderThread(event.node.providerThreadId);
       const belongs =
+        observedOnOwnedThread ||
         ownsRun(event.node.runId) ||
         ownsChildThread(event.node.threadId) ||
         ((event.node.kind === "todo_list" || event.node.kind === "plan") &&
           adoptsEarlierPlan(event.node.threadId));
-      if (!belongs || event.node.providerThreadId === null) {
-        return [belongs, state];
+      if (!belongs) {
+        return [false, state];
       }
-      return [true, addProviderThread(event.node.providerThreadId)];
+      const withNode = observedOnOwnedThread ? addOwnedNode(event.node.id) : state;
+      if (event.node.providerThreadId === null) {
+        return [true, withNode];
+      }
+      return [true, addProviderThread(event.node.providerThreadId, withNode)];
     }
     case "subagent.updated": {
       const moved = event.subagent;
@@ -541,11 +565,17 @@ export function routeProviderEvent(
       return [true, { ...adopted, workflowMemberParents }];
     }
     case "message.updated":
-      return [ownsRun(event.message.runId) || ownsChildThread(event.message.threadId), state];
+      return [
+        ownsRun(event.message.runId) ||
+          ownsChildThread(event.message.threadId) ||
+          (event.message.nodeId !== null && state.ownedNodeIds.has(event.message.nodeId)),
+        state,
+      ];
     case "steer.updated":
       return [ownsRun(event.runId), state];
     case "turn_item.updated": {
       if (
+        (event.turnItem.runId === null && ownsProviderThread(event.turnItem.providerThreadId)) ||
         ownsRun(event.turnItem.runId) ||
         ownsChildThread(event.turnItem.threadId) ||
         ((event.turnItem.type === "todo_list" || event.turnItem.type === "proposed_plan") &&

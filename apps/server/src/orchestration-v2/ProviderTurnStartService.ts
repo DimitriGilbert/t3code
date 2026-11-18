@@ -1953,9 +1953,18 @@ export const layer: Layer.Layer<
         relatedThreadIds: routableSubagents.flatMap((subagent) =>
           subagent.childThreadId === null ? [] : [subagent.childThreadId],
         ),
-        relatedProviderThreadIds: routableSubagents.flatMap((subagent) =>
-          subagent.providerThreadId === null ? [] : [subagent.providerThreadId],
-        ),
+        relatedProviderThreadIds: [
+          ...new Set([
+            ...routableSubagents.flatMap((subagent) =>
+              subagent.providerThreadId === null ? [] : [subagent.providerThreadId],
+            ),
+            // Background results arrive as provider-initiated turns on any native session
+            // bound to this thread, including ones no subagent row ever exposed.
+            ...projection.providerThreads
+              .filter((candidate) => candidate.appThreadId === projection.thread.id)
+              .map((candidate) => candidate.id),
+          ]),
+        ],
         providerTurnOrdinal:
           Math.max(
             0,

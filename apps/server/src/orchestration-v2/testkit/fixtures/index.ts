@@ -252,6 +252,8 @@ import { zcodeAskUserInput } from "./zcode_ask_user/input.ts";
 import { assertZcodeAskUserOutput } from "./zcode_ask_user/output.ts";
 import { zcodeBasicTurnInput } from "./zcode_basic_turn/input.ts";
 import { assertZcodeBasicTurnOutput } from "./zcode_basic_turn/output.ts";
+import { zcodeBackgroundSubagentAfterRootInput } from "./zcode_background_subagent_after_root/input.ts";
+import { assertZcodeBackgroundSubagentAfterRootOutput } from "./zcode_background_subagent_after_root/output.ts";
 import { ZCODE_MODEL_SWITCH_TARGET, zcodeModelSwitchInput } from "./zcode_model_switch/input.ts";
 import { assertZcodeModelSwitchOutput } from "./zcode_model_switch/output.ts";
 import { zcodePermissionInput } from "./zcode_permission/input.ts";
@@ -2145,6 +2147,22 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         transcriptFile: new URL("./zcode_basic_turn/zcode_transcript.ndjson", import.meta.url),
         modelSelection: ZCODE_MODEL_SELECTION,
         assertOutput: assertZcodeBasicTurnOutput,
+      },
+    ],
+  },
+  {
+    name: "zcode_background_subagent_after_root",
+    buildInput: zcodeBackgroundSubagentAfterRootInput,
+    providers: [
+      {
+        driver: ProviderDriverKind.make("zcode"),
+        transcriptFile: new URL(
+          "./zcode_background_subagent_after_root/zcode_transcript.ndjson",
+          import.meta.url,
+        ),
+        modelSelection: ZCODE_MODEL_SELECTION,
+        runContinuationWorker: true,
+        assertOutput: assertZcodeBackgroundSubagentAfterRootOutput,
       },
     ],
   },

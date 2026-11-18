@@ -2357,14 +2357,10 @@ effectIt.effect("leaves delegated children to their own runs when the parent sta
     yield* harness.start;
 
     // A delegated child thread has its own run on the shared session; a parent run that also
-    // owns it ingests every one of the child's later items a second time. The thread's own
-    // provider thread rides along so provider-initiated background results route here.
+    // owns it ingests every one of the child's later items a second time.
     expect(harness.startRootRun.mock.calls[0]?.[0]).toMatchObject({
       relatedThreadIds: [ThreadId.make("thread:provider_native")],
-      relatedProviderThreadIds: [
-        ProviderThreadId.make("provider-thread:provider_native"),
-        ProviderThreadId.make("new-provider-thread"),
-      ],
+      relatedProviderThreadIds: [ProviderThreadId.make("provider-thread:provider_native")],
     });
   }),
 );

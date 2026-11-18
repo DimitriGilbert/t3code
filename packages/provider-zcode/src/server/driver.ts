@@ -31,6 +31,7 @@ import * as ZCodeClient from "@t3tools/effect-zcode-protocol/client";
 import * as ZCodeRpc from "@t3tools/effect-zcode-protocol/rpc";
 import * as ZCodeSchema from "@t3tools/effect-zcode-protocol/schema";
 import { makeZcodeAdapterV2, type ZcodeAdapterV2DriverEnv } from "./adapter.ts";
+import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
 import {
   buildInitialZcodeProviderSnapshot,
@@ -181,10 +182,14 @@ export const ZcodeDriver: ProviderDriver<ZcodeSettings, ZcodeDriverEnv> = {
     const thoughtLevelCapabilities = new Map<string, ModelCapabilities>();
     let lastThoughtLevelCapabilities: ModelCapabilities | undefined;
 
+    // Same resolution as ClaudeDriver's create: the driver create context
+    // carries the shared continuation queue the orchestration worker drains.
+    const continuationRequests = yield* ProviderContinuationRequests.ProviderContinuationRequests;
     const orchestrationAdapter = yield* makeZcodeAdapterV2({
       instanceId,
       settings: effectiveConfig,
       environment: processEnv,
+      continuationRequests,
       onWorkspaceConfig: (workspaceId, state) =>
         Effect.sync(() => {
           liveWorkspaceConfigs.set(workspaceId, state);

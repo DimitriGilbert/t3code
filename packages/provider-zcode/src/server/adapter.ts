@@ -54,7 +54,9 @@ import {
   isProviderNativeImageAttachment,
   providerMessageTextWithAttachmentPaths,
 } from "@t3tools/provider-core/server/attachmentPrompt";
+import { backgroundWorkNotification } from "@t3tools/provider-core/server/notification";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import {
   makeSubagentChildThread,
   makeSubagentConversationArtifacts,
@@ -322,6 +324,11 @@ interface ZcodeConversation {
   // turnHeader(failed) can arrive before the state.updated patch carrying
   // control.lastError; failure finalization is deferred to end of frame.
   readonly deferredFailures: Array<{ turn: ActiveZcodeTurn; completedAt: DateTime.Utc }>;
+  // Provider-initiated wake turns (background results, goal continuations)
+  // the CLI started on an idle session, waiting for the continuation run that
+  // will own them. Claude-shaped wake buffering: the latch retires when the
+  // offered continuation can no longer start.
+  readonly wakeTurns: Map<string, { readonly origin: string; readonly latchedAt: DateTime.Utc }>;
 }
 
 const conversationRef = (sessionId: string) => ({
@@ -330,16 +337,12 @@ const conversationRef = (sessionId: string) => ({
   strength: "strong" as const,
 });
 
-// Work the session will still produce without input — upstream's own
-// "active" set, including its in-flight execution and queued follow-ups.
-// An unhydrated conversation counts too: release sends session/close,
-// which kills the resident runtime and drops settlement frames.
+// Work the provider still owes this thread: an in-flight T3-owned turn, an
+// executing child session, running background work or subagents, an active
+// goal, an owed interaction answer, or an unstarted command. A wake turn on
+// an idle root conversation is not pending work — the continuation owns it.
 const zcodeConversationHasPendingWork = (conversation: ZcodeConversation): boolean =>
-  conversation.control === null ||
-  conversation.control.phase === "running" ||
-  conversation.control.phase === "prewarming" ||
-  conversation.control.activeWorks.length > 0 ||
-  (conversation.queue?.items.length ?? 0) > 0 ||
+  conversation.pendingInputs.size > 0 ||
   conversation.pendingInteractions.length > 0 ||
   conversation.backgroundWorks.some(
     (work) => work.status === "running" || work.status === "resultPending",
@@ -349,11 +352,32 @@ const zcodeConversationHasPendingWork = (conversation: ZcodeConversation): boole
     (conversation.goal.status === "active" ||
       conversation.goal.status === "verifying" ||
       conversation.goal.status === "notSatisfied")) ||
-  [...conversation.turns.values()].some((turn) => !turn.terminalEmitted);
+  [...conversation.turns.values()].some(
+    (turn) =>
+      !turn.terminalEmitted &&
+      (turn.input !== null || conversation.providerThread.ownerNodeId !== null),
+  );
 
 const rowStatusToNodeStatus = (
   status: OrchestrationV2TurnItem["status"],
 ): OrchestrationV2ExecutionNode["status"] => (status === "waiting" ? "waiting" : status);
+
+// Origins the CLI uses to continue a thread on its own while the session is
+// idle. Claude-shaped wakes: hold them for a continuation run.
+const ZCODE_WAKE_TURN_ORIGINS: ReadonlySet<string> = new Set([
+  "backgroundResult",
+  "goalContinuation",
+]);
+
+// A subagent child session: its turns have no T3 input, so they project
+// runless into the child thread the way codex/claude project native
+// subagent transcripts.
+const isZcodeChildConversation = (conversation: ZcodeConversation): boolean =>
+  conversation.providerThread.ownerNodeId !== null;
+
+const isZcodeProviderContinuationTurn = (
+  input: ProviderAdapter.ProviderAdapterV2TurnInput,
+): boolean => input.message.createdBy === "agent" && input.message.creationSource === "provider";
 
 /**
  * Latest assistant row eligible as a fork boundary (`actions.canFork` is the
@@ -409,6 +433,12 @@ export interface ZcodeAdapterV2Options {
   readonly resolveExtractedTextPath?:
     | ((path: string) => Effect.Effect<string | undefined>)
     | undefined;
+  /** Wakes the parent thread when a provider-initiated turn starts on an idle session. */
+  readonly continuationRequests?: {
+    readonly offer: (
+      request: ProviderContinuationRequests.ProviderContinuationRequest,
+    ) => Effect.Effect<void>;
+  };
 }
 
 export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
@@ -419,6 +449,9 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const settings = adapterOptions.settings;
+  const continuationRequests = adapterOptions.continuationRequests ?? {
+    offer: () => Effect.void,
+  };
 
   const openClient: ZcodeAppServerClientOpener =
     adapterOptions.openClient ?? openZcodeAppServerClient;
@@ -1010,13 +1043,17 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
           yield* emitProviderTurn(turn, "running", null);
           const queued = conversation.pendingRows.get(nativeTurnId) ?? [];
           conversation.pendingRows.delete(nativeTurnId);
-          for (const row of queued) yield* projectRow(conversation, row);
+          // Replay from the live row store: streaming deltas kept appending
+          // to conversation.rows while the turn waited for adoption.
+          for (const row of queued) {
+            yield* projectRow(conversation, conversation.rows.get(row.rowId) ?? row);
+          }
           return turn;
         });
 
-        // 修复：上游/其他客户端发起的 turn 在 pendingInputs 中无匹配，
-        // 行被静默丢弃；按 Codex 方式以 runId:null 投影。Observed turns
-        // get a root_turn node + runAttemptId-free provider_turn.
+        // A subagent child session's turns have no T3 input; they project
+        // runless (runId null) into the child thread, the same shape codex
+        // and claude use for native subagent transcripts.
         const adoptObservedTurn = Effect.fnUntraced(function* (
           conversation: ZcodeConversation,
           nativeTurnId: string,
@@ -1080,6 +1117,58 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
           const queued = conversation.pendingRows.get(nativeTurnId) ?? [];
           conversation.pendingRows.delete(nativeTurnId);
           for (const row of queued) yield* projectRow(conversation, row);
+          return turn;
+        });
+
+        // Claude-shaped wake delivery: the CLI started a turn on an idle
+        // session; hold it and offer a continuation so the parent thread gets
+        // a real run that adopts the turn, instead of projecting it runless
+        // against whatever run happens to still be subscribed.
+        const retireWakeTurn = (
+          conversation: ZcodeConversation,
+          nativeTurnId: string,
+        ): Effect.Effect<void> =>
+          Effect.sync(() => {
+            conversation.wakeTurns.delete(nativeTurnId);
+            conversation.pendingRows.delete(nativeTurnId);
+          });
+
+        const latchWakeTurn = Effect.fnUntraced(function* (
+          conversation: ZcodeConversation,
+          row: ZCodeSchema.TurnHeaderRow,
+        ) {
+          const threadId = conversation.providerThread.appThreadId;
+          if (threadId === null || conversation.wakeTurns.has(row.turnId)) return;
+          const latchedAt = DateTime.makeUnsafe(row.startedAt);
+          conversation.wakeTurns.set(row.turnId, { origin: row.origin, latchedAt });
+          yield* continuationRequests.offer({
+            threadId,
+            providerThreadId: conversation.providerThread.id,
+            driver: ZCODE_PROVIDER,
+            detail: null,
+            notification: backgroundWorkNotification([
+              { kind: "background_task", outcome: "completed" },
+            ]),
+            clearIfCurrent: () => retireWakeTurn(conversation, row.turnId),
+            onRunEndedWithoutStarting: () => retireWakeTurn(conversation, row.turnId),
+          });
+        });
+
+        // The continuation run claimed a latched wake: attribute the native
+        // turn to that run, replaying its buffered rows under the run's ids.
+        const adoptWakeTurn = Effect.fnUntraced(function* (
+          conversation: ZcodeConversation,
+          turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
+          nativeTurnId: string,
+        ) {
+          const latchedAt =
+            conversation.wakeTurns.get(nativeTurnId)?.latchedAt ?? (yield* DateTime.now);
+          conversation.wakeTurns.delete(nativeTurnId);
+          const turn = yield* adoptTurn(conversation, turnInput, nativeTurnId, latchedAt);
+          // A wake latched across a session-end patch never sees a later one.
+          if (conversation.control?.sessionEnded === true && !turn.terminalEmitted) {
+            yield* finalizeTurn(conversation, turn, "completed", yield* DateTime.now);
+          }
           return turn;
         });
 
@@ -1577,6 +1666,7 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
         const projectRow = Effect.fnUntraced(function* (
           conversation: ZcodeConversation,
           row: ZCodeSchema.ConversationRow,
+          deliveredLive?: boolean,
         ): Effect.fn.Return<void> {
           if (row.kind === "turnHeader") {
             const status = zcodeProviderTurnStatus(row.state);
@@ -1596,15 +1686,31 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
                 sourceCommandId,
               );
             }
-            // 修复：observed 投影同样适用于根线程 —— 上游或其他客户端
-            // 发起的 turn（后台结果、远端会话、续跑历史）原来被静默丢弃；
-            // 只要求会话已绑定 T3 线程，T3 自己的 turn 仍走 pendingInputs。
-            if (turn === undefined && conversation.providerThread.appThreadId !== null) {
+            if (turn === undefined && isZcodeChildConversation(conversation)) {
               turn = yield* adoptObservedTurn(
                 conversation,
                 row.turnId,
                 DateTime.makeUnsafe(row.startedAt),
               );
+            }
+            if (turn === undefined && ZCODE_WAKE_TURN_ORIGINS.has(row.origin)) {
+              // A wake on a root conversation latches for the continuation
+              // run and buffers its rows, terminal header included. Terminal
+              // headers with no latch are history: re-projecting them runless
+              // would strip the run attribution the original turn recorded.
+              if (
+                !conversation.wakeTurns.has(row.turnId) &&
+                row.executionKind !== "controlOnly" &&
+                // A coalesced wake can first appear as a terminal header on
+                // the live stream; only snapshot history is skipped.
+                (row.state === "running" || deliveredLive === true)
+              ) {
+                yield* latchWakeTurn(conversation, row);
+              }
+              if (conversation.wakeTurns.has(row.turnId)) {
+                queuePendingRow(conversation, row);
+              }
+              return;
             }
             if (turn === undefined) return;
             if (status === "running") {
@@ -2258,7 +2364,17 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
           yield* inspectQueueForSteerFallback(conversation, snapshot.queue);
           yield* inspectActiveWorksForForeignStart(conversation, snapshot.control);
           yield* syncInteractions(conversation, snapshot.pendingInteractions);
-          for (const row of snapshot.rows.window) yield* projectRow(conversation, row);
+          for (const row of snapshot.rows.window) {
+            if (
+              conversation.wakeTurns.has(row.turnId) &&
+              !conversation.turns.has(row.turnId) &&
+              row.kind !== "turnHeader"
+            ) {
+              queuePendingRow(conversation, row);
+              continue;
+            }
+            yield* projectRow(conversation, row);
+          }
           yield* finalizeEndedSessionTurns(conversation);
           yield* reconcileEndedSubagents(conversation);
           yield* emitProviderThread(conversation);
@@ -2277,7 +2393,27 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
               conversation.rowsTotalCount += 1;
               conversation.rowsFirstRowId ??= delta.row.rowId;
             }
-            yield* projectRow(conversation, delta.row);
+            if (
+              conversation.wakeTurns.has(delta.row.turnId) &&
+              !conversation.turns.has(delta.row.turnId)
+            ) {
+              queuePendingRow(conversation, delta.row);
+              return;
+            }
+            // Claude-shaped idle buffering: with no turn of ours in flight,
+            // rows of a turn whose header has not arrived yet (a coalesced
+            // wake) wait for the latch instead of projecting against nothing.
+            if (
+              delta.row.kind !== "turnHeader" &&
+              conversation.providerThread.ownerNodeId === null &&
+              conversation.pendingInputs.size === 0 &&
+              !conversation.turns.has(delta.row.turnId) &&
+              ![...conversation.turns.values()].some((turn) => !turn.terminalEmitted)
+            ) {
+              queuePendingRow(conversation, delta.row);
+              return;
+            }
+            yield* projectRow(conversation, delta.row, true);
             return;
           }
           if (delta.op === "row.removed") {
@@ -2653,6 +2789,7 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
             pendingRows: new Map(),
             interactions: new Map(),
             deferredFailures: [],
+            wakeTurns: new Map(),
           };
           conversations.set(sessionId, conversation);
           const subscribed = yield* wireFail(
@@ -3164,9 +3301,23 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
             function* (turnInput) {
               const sessionId = yield* nativeSessionId(turnInput.providerThread);
               const conversation = yield* ensureConversation(sessionId, turnInput.providerThread);
-              // 记住 T3 线程记录：observed/嵌套 subagent 投影需要它作父线程。
+              // Seed the T3 thread record: child-session subagent projection
+              // needs it as the parent thread.
               conversation.appThread = turnInput.appThread;
               knownAppThreads.set(turnInput.threadId, turnInput.appThread);
+              if (isZcodeProviderContinuationTurn(turnInput)) {
+                // Claude-shaped continuation: the CLI already started (or
+                // finished) the provider-initiated turn; claiming the latched
+                // wake attributes its rows to this run without prompting.
+                const latched = conversation.wakeTurns.keys().next().value;
+                if (latched === undefined) {
+                  return yield* protocolError(
+                    `ZCode session ${sessionId} has no provider-initiated turn waiting for this continuation.`,
+                  );
+                }
+                yield* adoptWakeTurn(conversation, turnInput, latched);
+                return;
+              }
               const commandId = NodeCrypto.randomUUID();
               if (conversation.pendingInputs.size >= 256) {
                 const oldest = conversation.pendingInputs.keys().next().value;
@@ -3310,8 +3461,8 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
                 type: "compact",
                 payload: {},
               });
-              // 修复：compact 产生的 turnHeader 靠 commandId 关联回本 run；
-              // 否则它会被当成外部 turn 走 observed 投影，丢失 run 归属。
+              // The compact turnHeader carries this commandId; registering it
+              // keeps the turn attributed to the requesting run.
               conversation.pendingInputs.set(envelope.commandId, compactInput);
               if (!isAckOk(ack) && ack.status !== "noop") {
                 conversation.pendingInputs.delete(envelope.commandId);
@@ -3926,10 +4077,12 @@ export const ZcodeAdapterV2Driver: ProviderAdapterDriver<ZcodeSettings, ZcodeAda
   create: Effect.fn("ZcodeAdapterV2Driver.create")(
     function* (input: ProviderAdapterDriverCreateInput<ZcodeSettings>) {
       const hostEnvironment = yield* HostProcess.Environment;
+      const continuationRequests = yield* ProviderContinuationRequests.ProviderContinuationRequests;
       return yield* makeZcodeAdapterV2({
         instanceId: input.instanceId,
         settings: { ...input.config, enabled: input.enabled },
         environment: yield* mergeProviderInstanceEnvironment(input.environment, hostEnvironment),
+        continuationRequests,
       });
     },
     (effect, input) =>

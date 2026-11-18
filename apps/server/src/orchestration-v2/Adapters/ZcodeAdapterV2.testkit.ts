@@ -18,6 +18,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import type { ProviderReplayGate } from "@t3tools/provider-testing/replayGate";
 import * as ProviderAdapterRegistry from "../ProviderAdapterRegistry.ts";
 import type { OrchestratorV2ProviderReplayHarness } from "../testkit/ProviderReplayHarness.ts";
@@ -104,6 +105,7 @@ function layerZcodeProviderAdapterRegistryReplay(
             (cause) => new ZcodeAppServerSpawnOpenError({ command: "replay", cause }),
           ),
         );
+      const continuationRequests = yield* ProviderContinuationRequests.ProviderContinuationRequests;
       const adapter = yield* makeZcodeAdapterV2({
         instanceId: ZCODE_DEFAULT_INSTANCE_ID,
         settings: DEFAULT_ZCODE_SETTINGS,
@@ -111,6 +113,7 @@ function layerZcodeProviderAdapterRegistryReplay(
         // machine credentials never leak into recorded scenarios.
         environment: { ZCODE_HOME: path.join(replayDir, "zcode-home") },
         openClient,
+        continuationRequests,
       });
       return [adapter];
     }),

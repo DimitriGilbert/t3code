@@ -4866,6 +4866,346 @@ it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer))(
     );
 
     it.effect(
+      "keeps a running subagent running when the child session's own snapshot arrives",
+      () =>
+        Effect.gen(function* () {
+          // The wire always carries `subagents` on every conversation snapshot,
+          // including child sessions whose own running list is empty.
+          const childSnapshot = {
+            ...snapshotFrame,
+            sessionId: "child-1",
+            logEpoch: "ec1",
+            subagents: { revision: 1, childSessionIds: [], running: [], endedTotal: 0 },
+            rows: {
+              window: [
+                {
+                  rowId: 1,
+                  createdAt: 1735689600200,
+                  createdAtSeq: 1,
+                  turnId: "cturn-1",
+                  kind: "turnHeader",
+                  origin: "userInput",
+                  executionKind: "agent",
+                  state: "running",
+                  startedAt: 1735689600200,
+                },
+                {
+                  rowId: 2,
+                  createdAt: 1735689600200,
+                  createdAtSeq: 2,
+                  turnId: "cturn-1",
+                  kind: "userInput",
+                  origin: "mailbox",
+                  text: "Review the zcode protocol package.",
+                },
+                {
+                  rowId: 3,
+                  createdAt: 1735689600300,
+                  createdAtSeq: 3,
+                  turnId: "cturn-1",
+                  kind: "assistantText",
+                  text: "Scanning",
+                  state: "streaming",
+                },
+              ],
+              totalCount: 3,
+              firstRowId: null,
+            },
+          };
+          const transcript = {
+            provider: "zcode",
+            protocol: "zcode.app-server-v4",
+            version: "1",
+            scenario: "child snapshot must not end its parent's subagent",
+            entries: [
+              ...seededSessionEntries("t3-psR"),
+              {
+                type: "expect_outbound",
+                frame: {
+                  id: 3,
+                  method: "v4/command",
+                  params: {
+                    commandId: "<ignored>",
+                    clientId: "t3-psR",
+                    sessionId: "s1",
+                    issuedAt: "<ignored>",
+                    type: "sendText",
+                    payload: {
+                      text: "spawn",
+                      requestedDelivery: "startNow",
+                      heldQueueDisposition: "keepQueueAndSend",
+                      mode: "build",
+                      planEnabled: false,
+                      modelSelection: {
+                        providerId: PROVIDER_ID,
+                        modelId: MODEL_ID,
+                        options: { reasoningLevel: "low" },
+                      },
+                    },
+                  },
+                },
+              },
+              {
+                type: "emit_inbound",
+                frame: {
+                  id: 3,
+                  result: {
+                    commandId: "c3",
+                    status: "accepted",
+                    revisionAtDecision: 1,
+                    result: { type: "inputAccepted", delivery: "startNow", inputId: "in1" },
+                  },
+                },
+              },
+              {
+                type: "emit_inbound",
+                frame: wireFrame(2, {
+                  kind: "deltas",
+                  deltas: [
+                    {
+                      op: "row.upserted",
+                      row: {
+                        rowId: 1,
+                        createdAt: 1735689600000,
+                        createdAtSeq: 1,
+                        turnId: "turn-1",
+                        kind: "turnHeader",
+                        origin: "userInput",
+                        state: "running",
+                        startedAt: 1735689600000,
+                        sourceCommandId: "<sendText-commandId>",
+                      },
+                    },
+                    {
+                      op: "row.upserted",
+                      row: {
+                        rowId: 2,
+                        createdAt: 1735689600100,
+                        createdAtSeq: 2,
+                        turnId: "turn-1",
+                        kind: "subagent",
+                        subagentType: "Explore",
+                        status: "running",
+                        summaryText: "",
+                        childSessionId: "child-1",
+                      },
+                    },
+                    {
+                      op: "state.updated",
+                      patch: {
+                        subagents: {
+                          revision: 2,
+                          childSessionIds: ["child-1"],
+                          running: [
+                            {
+                              childSessionId: "child-1",
+                              subagentType: "Explore",
+                              title: "Explore",
+                              status: "running",
+                            },
+                          ],
+                          endedTotal: 0,
+                        },
+                      },
+                    },
+                  ],
+                }),
+              },
+              // The running child is subscribed eagerly.
+              {
+                type: "expect_outbound",
+                frame: {
+                  id: 4,
+                  method: "v4/conversation/subscribe",
+                  params: {
+                    topic: "conversation/child-1",
+                    connectionId: "t3-psR",
+                    clientMode: "desktop-continuous",
+                  },
+                },
+              },
+              {
+                type: "emit_inbound",
+                frame: {
+                  id: 4,
+                  result: { ack: { subscriptionId: "subc1", mode: "snapshot", logEpoch: "ec1" } },
+                },
+              },
+              {
+                type: "emit_inbound",
+                frame: wireFrame(
+                  1,
+                  { kind: "snapshot", snapshot: childSnapshot },
+                  "initial",
+                  "conversation/child-1",
+                  "subc1",
+                ),
+              },
+              // The child's own turn ends; the parent's subagent row stays
+              // running on the wire, so no terminal projection may appear.
+              {
+                type: "emit_inbound",
+                frame: wireFrame(
+                  2,
+                  {
+                    kind: "deltas",
+                    deltas: [
+                      {
+                        op: "row.upserted",
+                        row: {
+                          rowId: 3,
+                          createdAt: 1735689600300,
+                          createdAtSeq: 4,
+                          turnId: "cturn-1",
+                          kind: "assistantText",
+                          text: "Scanning done",
+                          state: "complete",
+                        },
+                      },
+                      {
+                        op: "row.upserted",
+                        row: {
+                          rowId: 1,
+                          createdAt: 1735689600200,
+                          createdAtSeq: 5,
+                          turnId: "cturn-1",
+                          kind: "turnHeader",
+                          origin: "userInput",
+                          executionKind: "agent",
+                          state: "completedSuccess",
+                          startedAt: 1735689600200,
+                          endedAt: 1735689605000,
+                        },
+                      },
+                    ],
+                  },
+                  "online",
+                  "conversation/child-1",
+                  "subc1",
+                ),
+              },
+            ],
+          } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
+          const sentCommandId = yield* Ref.make<string | undefined>(undefined);
+          const driver = yield* ZCodeReplay.makeReplayDriver(transcript, {
+            onOutbound: (actual) => {
+              const frame = actual as {
+                method?: string;
+                params?: { type?: string; commandId?: string };
+              };
+              return frame.method === "v4/command" && frame.params?.type === "sendText"
+                ? Ref.set(sentCommandId, frame.params.commandId)
+                : Effect.void;
+            },
+            beforeEmitInbound: (entry) =>
+              Ref.get(sentCommandId).pipe(
+                Effect.andThen((commandId) =>
+                  Effect.sync(() => {
+                    const params = (
+                      entry.frame as {
+                        params?: {
+                          frame?: {
+                            payload?: { deltas?: Array<{ row?: Record<string, unknown> }> };
+                          };
+                        };
+                      }
+                    ).params?.frame?.payload;
+                    for (const delta of params?.deltas ?? []) {
+                      if (delta.row?.sourceCommandId === "<sendText-commandId>") {
+                        delta.row.sourceCommandId = commandId;
+                      }
+                    }
+                  }),
+                ),
+              ),
+          });
+          const adapter = yield* makeZcodeAdapterV2({
+            instanceId: "zcode-test" as never,
+            settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
+            environment: { ZCODE_HOME: "/nonexistent-zcode-home" },
+            openClient: makeReplayOpenClient(driver),
+          });
+          const runtime = yield* adapter
+            .openSession({ ...sessionOpenInput, providerSessionId: "psR" as never })
+            .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
+          const providerThread = yield* runtime.ensureThread(sessionOpenInput);
+          const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+          const subagentStatuses = yield* Ref.make<Array<string>>([]);
+          yield* Stream.runForEach(runtime.events, (event) =>
+            Effect.suspend(() => {
+              if (event.type === "subagent.updated") {
+                return Ref.update(subagentStatuses, (statuses) => [
+                  ...statuses,
+                  event.subagent.status,
+                ]);
+              }
+              return Effect.void;
+            }).pipe(Effect.andThen(Queue.offer(seen, event))),
+          ).pipe(Effect.forkScoped);
+          const awaitEvent = Effect.fnUntraced(function* (
+            predicate: (event: ProviderAdapter.ProviderAdapterV2Event) => boolean,
+          ) {
+            for (;;) {
+              const event = yield* Queue.take(seen);
+              if (predicate(event)) return event;
+            }
+          });
+          yield* runtime.readThreadSnapshot({ providerThread });
+          yield* runtime.startTurn({
+            appThread: {
+              id: "thread-1",
+              title: "Parent thread",
+              lineage: { rootThreadId: "thread-1" },
+              modelSelection: { instanceId: "zcode-test", model: `${PROVIDER_ID}/${MODEL_ID}` },
+            } as never,
+            threadId: "thread-1" as never,
+            runId: "run-1" as never,
+            runOrdinal: 1,
+            providerTurnOrdinal: 1,
+            attemptId: "attempt-1" as never,
+            rootNodeId: "node-1" as never,
+            providerThread,
+            message: {
+              messageId: "msg-1" as never,
+              text: "spawn",
+              attachments: [],
+              createdBy: null,
+              creationSource: "web",
+            } as never,
+            modelSelection: sessionOpenInput.modelSelection,
+            runtimePolicy: sessionOpenInput.runtimePolicy,
+          });
+          const running = yield* awaitEvent(
+            (event) => event.type === "subagent.updated" && event.subagent.status === "running",
+          );
+          assert.equal(
+            running.type === "subagent.updated" ? running.subagent.childThreadId !== null : false,
+            true,
+          );
+          const childProviderThreadId =
+            running.type === "subagent.updated" ? running.subagent.providerThreadId : null;
+          // The child's terminal observed turn is the last projected event of
+          // the replay; by then its snapshot has fully applied.
+          yield* awaitEvent(
+            (event) =>
+              event.type === "node.updated" &&
+              event.node.kind === "root_turn" &&
+              event.node.status === "completed" &&
+              event.node.providerThreadId === childProviderThreadId,
+          );
+          const statuses = yield* Ref.get(subagentStatuses);
+          assert.ok(statuses.length > 0);
+          assert.deepEqual(
+            statuses,
+            statuses.map(() => "running"),
+          );
+          const st = yield* Ref.get(driver.state);
+          assert.isNull(st.failure, JSON.stringify(st.failure));
+          assert.equal(st.cursor, transcript.entries.length);
+        }),
+    );
+
+    it.effect(
       "reports pending work for an owned in-flight execution, never for an unowned wake turn",
       () =>
         Effect.gen(function* () {

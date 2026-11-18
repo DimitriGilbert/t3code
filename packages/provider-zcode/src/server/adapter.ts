@@ -681,10 +681,10 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
             readonly subagentType: string;
           }
         >();
-        // Children T3 knows are running. The wire upserts a terminal
-        // `subagent` row AND shrinks `subagents.running`/`endedTotal`;
-        // this reconcile still covers a missed or out-of-window row.
-        const runningSubagentChildren = new Set<string>();
+        // Children T3 knows are running, keyed by the session whose transcript
+        // owns the `subagent` row: `subagents` state is per-conversation, and a
+        // child session's own snapshot carries an empty running list.
+        const runningSubagentChildren = new Map<string, string>();
         // T3 threads this session has seen by id — lets cold-restored
         // conversations recover their appThread without a new lookup.
         const knownAppThreads = new Map<ThreadId, OrchestrationV2AppThread>();
@@ -1352,7 +1352,7 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
           const childSessionId = row.childSessionId;
           if (childSessionId !== undefined) {
             if (status === "running") {
-              runningSubagentChildren.add(childSessionId);
+              runningSubagentChildren.set(childSessionId, conversation.sessionId);
             } else {
               runningSubagentChildren.delete(childSessionId);
             }
@@ -1567,7 +1567,8 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
           const subagents = conversation.subagents;
           if (subagents === undefined || runningSubagentChildren.size === 0) return;
           const runningIds = new Set(subagents.running.map((summary) => summary.childSessionId));
-          for (const childSessionId of runningSubagentChildren) {
+          for (const [childSessionId, ownerSessionId] of runningSubagentChildren) {
+            if (ownerSessionId !== conversation.sessionId) continue;
             if (runningIds.has(childSessionId)) continue;
             runningSubagentChildren.delete(childSessionId);
             const projected = projectedChildren.get(childSessionId);

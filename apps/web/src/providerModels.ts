@@ -20,6 +20,8 @@ const RUNTIME_MODEL_CATALOG_DRIVERS: ReadonlySet<string> = new Set([
   "cursor",
   "pi",
   "acpRegistry",
+  "zcode",
+  "devin",
 ]);
 
 // These drivers discover models at runtime, so a refresh can briefly omit a model the user chose.

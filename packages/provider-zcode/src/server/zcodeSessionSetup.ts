@@ -10,6 +10,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
 import type * as ZCodeClient from "@t3tools/effect-zcode-protocol/client";
+import * as ZCodeError from "@t3tools/effect-zcode-protocol/errors";
 import * as ZCodeRpc from "@t3tools/effect-zcode-protocol/rpc";
 import type * as ZCodeSchema from "@t3tools/effect-zcode-protocol/schema";
 import {
@@ -37,7 +38,7 @@ const ZCODE_RUNTIME_PREFERENCES: ZCodeSchema.ZCodeSessionRuntimePreferencesResul
  * `interaction/requestProviderRuntimeHeaders`. Header lookups decrypt the
  * local `~/.zcode` credential store; the apiKey itself never reaches logs.
  */
-export const installZcodeRuntimeRequestHandlers = Effect.fn("installZcodeRuntimeRequestHandlers")(
+const installZcodeRuntimeRequestHandlers = Effect.fn("installZcodeRuntimeRequestHandlers")(
   function* (
     client: ZCodeClient.ZCodeAppServerClient["Service"],
     services: ZcodeSessionSetupServices,
@@ -79,7 +80,7 @@ export const installZcodeRuntimeRequestHandlers = Effect.fn("installZcodeRuntime
  * model-bound request fails `modelUnavailable`. Pushed once per process;
  * requests self-gate on storage-ready. Failures warn, never fail the open.
  */
-export const pushZcodeAccountOverlay = Effect.fn("pushZcodeAccountOverlay")(function* (
+const pushZcodeAccountOverlay = Effect.fn("pushZcodeAccountOverlay")(function* (
   client: ZCodeClient.ZCodeAppServerClient["Service"],
   input: ZcodeSessionSetupServices & {
     readonly revision: string;
@@ -106,3 +107,25 @@ export const pushZcodeAccountOverlay = Effect.fn("pushZcodeAccountOverlay")(func
     Effect.catch((cause) => Effect.logWarning("ZCode account overlay push failed", { cause })),
   );
 });
+
+/**
+ * The setup every app-server connection gets before its first model-bound
+ * request. `environment` is the env the process was spawned with: the overlay
+ * must name the builtin release that process loaded, or the registry ignores it.
+ */
+export const prepareZcodeAppServerConnection = Effect.fn("prepareZcodeAppServerConnection")(
+  function* (
+    client: ZCodeClient.ZCodeAppServerClient["Service"],
+    input: ZcodeSessionSetupServices & {
+      readonly revision: string;
+      readonly refreshReason: string;
+    },
+  ) {
+    // §2.6: unknown reverse requests must never hang the caller.
+    yield* client.handleUnknownServerRequest((method: string) =>
+      Effect.fail(ZCodeError.ZCodeAppServerRequestError.methodNotFound(method)),
+    );
+    yield* installZcodeRuntimeRequestHandlers(client, input);
+    yield* pushZcodeAccountOverlay(client, input);
+  },
+);

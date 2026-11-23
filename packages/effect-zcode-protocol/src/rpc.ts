@@ -29,6 +29,7 @@ export const V4_METHODS = {
 } as const;
 
 export const LEGACY_METHODS = {
+  sessionCreate: "session/create",
   sessionList: "session/list",
   sessionClose: "session/close",
   skillsReferenceCatalog: "skills/referenceCatalog",
@@ -81,6 +82,7 @@ export const CLIENT_REQUEST_PARAMS = {
   [V4_METHODS.connectionFlow]: ZCodeSchema.V4ConnectionFlowParams,
   [V4_METHODS.commandsQuery]: ZCodeSchema.CommandsQueryParams,
   [V4_METHODS.command]: ZCodeSchema.CommandEnvelopeWire,
+  [LEGACY_METHODS.sessionCreate]: ZCodeSchema.ZCodeSessionCreateParams,
   [LEGACY_METHODS.sessionList]: ZCodeSchema.ZCodeSessionListParams,
   [LEGACY_METHODS.sessionClose]: ZCodeSchema.ZCodeSessionCloseParams,
   [LEGACY_METHODS.skillsReferenceCatalog]: ZCodeSchema.ZCodeSkillsReferenceCatalogParams,
@@ -123,6 +125,7 @@ export const CLIENT_REQUEST_RESPONSES = {
   [V4_METHODS.connectionFlow]: ZCodeSchema.V4ConnectionFlowResult,
   [V4_METHODS.commandsQuery]: ZCodeSchema.CommandsQueryResult,
   [V4_METHODS.command]: ZCodeSchema.CommandAck,
+  [LEGACY_METHODS.sessionCreate]: ZCodeSchema.ZCodeSessionCreateResult,
   [LEGACY_METHODS.sessionList]: ZCodeSchema.ZCodeSessionListResult,
   [LEGACY_METHODS.sessionClose]: ZCodeSchema.ZCodeSessionCloseResult,
   [LEGACY_METHODS.skillsReferenceCatalog]: ZCodeSchema.ZCodeSkillsReferenceCatalogResult,

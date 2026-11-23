@@ -419,6 +419,16 @@ describe("instance-scoped model selection", () => {
       availableModel: "auto-smart",
       missingModel: "claude-opus-5-5",
     },
+    {
+      driverName: "zcode",
+      availableModel: "default",
+      missingModel: "account:zai-individual-coding-plan/GLM-5.4",
+    },
+    {
+      driverName: "devin",
+      availableModel: "default",
+      missingModel: "swe-2-high",
+    },
   ])("$driverName catalog gaps", ({ driverName, availableModel, missingModel }) => {
     it("preserves a selected model when a catalog refresh no longer contains it", () => {
       const providers = [

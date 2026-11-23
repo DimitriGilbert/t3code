@@ -5,7 +5,6 @@ import type * as ZCodeSchema from "@t3tools/effect-zcode-protocol/schema";
 import type {
   OrchestrationV2ProviderThread,
   OrchestrationV2RuntimeRequest,
-  ServerProviderModel,
 } from "@t3tools/contracts";
 
 import { ZcodeSettings } from "../settings.ts";
@@ -15,20 +14,18 @@ import { buildZcodeAppServerSpawnInput } from "./zcodeAppServer.ts";
 import { buildInitialZcodeProviderSnapshot } from "./status.ts";
 import {
   zcodeExecutionStateForRuntimePolicy,
-  zcodeModelThoughtLevels,
-  zcodeModelsWithThoughtLevels,
   zcodePermissionAnswer,
   zcodePermissionOptionForDecision,
+  zcodeReasoningCapabilities,
+  zcodeRegistryModelIds,
   zcodeReportedModelSelection,
   zcodeRequestKindForTool,
   zcodeResolveModelSelection,
   zcodeSessionModeForRuntimeMode,
-  zcodeThoughtLevelCapabilities,
   zcodeTimelineMarkerText,
   zcodeToolCallItemStatus,
   zcodeToolItemKind,
   zcodeTurnItemStatusForText,
-  ZCODE_STATIC_THOUGHT_LEVEL_CAPABILITIES,
 } from "./zcodeRows.ts";
 
 it("defaults the spawn command to `zcode app-server --stdio`", () => {
@@ -105,119 +102,40 @@ it("reports the session model selection for nativeMetadata", () => {
   ).toBeUndefined();
 });
 
-it("observes the session's thought levels for its current model", () => {
-  const config = {
-    provider: PROVIDER_ID,
-    model: MODEL_ID,
-    thought: "high",
-    thoughtLevels: ["low", "high"],
-    followupMode: "queue" as const,
-    mode: "build",
-  };
-  expect(zcodeModelThoughtLevels(config)).toEqual({
-    slug: `${PROVIDER_ID}/${MODEL_ID}`,
-    levels: ["low", "high"],
-    current: "high",
-  });
-  // Any non-empty observation refines the static levels.
-  expect(zcodeModelThoughtLevels({ ...config, thoughtLevels: ["high"] })).toEqual({
-    slug: `${PROVIDER_ID}/${MODEL_ID}`,
-    levels: ["high"],
-    current: "high",
-  });
-  expect(zcodeModelThoughtLevels({ ...config, thoughtLevels: [] })).toBeUndefined();
-  expect(zcodeModelThoughtLevels(null)).toBeUndefined();
-});
-
-it("advertises static reasoning-effort levels before any session observation", () => {
-  // The picker only renders an effort control for a model whose capabilities
-  // carry this descriptor; it must exist with no live session to report
-  // levels (Codex parity), pinned to the levels captured on the wire.
-  expect(ZCODE_STATIC_THOUGHT_LEVEL_CAPABILITIES.optionDescriptors).toEqual([
-    {
-      id: "reasoningEffort",
-      label: "Reasoning",
-      type: "select",
-      options: [
-        { id: "low", label: "low" },
-        { id: "high", label: "high" },
-        { id: "max", label: "max", isDefault: true },
-      ],
-      currentValue: "max",
-    },
-  ]);
-});
-
-it.effect("exposes the effort descriptor on a fresh provider snapshot", () =>
+it.effect("lists only the `default` placeholder before the registry answers", () =>
   Effect.gen(function* () {
     const snapshot = yield* buildInitialZcodeProviderSnapshot(decodeZcodeSettings({}));
-    expect(snapshot.models).toHaveLength(1);
-    // Zero sessions observed: the static descriptor stands on its own.
-    expect(snapshot.models[0]?.capabilities?.optionDescriptors).toEqual(
-      ZCODE_STATIC_THOUGHT_LEVEL_CAPABILITIES.optionDescriptors,
-    );
+    // No effort control is invented for a model the registry has not described.
+    expect(snapshot.models).toEqual([
+      { slug: "default", name: "Default", isCustom: false, isDefault: true, capabilities: null },
+    ]);
   }),
 );
 
-it("builds reasoning-effort capabilities from observed thought levels", () => {
-  const capabilities = zcodeThoughtLevelCapabilities(["low", "", "high", "high"], "high");
-  expect(capabilities.optionDescriptors).toEqual([
+it("builds reasoning-effort capabilities from the registry's levels", () => {
+  const capabilities = zcodeReasoningCapabilities({
+    levels: [{ value: "low" }, { value: "high", label: "High" }, { value: " " }, { value: "high" }],
+    defaultLevel: "high",
+  });
+  expect(capabilities?.optionDescriptors).toEqual([
     {
       id: "reasoningEffort",
       label: "Reasoning",
       type: "select",
       options: [
         { id: "low", label: "low" },
-        { id: "high", label: "high", isDefault: true },
+        { id: "high", label: "High", isDefault: true },
       ],
       currentValue: "high",
     },
   ]);
-  // Without a current level the wire default (max) preselects when offered.
-  const defaulted = zcodeThoughtLevelCapabilities(["low", "high", "max"], undefined);
-  const defaultedDescriptor = defaulted.optionDescriptors?.[0];
-  assert.equal(defaultedDescriptor?.type, "select");
-  if (defaultedDescriptor?.type !== "select") return;
-  expect(defaultedDescriptor.currentValue).toBe("max");
-  expect(defaultedDescriptor.options).toEqual([
-    { id: "low", label: "low" },
-    { id: "high", label: "high" },
-    { id: "max", label: "max", isDefault: true },
-  ]);
-});
-
-it("refines the model list's static effort capabilities with observations", () => {
-  const observed = zcodeThoughtLevelCapabilities(["low", "high"], "low");
-  const capabilitiesBySlug = new Map([[`${PROVIDER_ID}/${MODEL_ID}`, observed]]);
-  const models = [
-    {
-      slug: "default",
-      name: "Default",
-      isCustom: false,
-      capabilities: ZCODE_STATIC_THOUGHT_LEVEL_CAPABILITIES,
-    },
-    {
-      slug: `${PROVIDER_ID}/${MODEL_ID}`,
-      name: MODEL_ID,
-      isCustom: false,
-      capabilities: ZCODE_STATIC_THOUGHT_LEVEL_CAPABILITIES,
-    },
-    {
-      slug: "other/model",
-      name: "other",
-      isCustom: false,
-      capabilities: ZCODE_STATIC_THOUGHT_LEVEL_CAPABILITIES,
-    },
-  ] as never as ReadonlyArray<ServerProviderModel>;
-  const decorated = zcodeModelsWithThoughtLevels(models, capabilitiesBySlug, observed, "default");
-  expect(decorated[1]?.capabilities).toBe(observed);
-  // The default alias follows the session's current model.
-  expect(decorated[0]?.capabilities).toBe(observed);
-  // Unobserved models keep the static descriptor, untouched.
-  expect(decorated[2]?.capabilities).toBe(ZCODE_STATIC_THOUGHT_LEVEL_CAPABILITIES);
-  expect(decorated[2]).toBe(models[2]);
-  // Nothing observed keeps the list identical — the static descriptor stands.
-  expect(zcodeModelsWithThoughtLevels(models, new Map(), undefined, "default")).toBe(models);
+  // A default the registry does not offer, or no default at all, selects the first level.
+  expect(
+    zcodeReasoningCapabilities({ levels: [{ value: "low" }], defaultLevel: "max" })
+      ?.optionDescriptors?.[0],
+  ).toMatchObject({ options: [{ id: "low", isDefault: true }], currentValue: "low" });
+  expect(zcodeReasoningCapabilities(undefined)).toBeNull();
+  expect(zcodeReasoningCapabilities({ levels: [] })).toBeNull();
 });
 
 it("resolves model slugs into wire model selections", () => {
@@ -318,14 +236,48 @@ it("migrates cached ACP-era model slugs to current provider ids", () => {
   // have no current provider — both defer to the session's selection.
   expect(zcodeResolveModelSelection({ model: "glm\\GLM-5.3", config })).toBeUndefined();
   expect(zcodeResolveModelSelection({ model: "builtin:unknown\\GLM-5.3", config })).toBeUndefined();
-  // Official GLM ids canonicalize case on legacy providers.
+  // A stored slug adopts the registry's spelling of its model id.
+  const registryModelIds = zcodeRegistryModelIds([
+    { slug: `${PROVIDER_ID}/GLM-5.3-Flash`, name: "Flash", isCustom: false, capabilities: null },
+    {
+      slug: "account:bigmodel-individual-coding-plan/GLM-5.3",
+      name: "GLM-5.3",
+      isCustom: false,
+      capabilities: null,
+    },
+    { slug: "default", name: "Default", isCustom: false, capabilities: null },
+  ]);
   expect(
-    zcodeResolveModelSelection({ model: "builtin:zai-coding-plan\\glm-5.3-flash", config }),
+    zcodeResolveModelSelection({
+      model: "builtin:zai-coding-plan\\glm-5.3-flash",
+      config,
+      registryModelIds,
+    }),
   ).toEqual({
     providerId: "account:zai-individual-coding-plan",
     modelId: "GLM-5.3-Flash",
     reasoningLevel: "max",
   });
+  // A model the registry does not list, or lists only under another provider,
+  // keeps the slug's own spelling.
+  expect(
+    zcodeResolveModelSelection({
+      model: "builtin:zai-coding-plan\\glm-4.7",
+      config,
+      registryModelIds,
+    })?.modelId,
+  ).toBe("glm-4.7");
+  expect(
+    zcodeResolveModelSelection({
+      model: "account:bigmodel-individual-coding-plan/glm-5.3-flash",
+      config,
+      registryModelIds,
+    })?.modelId,
+  ).toBe("glm-5.3-flash");
+  expect(
+    zcodeResolveModelSelection({ model: "builtin:zai-coding-plan\\glm-5.3-flash", config })
+      ?.modelId,
+  ).toBe("glm-5.3-flash");
 });
 
 it("maps text row states onto turn item statuses", () => {
@@ -895,17 +847,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer))(
             ),
           );
 
-        const thoughtLevelObservations = yield* Queue.unbounded<{
-          slug: string;
-          levels: ReadonlyArray<string>;
-          current: string | undefined;
-        }>();
         const adapter = yield* makeZcodeAdapterV2({
           instanceId: "zcode-test" as never,
           settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
           environment,
           openClient,
-          onModelThoughtLevels: (observation) => Queue.offer(thoughtLevelObservations, observation),
         });
         const runtime = yield* adapter
           .openSession({
@@ -974,15 +920,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer))(
         // readThreadSnapshot awaits the conversation's first-snapshot barrier;
         // the headers round-trip and the final deltas follow it.
         yield* runtime.readThreadSnapshot({ providerThread });
-        // The conversation snapshot's config carries the model's thought
-        // levels; the adapter forwards them so the driver can refine the
-        // effort control for this model.
-        const observed = yield* Queue.takeAll(thoughtLevelObservations);
-        assert.deepEqual(observed.at(-1), {
-          slug: `${PROVIDER_ID}/${MODEL_ID}`,
-          levels: ["low", "high", "max"],
-          current: "low",
-        });
         yield* Deferred.await(turnTerminal);
         const st = yield* Ref.get(driver.state);
         const seen = yield* Ref.get(seenEventTypes);
@@ -6806,6 +6743,97 @@ it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer))(
         const pushed = yield* Deferred.await(gotConfig);
         assert.equal(pushed.workspaceId, "/tmp/ws");
         assert.equal(pushed.state.slashCommands[0]?.name, "review");
+        const st = yield* Ref.get(driver.state);
+        assert.isNull(st.failure, JSON.stringify(st.failure));
+        assert.equal(st.cursor, transcript.entries.length);
+      }),
+    );
+
+    it.effect("adopts the registry's model-id spelling for a stored slug", () =>
+      Effect.gen(function* () {
+        const transcript = {
+          provider: "zcode",
+          protocol: "zcode.app-server-v4",
+          version: "1",
+          scenario: "registry model-id spelling",
+          entries: [
+            ...seededSessionEntries("t3-psM").slice(0, 1),
+            {
+              type: "expect_outbound" as const,
+              frame: {
+                id: 1,
+                method: "v4/command",
+                params: {
+                  commandId: "<ignored>",
+                  clientId: "t3-psM",
+                  sessionId: null,
+                  issuedAt: "<ignored>",
+                  type: "createSession",
+                  payload: {
+                    workspaceId: "/tmp/ws",
+                    config: {
+                      mode: "build",
+                      planEnabled: false,
+                      provider: PROVIDER_ID,
+                      model: "GLM-5.4",
+                      thought: "max",
+                      modelSelection: {
+                        providerId: PROVIDER_ID,
+                        modelId: "GLM-5.4",
+                        options: { reasoningLevel: "max" },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            {
+              type: "emit_inbound" as const,
+              frame: {
+                id: 1,
+                result: {
+                  commandId: "c1",
+                  status: "accepted",
+                  revisionAtDecision: 0,
+                  result: { type: "createSession", sessionId: "s1" },
+                },
+              },
+            },
+            ...seededSessionEntries("t3-psM").slice(3),
+          ],
+        } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
+        const driver = yield* ZCodeReplay.makeReplayDriver(transcript);
+        const adapter = yield* makeZcodeAdapterV2({
+          instanceId: "zcode-test" as never,
+          settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
+          environment: { ZCODE_HOME: "/nonexistent-zcode-home" },
+          openClient: makeReplayOpenClient(driver),
+          models: Effect.succeed([
+            {
+              slug: `${PROVIDER_ID}/GLM-5.4`,
+              name: "GLM-5.4",
+              isCustom: false,
+              capabilities: null,
+            },
+          ]),
+        });
+        const runtime = yield* adapter
+          .openSession({
+            ...sessionOpenInput,
+            providerSessionId: "psM" as never,
+            // An ACP-era picker slug carries the model id in lowercase.
+            modelSelection: { model: "builtin:zai-coding-plan\\glm-5.4", options: [] } as never,
+            runtimePolicy: {
+              runtimeMode: "approval-required",
+              interactionMode: "default",
+              cwd: "/tmp/ws",
+            } as never,
+          })
+          .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
+        yield* runtime.ensureThread({
+          ...sessionOpenInput,
+          modelSelection: { model: "builtin:zai-coding-plan\\glm-5.4", options: [] } as never,
+        });
         const st = yield* Ref.get(driver.state);
         assert.isNull(st.failure, JSON.stringify(st.failure));
         assert.equal(st.cursor, transcript.entries.length);

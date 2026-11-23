@@ -20,7 +20,7 @@ import * as ZCodeSchema from "@t3tools/effect-zcode-protocol/schema";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import { zcodeHomePath } from "./status.ts";
-import { ZCODE_BUILTIN_PROVIDER_CONFIG_ENV } from "./zcodeAppServer.ts";
+import { asRecord, resolveZcodeBuiltinProviderConfigPath } from "./zcodeAppServer.ts";
 
 const ENCRYPTED_VALUE_PREFIX = "enc:v1:";
 const ENCRYPTED_V2_VALUE_PREFIX = "enc:v2:";
@@ -210,40 +210,17 @@ export const readZcodeCredentialStore = Effect.fn("readZcodeCredentialStore")(fu
   return result;
 });
 
-/** The builtin provider-config file the spawned app-server will read. */
-export const resolveZcodeBuiltinProviderConfigPath = Effect.fn(
-  "resolveZcodeBuiltinProviderConfigPath",
-)(function* (
-  environment: NodeJS.ProcessEnv,
-): Effect.fn.Return<string | undefined, never, FileSystem.FileSystem | Path.Path> {
-  const configured = environment[ZCODE_BUILTIN_PROVIDER_CONFIG_ENV]?.trim();
-  if (configured !== undefined && configured !== "") return configured;
-  const fileSystem = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const home = yield* zcodeHomePath(environment);
-  const candidate = path.join(home, "v2", "runtime", "provider", "bundled", "zcode-builtin.json");
-  return (yield* fileSystem.exists(candidate).pipe(Effect.orElseSucceed(() => false)))
-    ? candidate
-    : undefined;
-});
-
 interface BuiltinProviderRule {
   readonly providerId: string;
   readonly providerName: string;
   readonly family: string;
   readonly mode: string;
-  readonly builtinModelIds: ReadonlyArray<string>;
 }
 
 interface BuiltinRelease {
   readonly revision: number;
   readonly rules: ReadonlyArray<BuiltinProviderRule>;
 }
-
-const asRecord = (value: unknown): Record<string, unknown> | undefined =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
 
 const readBuiltinRelease = (raw: Record<string, unknown>): BuiltinRelease | undefined => {
   if (typeof raw.revision !== "number") return undefined;
@@ -266,9 +243,6 @@ const readBuiltinRelease = (raw: Record<string, unknown>): BuiltinRelease | unde
           typeof record.providerName === "string" ? record.providerName : record.providerId,
         family: access.accountType,
         mode: access.mode,
-        builtinModelIds: Array.isArray(config?.builtinModelIds)
-          ? config.builtinModelIds.filter((id): id is string => typeof id === "string")
-          : [],
       });
     }
   }
@@ -325,7 +299,7 @@ interface AccountContext {
 const resolveAccountContext = Effect.fn("resolveAccountContext")(function* (
   environment: NodeJS.ProcessEnv,
 ): Effect.fn.Return<AccountContext | undefined, never, FileSystem.FileSystem | Path.Path> {
-  const builtinPath = yield* resolveZcodeBuiltinProviderConfigPath(environment);
+  const builtinPath = resolveZcodeBuiltinProviderConfigPath(environment);
   if (builtinPath === undefined) return undefined;
   const raw = yield* readJsonObject(builtinPath);
   const release = raw === undefined ? undefined : readBuiltinRelease(raw);
@@ -373,32 +347,6 @@ const selectedByFamilyOf = (
   }
   return selected;
 };
-
-/** Models the registry would publish for this account state, as `providerId/modelId`. */
-export const discoverZcodeModels = Effect.fn("discoverZcodeModels")(function* (
-  environment: NodeJS.ProcessEnv,
-): Effect.fn.Return<
-  ReadonlyArray<{ readonly slug: string; readonly name: string }>,
-  never,
-  FileSystem.FileSystem | Path.Path
-> {
-  const context = yield* resolveAccountContext(environment);
-  if (context === undefined) return [];
-  const selected = selectedByFamilyOf(context.release, context.selections, (rule) =>
-    entitlementOf(context, rule),
-  );
-  const models: Array<{ slug: string; name: string }> = [];
-  for (const rule of context.release.rules) {
-    if (!entitlementOf(context, rule)) continue;
-    if (CURRENT_SCOPED_MODES.has(rule.mode) && selected.get(rule.family) !== rule.providerId) {
-      continue;
-    }
-    for (const modelId of rule.builtinModelIds) {
-      models.push({ slug: `${rule.providerId}/${modelId}`, name: modelId });
-    }
-  }
-  return models;
-});
 
 /**
  * Build the `provider/updateAccountConfig` overlay the app-server's provider

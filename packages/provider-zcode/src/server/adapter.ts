@@ -27,6 +27,7 @@ import {
   type ProviderInstanceId,
   type ProviderRequestKind,
   type ProviderTurnId,
+  type ServerProviderModel,
   type ThreadId,
 } from "@t3tools/contracts";
 import * as ZCodeError from "@t3tools/effect-zcode-protocol/errors";
@@ -80,16 +81,12 @@ import {
   openZcodeAppServerClient,
   type ZcodeAppServerClientOpener,
 } from "./zcodeAppServer.ts";
-import {
-  installZcodeRuntimeRequestHandlers,
-  pushZcodeAccountOverlay,
-} from "./zcodeSessionSetup.ts";
+import { prepareZcodeAppServerConnection } from "./zcodeSessionSetup.ts";
 import {
   zcodeApprovalOptions,
   zcodeExecutionStateForRuntimePolicy,
   zcodeHookReviewPrompt,
   zcodeHookReviewTrustItemIds,
-  zcodeModelThoughtLevels,
   zcodeNativeItemId,
   zcodePermissionAnswer,
   zcodePermissionDeniedReason,
@@ -97,6 +94,7 @@ import {
   zcodeProjectedQuestions,
   zcodeProviderGoal,
   zcodeProviderTurnStatus,
+  zcodeRegistryModelIds,
   zcodeReportedModelSelection,
   zcodeResolveModelSelection,
   zcodeRequestKindForTool,
@@ -410,6 +408,11 @@ export interface ZcodeAdapterV2Options {
   /** Test seam: replaces the spawned `zcode app-server --stdio` process. */
   readonly openClient?: ZcodeAppServerClientOpener;
   /**
+   * The provider's current model list, as the registry reported it. Lets a
+   * stored slug adopt the registry's spelling of its model id.
+   */
+  readonly models?: Effect.Effect<ReadonlyArray<ServerProviderModel>>;
+  /**
    * Receives the live `workspace-config/<workspaceId>` catalog (mode options
    * + slash commands) once a session in this process seeds it. The driver
    * caches it per cwd for `snapshotForCwd`.
@@ -418,16 +421,6 @@ export interface ZcodeAdapterV2Options {
     workspaceId: string,
     state: ZCodeSchema.WorkspaceConfigState,
   ) => Effect.Effect<void>;
-  /**
-   * Receives the session's live thought levels for its current model so the
-   * driver can refine the `reasoningEffort` option every model already
-   * advertises statically.
-   */
-  readonly onModelThoughtLevels?: (observation: {
-    readonly slug: string;
-    readonly levels: ReadonlyArray<string>;
-    readonly current: string | undefined;
-  }) => Effect.Effect<void>;
   /** Resolves a chat attachment to its stored path (ProviderHost seam). */
   readonly resolveAttachmentPath?: (attachment: ChatAttachment) => string | null;
   readonly resolveExtractedTextPath?:
@@ -455,6 +448,15 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
 
   const openClient: ZcodeAppServerClientOpener =
     adapterOptions.openClient ?? openZcodeAppServerClient;
+  const resolveModelSelection = Effect.fnUntraced(function* (
+    input: Omit<Parameters<typeof zcodeResolveModelSelection>[0], "registryModelIds">,
+  ) {
+    if (adapterOptions.models === undefined) return zcodeResolveModelSelection(input);
+    return zcodeResolveModelSelection({
+      ...input,
+      registryModelIds: zcodeRegistryModelIds(yield* adapterOptions.models),
+    });
+  });
 
   return ProviderAdapter.ProviderAdapterV2.of({
     instanceId: adapterOptions.instanceId,
@@ -620,17 +622,12 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
             ),
         );
 
-        yield* installZcodeRuntimeRequestHandlers(client, {
-          environment: adapterOptions.environment,
-          fileSystem,
-          path,
-        });
         // Without the account overlay the registry publishes zero executable
         // models and every sendText fails modelUnavailable. Push once per
         // process; requests self-gate on storage-ready.
         yield* wireFail(
-          pushZcodeAccountOverlay(client, {
-            environment: adapterOptions.environment,
+          prepareZcodeAppServerConnection(client, {
+            environment: spawnInput.env,
             fileSystem,
             path,
             revision: `t3-${input.providerSessionId}`,
@@ -2332,17 +2329,6 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
           }
         });
 
-        // Session configs carry the model's live thought levels; forwarding
-        // them lets the driver refine the statically advertised levels.
-        const publishModelThoughtLevels = Effect.fnUntraced(function* (
-          conversation: ZcodeConversation,
-        ) {
-          if (adapterOptions.onModelThoughtLevels === undefined) return;
-          const observation = zcodeModelThoughtLevels(conversation.config);
-          if (observation === undefined) return;
-          yield* adapterOptions.onModelThoughtLevels(observation);
-        });
-
         const applySnapshot = Effect.fnUntraced(function* (
           conversation: ZcodeConversation,
           snapshot: ZCodeSchema.ConversationSnapshot,
@@ -2358,7 +2344,6 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
           conversation.backgroundWorks = snapshot.backgroundWorks;
           conversation.subagents = snapshot.subagents;
           conversation.goal = snapshot.goal;
-          yield* publishModelThoughtLevels(conversation);
           for (const row of snapshot.rows.window) {
             conversation.rows.set(row.rowId, row);
           }
@@ -2504,10 +2489,7 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
             if (patch.queue !== undefined) {
               yield* inspectQueueForSteerFallback(conversation, patch.queue);
             }
-            if (patch.config !== undefined) {
-              conversation.config = patch.config;
-              yield* publishModelThoughtLevels(conversation);
-            }
+            if (patch.config !== undefined) conversation.config = patch.config;
             if (patch.usage !== undefined) conversation.usage = patch.usage;
             if (patch.backgroundWorks !== undefined) {
               conversation.backgroundWorks = patch.backgroundWorks;
@@ -3182,7 +3164,7 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
           ensureThread: Effect.fn("ZcodeAdapterV2.ensureThread")(function* (threadInput) {
             // No conversation exists yet: resolve the selection against the
             // T3 slug alone; the session snapshot carries it from then on.
-            const resolved = zcodeResolveModelSelection({
+            const resolved = yield* resolveModelSelection({
               model: threadInput.modelSelection.model,
               reasoningEffort: getModelSelectionStringOptionValue(
                 threadInput.modelSelection,
@@ -3327,7 +3309,7 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
               conversation.pendingInputs.set(commandId, turnInput);
               // sendText.modelSelection requires options.reasoningLevel — an
               // accepted command without it still fails invalid_model_request.
-              const resolved = zcodeResolveModelSelection({
+              const resolved = yield* resolveModelSelection({
                 model: turnInput.modelSelection.model,
                 reasoningEffort: getModelSelectionStringOptionValue(
                   turnInput.modelSelection,

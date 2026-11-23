@@ -160,8 +160,8 @@ export const DEFAULT_MODEL_BY_PROVIDER: Partial<Record<ProviderDriverKind, strin
   [ProviderDriverKind.make("antigravity")]: ANTIGRAVITY_DEFAULT_MODEL,
   // "default" defers to the Devin session's current model selection.
   [DEVIN_DRIVER_KIND]: "default",
-  // "default" defers to the session's current model, which the ZCode bridge
-  // reads from ~/.zcode config.
+  // "default" defers to the model a new ZCode session starts on, until the
+  // registry's model list arrives.
   [ZCODE_DRIVER_KIND]: "default",
 };
 

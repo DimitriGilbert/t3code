@@ -21,9 +21,18 @@ on the machine hosting your environment.
 ZCode keeps its sign-in under `~/.zcode` on the host. Remote and mobile clients do not
 need ZCode installed; only the machine running the T3 Code server does.
 
+## Models
+
+The model picker lists the models ZCode reports for your signed-in account, each with
+the reasoning levels ZCode offers for it. New threads start on the model ZCode selects
+for a new session. When ZCode adds a model to your plan, refresh provider status to
+pick it up. If it stays missing, update the ZCode app on the host first.
+
 ## Troubleshooting
 
 - If the provider reports ZCode is not installed, confirm `zcode --version` runs on the
   host or set **Binary path**, then refresh the provider.
+- If the provider reports ZCode lists no models, confirm the account has an active
+  ZCode plan, run `zcode login` on the host, and refresh the provider.
 - If threads fail with sign-in errors, run `zcode login` on the host and refresh the
   provider.

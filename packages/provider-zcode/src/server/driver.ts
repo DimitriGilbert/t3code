@@ -6,11 +6,7 @@
  *
  * @module provider-zcode/server/driver
  */
-import {
-  AcpRegistryOperationError,
-  type ModelCapabilities,
-  ProviderSetupError,
-} from "@t3tools/contracts";
+import { AcpRegistryOperationError, ProviderSetupError } from "@t3tools/contracts";
 import { ZcodeSettings } from "../settings.ts";
 
 import * as NodeCrypto from "node:crypto";
@@ -38,10 +34,8 @@ import {
   checkZcodeProviderStatus,
   enrichZcodeSnapshot,
   probeZcodeWorkspaceCatalog,
-  ZCODE_DEFAULT_MODEL_SLUG,
   zcodeSlashCommandsFromWorkspaceConfig,
 } from "./status.ts";
-import { zcodeModelsWithThoughtLevels, zcodeThoughtLevelCapabilities } from "./zcodeRows.ts";
 import { makeZcodeAuth } from "./auth.ts";
 import { buildZcodeAppServerSpawnInput, openZcodeAppServerClient } from "./zcodeAppServer.ts";
 import { ZCODE_PROVIDER } from "./driverKind.ts";
@@ -176,46 +170,6 @@ export const ZcodeDriver: ProviderDriver<ZcodeSettings, ZcodeDriverEnv> = {
     // configOptions.mode is not projected to optionDescriptors — the runtime
     // mode control already drives sendText.mode; a second selector is dead.
     const liveWorkspaceConfigs = new Map<string, ZCodeSchema.WorkspaceConfigState>();
-    // Session-observed thought levels refine the static descriptor every
-    // model already carries; the latest observation also backs the "default"
-    // alias, which follows the session's current model.
-    const thoughtLevelCapabilities = new Map<string, ModelCapabilities>();
-    let lastThoughtLevelCapabilities: ModelCapabilities | undefined;
-
-    // Same resolution as ClaudeDriver's create: the driver create context
-    // carries the shared continuation queue the orchestration worker drains.
-    const continuationRequests = yield* ProviderContinuationRequests.ProviderContinuationRequests;
-    const orchestrationAdapter = yield* makeZcodeAdapterV2({
-      instanceId,
-      settings: effectiveConfig,
-      environment: processEnv,
-      continuationRequests,
-      onWorkspaceConfig: (workspaceId, state) =>
-        Effect.sync(() => {
-          liveWorkspaceConfigs.set(workspaceId, state);
-        }),
-      onModelThoughtLevels: (observation) =>
-        Effect.sync(() => {
-          const capabilities = zcodeThoughtLevelCapabilities(
-            observation.levels,
-            observation.current,
-          );
-          thoughtLevelCapabilities.set(observation.slug, capabilities);
-          lastThoughtLevelCapabilities = capabilities;
-        }),
-      resolveAttachmentPath: host.resolveAttachmentPath,
-      resolveExtractedTextPath: host.resolveExtractedTextPath,
-    }).pipe(
-      Effect.mapError(
-        (cause) =>
-          new ProviderDriverError({
-            driver: DRIVER_KIND,
-            instanceId,
-            detail: "Failed to build ZCode orchestration adapter.",
-            cause,
-          }),
-      ),
-    );
 
     const checkProvider = checkZcodeProviderStatus(effectiveConfig, processEnv, cwd).pipe(
       Effect.map(stampIdentity),
@@ -253,6 +207,38 @@ export const ZcodeDriver: ProviderDriver<ZcodeSettings, ZcodeDriverEnv> = {
             driver: DRIVER_KIND,
             instanceId,
             detail: "Failed to build ZCode snapshot.",
+            cause,
+          }),
+      ),
+    );
+
+    // The registry's model list as of the last provider check.
+    const models = Effect.suspend(() => snapshot.getSnapshot).pipe(
+      Effect.map((value) => value.models),
+    );
+
+    // Same resolution as ClaudeDriver's create: the driver create context
+    // carries the shared continuation queue the orchestration worker drains.
+    const continuationRequests = yield* ProviderContinuationRequests.ProviderContinuationRequests;
+    const orchestrationAdapter = yield* makeZcodeAdapterV2({
+      instanceId,
+      settings: effectiveConfig,
+      environment: processEnv,
+      continuationRequests,
+      models,
+      onWorkspaceConfig: (workspaceId, state) =>
+        Effect.sync(() => {
+          liveWorkspaceConfigs.set(workspaceId, state);
+        }),
+      resolveAttachmentPath: host.resolveAttachmentPath,
+      resolveExtractedTextPath: host.resolveExtractedTextPath,
+    }).pipe(
+      Effect.mapError(
+        (cause) =>
+          new ProviderDriverError({
+            driver: DRIVER_KIND,
+            instanceId,
+            detail: "Failed to build ZCode orchestration adapter.",
             cause,
           }),
       ),
@@ -348,15 +334,8 @@ export const ZcodeDriver: ProviderDriver<ZcodeSettings, ZcodeDriverEnv> = {
                 live !== undefined
                   ? zcodeSlashCommandsFromWorkspaceConfig(live.slashCommands)
                   : probed?.slashCommands;
-              const models = zcodeModelsWithThoughtLevels(
-                machineSnapshot.models,
-                thoughtLevelCapabilities,
-                lastThoughtLevelCapabilities,
-                ZCODE_DEFAULT_MODEL_SLUG,
-              );
               return {
                 ...machineSnapshot,
-                ...(models === machineSnapshot.models ? {} : { models }),
                 skills: probed?.skills ?? machineSnapshot.skills,
                 ...(slashCommands === undefined ? {} : { slashCommands }),
                 // A probe that never answered leaves command discovery pending.
@@ -478,7 +457,7 @@ export const ZcodeDriver: ProviderDriver<ZcodeSettings, ZcodeDriverEnv> = {
         instanceId,
         settings: effectiveConfig,
         environment: processEnv,
-        liveWorkspaceConfigs,
+        models,
       }),
     } satisfies ProviderInstance;
   }),

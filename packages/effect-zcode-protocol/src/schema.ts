@@ -2056,6 +2056,67 @@ export const ZCodeSessionListResult = Schema.Struct({
 });
 export type ZCodeSessionListResult = typeof ZCodeSessionListResult.Type;
 
+// One registry model as `session/create` reports it. This is the only surface
+// that lists every model the account can run: the workspace-config topic
+// publishes `mode` alone, and session/read narrows `available` to the current
+// model.
+export const ZCodeSessionModelOption = Schema.Struct({
+  ref: Schema.Struct({ providerId: nonEmptyString, modelId: nonEmptyString }),
+  label: Schema.optionalKey(Schema.String),
+  description: Schema.optionalKey(Schema.String),
+  providerLabel: Schema.optionalKey(Schema.String),
+  contextWindow: Schema.optionalKey(nonNegativeInt),
+  maxOutputTokens: Schema.optionalKey(nonNegativeInt),
+  reasoning: Schema.optionalKey(
+    Schema.Struct({
+      levels: Schema.Array(
+        Schema.Struct({
+          value: nonEmptyString,
+          label: Schema.optionalKey(Schema.String),
+          description: Schema.optionalKey(Schema.String),
+        }),
+      ),
+      defaultLevel: Schema.optionalKey(nonEmptyString),
+    }),
+  ),
+  properties: Schema.optionalKey(
+    Schema.Struct({
+      outputFormat: Schema.optionalKey(
+        Schema.Struct({ supportsText: Schema.optionalKey(Schema.Boolean) }),
+      ),
+    }),
+  ),
+});
+export type ZCodeSessionModelOption = typeof ZCodeSessionModelOption.Type;
+
+// `persistence: "deferred"` keeps the session a draft: nothing reaches the
+// session store and session/list never shows it, so a disposable process can
+// read the model catalog without leaving a session behind.
+export const ZCodeSessionCreateParams = Schema.Struct({
+  workspace: ZCodeWorkspaceRef,
+  persistence: Schema.optionalKey(Schema.Literals(["immediate", "deferred"])),
+  mode: Schema.optionalKey(Schema.String),
+  titleGenerationEnabled: Schema.optionalKey(Schema.Boolean),
+});
+export type ZCodeSessionCreateParams = typeof ZCodeSessionCreateParams.Type;
+
+export const ZCodeSessionCreateResult = Schema.Struct({
+  session: Schema.Struct({ sessionId: nonEmptyString }),
+  settings: Schema.Struct({
+    model: Schema.Struct({
+      available: Schema.Array(ZCodeSessionModelOption),
+      current: Schema.optionalKey(ModelSelection),
+    }),
+    thoughtLevel: Schema.optionalKey(
+      Schema.Struct({
+        available: Schema.Array(Schema.Struct({ value: Schema.String })),
+        current: Schema.optionalKey(Schema.String),
+      }),
+    ),
+  }),
+});
+export type ZCodeSessionCreateResult = typeof ZCodeSessionCreateResult.Type;
+
 export const ZCodeSessionCloseParams = Schema.Struct({
   sessionId: nonEmptyString,
   expectedPersistence: Schema.optionalKey(Schema.Literals(["immediate", "deferred"])),

@@ -4,10 +4,12 @@ import {
   type WatchPageId,
   type WatchPageRevisionConflictError,
 } from "@t3tools/contracts";
-import { Atom, AtomRegistry } from "effect/reactivity";
+import * as Exit from "effect/Exit";
+import { Atom } from "effect/reactivity";
+import * as Effect from "effect/Effect";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
-import type { EnvironmentRpcInput, EnvironmentUnaryRpcTag } from "../rpc/client.ts";
+import type { EnvironmentUnaryRpcTag } from "../rpc/client.ts";
 import {
   createEnvironmentRpcCommand,
   createEnvironmentRpcQueryAtomFamily,
@@ -59,36 +61,25 @@ export function createWatchEnvironmentAtoms<R, E>(
   /**
    * Revision-checked mutation built on `createEnvironmentRpcCommand`: the
    * shared boundary keeps the grant check and the `RpcPermissionGuard`
-   * install. The `run` wrapper only adds the conflict flag — a settled
+   * install. `onSettled` only adds the conflict flag; the failure still
+   * reaches the caller unchanged.
    */
-  const revisionCheckedCommand = <TTag extends EnvironmentUnaryRpcTag>(
-    label: string,
-    tag: TTag,
-  ) => {
-    const command = createEnvironmentRpcCommand(runtime, { label, tag });
-    return {
-      ...command,
-      run: (
-        registry: AtomRegistry.AtomRegistry,
-        target: {
-          readonly environmentId: EnvironmentId;
-          readonly input: EnvironmentRpcInput<TTag>;
-        },
-      ) =>
-        command.run(registry, target).then((result) => {
-          if (result._tag === "Failure") {
-            const failure = squashAtomCommandFailure(result);
-            if (isWatchPageRevisionConflict(failure)) {
+  const revisionCheckedCommand = <TTag extends EnvironmentUnaryRpcTag>(label: string, tag: TTag) =>
+    createEnvironmentRpcCommand(runtime, {
+      label,
+      tag,
+      onSettled: (target, registry, exit) => {
+        const failure = Exit.isFailure(exit) ? squashAtomCommandFailure(exit) : null;
+        return failure !== null && isWatchPageRevisionConflict(failure)
+          ? Effect.sync(() =>
               registry.set(
                 needsReload({ environmentId: target.environmentId, pageId: failure.pageId }),
                 true,
-              );
-            }
-          }
-          return result;
-        }),
-    };
-  };
+              ),
+            )
+          : Effect.void;
+      },
+    });
 
   return {
     /** All watch pages and widgets; emits on subscribe and after every change. */

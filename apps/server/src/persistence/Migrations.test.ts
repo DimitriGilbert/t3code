@@ -9,10 +9,10 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { migrationManifest, runMigrations } from "./Migrations.ts";
 import ThreadMessageSearch from "./Migrations/069_ThreadMessageSearch.ts";
-import WatchScreen from "./Migrations/099_WatchScreen.ts";
-import WatchNotifications from "./Migrations/100_WatchNotifications.ts";
-import WatchConnectors from "./Migrations/101_WatchConnectors.ts";
-import WatchConnectorVersioning from "./Migrations/102_WatchConnectorVersioning.ts";
+import WatchScreen from "./Migrations/111_WatchScreen.ts";
+import WatchNotifications from "./Migrations/112_WatchNotifications.ts";
+import WatchConnectors from "./Migrations/113_WatchConnectors.ts";
+import WatchConnectorVersioning from "./Migrations/114_WatchConnectorVersioning.ts";
 
 const v2Migrations = migrationManifest.filter(([id]) => id >= 55);
 const newerMigrationId = Math.max(...migrationManifest.map(([id]) => id)) + 1;
@@ -233,6 +233,54 @@ describe("runMigrations", () => {
       assert.include(String(exit), "69_ThreadMessageSearch (recorded: WatchScreen)");
       assert.deepStrictEqual(yield* history, before);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
+  it.effect.each([102, 100])(
+    "upgrades a watch ledger whose recorded watch rows end at %i",
+    (lastRecordedWatchId) =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* runMigrations({ toMigrationInclusive: 98 });
+        // The previous merged numbering recorded watch at 99-102, where upstream's migrations now sit.
+        yield* WatchScreen;
+        yield* WatchNotifications;
+        yield* WatchConnectors;
+        yield* WatchConnectorVersioning;
+        yield* sql`
+          INSERT INTO watch_pages (
+            page_id, name, scope, order_key, revision, mobile_revision, created_at, updated_at
+          ) VALUES ('page-1', 'Home', 'global', 'a0', 3, 2, '2026-11-01', '2026-11-02')
+        `;
+        // A startup killed between watch migrations leaves a shorter run of rows.
+        const recorded: ReadonlyArray<readonly [id: number, name: string]> = [
+          [99, "WatchScreen"],
+          [100, "WatchNotifications"],
+          [101, "WatchConnectors"],
+          [102, "WatchConnectorVersioning"],
+        ];
+        const recordedRows = recorded.filter(([id]) => id <= lastRecordedWatchId);
+        for (const [id, name] of recordedRows) {
+          yield* sql`
+            INSERT INTO effect_sql_migrations (migration_id, name) VALUES (${id}, ${name})
+          `;
+        }
+        // The watch rows sit where upstream's 99-102 belong before the upgrade rewrites them.
+        const seededHistory: ReadonlyArray<readonly [id: number, name: string]> = [
+          ...migrationManifest.filter(([id]) => id <= 98),
+          ...recordedRows,
+        ];
+        assert.deepStrictEqual(yield* history, seededHistory);
+
+        assert.deepStrictEqual(
+          yield* runMigrations(),
+          migrationManifest.filter(([id]) => id >= 99),
+        );
+        assert.deepStrictEqual(yield* history, migrationManifest);
+        // Watch re-runs as no-ops, so the schema and the rows it already holds survive.
+        assert.deepStrictEqual(yield* sql`SELECT page_id, revision FROM watch_pages`, [
+          { page_id: "page-1", revision: 3 },
+        ]);
+      }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
   it.effect("still starts after a newer build recorded a later V2 migration", () =>

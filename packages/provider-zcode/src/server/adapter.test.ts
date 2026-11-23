@@ -3781,13 +3781,13 @@ it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer))(
             .openSession({ ...sessionOpenInput, providerSessionId: "ps5" as never })
             .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
           const providerThread = yield* runtime.ensureThread(sessionOpenInput);
-          const snapshot = yield* runtime.readThreadSnapshot({ providerThread });
-          const boundaryTurn = snapshot.providerTurns.find(
-            (turn) => turn.nativeTurnRef?.nativeId === "turn-1",
-          );
-          if (boundaryTurn === undefined) {
-            return yield* Effect.die("boundary provider turn missing from snapshot");
-          }
+          yield* runtime.readThreadSnapshot({ providerThread });
+          // Turns reach orchestration as events; a snapshot carries none, so name the boundary by hand.
+          const boundaryTurn = {
+            id: "zcode-turn-1",
+            providerThreadId: providerThread.id,
+            nativeTurnRef: { nativeId: "turn-1" },
+          } as never;
           const rolledBack = yield* runtime.rollbackThread({
             providerThread,
             target: {
@@ -3796,7 +3796,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer))(
               appRunOrdinal: 1,
               providerTurn: boundaryTurn,
             },
-            providerThreadTurns: snapshot.providerTurns,
+            providerThreadTurns: [boundaryTurn],
           });
           assert.equal(rolledBack.providerThread.id, providerThread.id);
           assert.equal(rolledBack.providerThread.nativeThreadRef?.nativeId, "s2");
@@ -4005,23 +4005,24 @@ it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer))(
           .openSession({ ...sessionOpenInput, providerSessionId: "ps7" as never })
           .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
         const providerThread = yield* runtime.ensureThread(sessionOpenInput);
-        const snapshot = yield* runtime.readThreadSnapshot({ providerThread });
-        const boundaryTurn = snapshot.providerTurns.find(
-          (turn) => turn.nativeTurnRef?.nativeId === "turn-1",
-        );
-        if (boundaryTurn === undefined) {
-          return yield* Effect.die("boundary provider turn missing from snapshot");
-        }
+        yield* runtime.readThreadSnapshot({ providerThread });
+        // Turns reach orchestration as events; a snapshot carries none, so name the boundary by hand.
+        const boundaryTurnId = "zcode-turn-1";
+        const boundaryTurn = {
+          id: boundaryTurnId,
+          providerThreadId: providerThread.id,
+          nativeTurnRef: { nativeId: "turn-1" },
+        } as never;
         const forked = yield* runtime.forkThread({
           sourceProviderThread: providerThread,
-          sourceProviderTurns: snapshot.providerTurns,
-          providerTurnId: boundaryTurn.id,
+          sourceProviderTurns: [boundaryTurn],
+          providerTurnId: boundaryTurnId as never,
           targetThreadId: "thread-2" as never,
         });
         assert.equal(forked.appThreadId, "thread-2");
         assert.equal(forked.nativeThreadRef?.nativeId, "s2");
         assert.equal(forked.forkedFrom?.providerThreadId, providerThread.id);
-        assert.equal(forked.forkedFrom?.providerTurnId, boundaryTurn.id);
+        assert.equal(forked.forkedFrom?.providerTurnId, boundaryTurnId);
         // Fork keeps the source subscribed; only the new session is added.
         const st = yield* Ref.get(driver.state);
         assert.isNull(st.failure, JSON.stringify(st.failure));
@@ -7434,8 +7435,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer))(
         });
         // With stale anchors the read would issue a rowsRange page for the
         // deleted branch — an outbound frame this transcript never expects.
-        const snapshot = yield* runtime.readThreadSnapshot({ providerThread });
-        assert.equal(snapshot.providerTurns.length, 0);
+        yield* runtime.readThreadSnapshot({ providerThread });
         const st = yield* Ref.get(driver.state);
         assert.isNull(st.failure, JSON.stringify(st.failure));
         assert.equal(st.cursor, transcript.entries.length);

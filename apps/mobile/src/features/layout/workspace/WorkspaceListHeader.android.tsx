@@ -1,3 +1,4 @@
+import { useGT } from "gt-react-native";
 import { useEffect, useState } from "react";
 import { useNavigation, useNavigationState } from "@react-navigation/native";
 import { BackHandler, Keyboard } from "react-native";
@@ -13,6 +14,7 @@ import {
 } from "./WorkspaceListHeader.types";
 
 export function WorkspaceListHeader(props: WorkspaceListHeaderProps) {
+  const gt = useGT();
   const navigation = useNavigation();
   const workspace = useWorkspaceTabs();
   const isTabActive = workspace?.isTabActive;
@@ -76,14 +78,22 @@ export function WorkspaceListHeader(props: WorkspaceListHeaderProps) {
       }}
       actions={
         props.onOpenWatch
-          ? [{ accessibilityLabel: "Watch", icon: "square.grid.2x2", onPress: props.onOpenWatch }]
+          ? [
+              {
+                accessibilityLabel: gt("Watch", {
+                  $context: "noun, button that opens the watch screen",
+                }),
+                icon: "square.grid.2x2",
+                onPress: props.onOpenWatch,
+              },
+            ]
           : undefined
       }
       menus={
         connectionState.hasConnections
           ? [
               {
-                title: "Filter threads",
+                title: gt("Filter threads"),
                 icon: workspaceListFilterIcon(props.filter.customized),
                 items: props.filter.items,
               },

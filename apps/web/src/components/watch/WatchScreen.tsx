@@ -4,6 +4,8 @@ import {
   type AtomCommandResult,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import { m } from "~/i18n/messages";
+import { msg, T, useGT } from "gt-react";
 import { isWatchPageRevisionConflict } from "@t3tools/client-runtime/state/watch";
 import {
   buildWatchWidgetAddInput,
@@ -24,6 +26,7 @@ import {
 } from "@t3tools/client-runtime/state/watch-pages";
 import { watchAgentSourceId } from "@t3tools/client-runtime/state/watch-mounts";
 import { watchConnectorOriginLabel } from "@t3tools/client-runtime/state/watch-connectors";
+import { watchWidgetExportFileName } from "@t3tools/client-runtime/state/watch-transfer";
 import type {
   EnvironmentId,
   ProjectId,
@@ -65,7 +68,7 @@ import { toastManager } from "~/components/ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { isElectron } from "~/env";
-import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
+import { namedClipboardTarget, writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { registerCommands } from "~/shortcuts/dispatcher";
 import { readLocalApi } from "~/localApi";
@@ -142,6 +145,7 @@ function WatchLiveBoard(props: {
   ) => void;
 }) {
   const router = useRouter();
+  const gt = useGT();
   const settings = useEnvironmentSettings(props.environmentId);
   const serverConfig = useServerConfigs().get(props.environmentId);
   const snoozeSupported = serverConfig?.environment.capabilities?.threadSnooze === true;
@@ -224,7 +228,7 @@ function WatchLiveBoard(props: {
     toastManager.add({
       type: "error",
       title,
-      description: failure instanceof Error ? failure.message : "The connector request failed.",
+      description: failure instanceof Error ? failure.message : gt("The connector request failed."),
     });
   };
 
@@ -234,7 +238,7 @@ function WatchLiveBoard(props: {
     void setConnectorInstanceConfig({
       environmentId: props.environmentId,
       input: { instanceId: instance.id, config: instance.config },
-    }).then((result) => reportConnectorConfigFailure(result, "Could not reconnect"));
+    }).then((result) => reportConnectorConfigFailure(result, gt("Could not reconnect")));
   };
 
   const renderBody = (widget: WatchWidget) => (
@@ -273,9 +277,10 @@ function WatchLiveBoard(props: {
       {pendingInstallRequests.length === 0 ? null : (
         <Alert variant="info" className="mb-4">
           <AlertTitle>
-            {pendingInstallRequests.length === 1
-              ? "A connector pack change awaits approval."
-              : `${pendingInstallRequests.length} connector pack changes await approval.`}
+            {gt(
+              "{count, plural, one {A connector pack change awaits approval.} other {{count} connector pack changes await approval.}}",
+              { count: pendingInstallRequests.length },
+            )}
           </AlertTitle>
           <AlertAction>
             {pendingInstallRequests.length === 1 ? (
@@ -287,16 +292,16 @@ function WatchLiveBoard(props: {
                   if (first !== undefined) setReviewRequest(first);
                 }}
               >
-                Review
+                <T>Review</T>
               </Button>
             ) : (
               // Every pending request must be individually resolvable — with
               // several queued, Review lists them instead of picking one.
               <Menu>
                 <MenuTrigger
-                  render={<Button size="xs" variant="outline" aria-label="Review requests" />}
+                  render={<Button size="xs" variant="outline" aria-label={gt("Review requests")} />}
                 >
-                  Review
+                  <T>Review</T>
                 </MenuTrigger>
                 <MenuPopup align="end">
                   {pendingInstallRequests.map((request) => (
@@ -344,7 +349,9 @@ function WatchLiveBoard(props: {
                 secrets,
                 ...(clearSecretKeys.length === 0 ? {} : { clearSecretKeys: [...clearSecretKeys] }),
               },
-            }).then((result) => reportConnectorConfigFailure(result, "Could not update secrets"));
+            }).then((result) =>
+              reportConnectorConfigFailure(result, gt("Could not update secrets")),
+            );
           }}
           onClose={() => setSecretInstanceId(null)}
         />
@@ -375,19 +382,19 @@ export function reportWatchWriteResult(result: AtomCommandResult<unknown, unknow
   if (isWatchPageRevisionConflict(failure)) {
     toastManager.add({
       type: "warning",
-      title: "This page changed on another client.",
-      description: "Reload to pick up the latest layout, then retry.",
+      title: m(msg("This page changed on another client.")),
+      description: m(msg("Reload to pick up the latest layout, then retry.")),
       timeout: 5000,
     });
     return;
   }
   toastManager.add({
     type: "error",
-    title: "The watch change did not apply.",
+    title: m(msg("The watch change did not apply.")),
     description:
       failure instanceof Error && failure.message !== ""
         ? failure.message
-        : "The write was rejected.",
+        : m(msg("The write was rejected.")),
   });
 }
 
@@ -409,6 +416,7 @@ export function settleWatchWidgetConfigure(
 
 export function WatchScreen() {
   const primaryEnvironmentId = usePrimaryEnvironmentId();
+  const gt = useGT();
   const { environments } = useEnvironments();
   // Mirror the mobile entry point: open the first environment that advertises
   // the watch screen, falling back to primary so the unsupported state renders.
@@ -538,9 +546,12 @@ export function WatchScreen() {
     const page = allPages.find((entry) => entry.id === pageId);
     if (api === undefined || page === undefined || environmentId === null) return;
     void api.dialogs
-      .confirm(`Delete "${page.name}"?\nThis removes the page and its widgets.`, {
-        variant: "destructive",
-      })
+      .confirm(
+        gt('Delete "{pageName}"?\nThis removes the page and its widgets.', { pageName: page.name }),
+        {
+          variant: "destructive",
+        },
+      )
       .then((confirmed) => {
         if (!confirmed) return;
         void deletePage({ environmentId, input: { pageId } }).then(reportWatchWriteResult);
@@ -624,22 +635,37 @@ export function WatchScreen() {
     // to edit — a zero-field widget offers nothing to configure.
     const configureItems: ReadonlyArray<{ id: WidgetMenuAction; label: string; icon: string }> =
       watchWidgetIsConfigurable(widget)
-        ? [{ id: "configure", label: "Configure", icon: "settings" }]
+        ? [
+            {
+              id: "configure",
+              label: gt("Configure", { $context: "verb, opens a widget's settings form" }),
+              icon: "settings",
+            },
+          ]
         : [];
     // Agent/pack kinds get "View source" once the record resolves — the
     // published TSX is reviewable host-side, never inside the frame.
     const sourceItems: ReadonlyArray<{ id: WidgetMenuAction; label: string }> =
       watchAgentSourceId(widget.kind) !== undefined && appSourceRecordsRef.current.has(widget.id)
-        ? [{ id: "view-source", label: "View source" }]
+        ? [
+            {
+              id: "view-source",
+              label: gt("View source", { $context: "verb, opens the widget's published source" }),
+            },
+          ]
         : [];
     const action = await api.contextMenu.show<WidgetMenuAction>(
       [
         ...configureItems,
         ...sourceItems,
-        { id: "duplicate", label: "Duplicate", icon: "copy" },
+        {
+          id: "duplicate",
+          label: gt("Duplicate", { $context: "verb, adds a copy of the widget" }),
+          icon: "copy",
+        },
         {
           id: "move-to",
-          label: "Move to page",
+          label: gt("Move to page"),
           icon: "folder-tree",
           disabled: destinations.length === 0,
           children: destinations.map((destination, index) => ({
@@ -649,16 +675,22 @@ export function WatchScreen() {
         },
         {
           id: "export",
-          label: "Export",
+          label: gt("Export", { $context: "verb, exports the widget" }),
           icon: "share",
           children: [
-            { id: "export-copy", label: "Copy JSON" },
-            { id: "export-download", label: "Download file" },
+            {
+              id: "export-copy",
+              label: gt("Copy JSON", { $context: "verb, copies the widget export as JSON" }),
+            },
+            {
+              id: "export-download",
+              label: gt("Download file", { $context: "verb, downloads the widget export file" }),
+            },
           ],
         },
         {
           id: "remove",
-          label: "Remove",
+          label: gt("Remove", { $context: "verb, removes the widget from the page" }),
           icon: "trash",
           destructive: true,
           separatorBefore: true,
@@ -693,11 +725,11 @@ export function WatchScreen() {
             const failure = squashAtomCommandFailure(result);
             toastManager.add({
               type: "error",
-              title: "Could not export the widget.",
+              title: gt("Could not export the widget."),
               description:
                 failure instanceof Error && failure.message !== ""
                   ? failure.message
-                  : "The export was rejected.",
+                  : gt("The export was rejected."),
             });
           }
           return;
@@ -707,18 +739,21 @@ export function WatchScreen() {
           downloadWatchWidgetJson(document);
           return;
         }
-        writeTextToClipboard(JSON.stringify(document, null, 2), "widget export").then(
+        writeTextToClipboard(
+          JSON.stringify(document, null, 2),
+          namedClipboardTarget(watchWidgetExportFileName(document)),
+        ).then(
           () => {
             toastManager.add({
               type: "success",
-              title: "Widget export copied to clipboard.",
+              title: gt("Widget export copied to clipboard."),
               timeout: 3000,
             });
           },
           () => {
             toastManager.add({
               type: "error",
-              title: "Could not copy the widget export.",
+              title: gt("Could not copy the widget export."),
             });
           },
         );
@@ -749,8 +784,8 @@ export function WatchScreen() {
     if (!canEditLayout) {
       toastManager.add({
         type: "warning",
-        title: "Layout editing needs a wider window.",
-        description: "Resize to at least 1200px to edit the board.",
+        title: gt("Layout editing needs a wider window."),
+        description: gt("Resize to at least 1200px to edit the board."),
         timeout: 3000,
       });
       return;
@@ -822,16 +857,20 @@ export function WatchScreen() {
       <SidebarInset className="h-dvh min-h-0 overflow-hidden overscroll-y-none isolate">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground">
           <WorkspacePageHeader electron={isElectron}>
-            <span className="text-sm font-medium">Watch</span>
+            <span className="text-sm font-medium">
+              {gt("Watch", { $context: "noun, page title for the watch screen" })}
+            </span>
           </WorkspacePageHeader>
           <Empty size="hero" className="flex-1">
             <EmptyHeader>
               <EmptyMedia variant="icon">
                 <LayoutDashboardIcon />
               </EmptyMedia>
-              <EmptyTitle>Watch is not available</EmptyTitle>
+              <EmptyTitle>
+                <T>Watch is not available</T>
+              </EmptyTitle>
               <EmptyDescription>
-                This environment does not support the watch screen.
+                <T>This environment does not support the watch screen.</T>
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
@@ -907,17 +946,19 @@ export function WatchScreen() {
                     <Button
                       size="sm"
                       variant={editing ? "secondary" : "ghost"}
-                      aria-label={editing ? "Done editing" : "Edit page"}
+                      aria-label={editing ? gt("Done editing") : gt("Edit page")}
                       onClick={() => requestEditToggle()}
                     >
                       {editing ? <CheckIcon /> : <PencilIcon />}
-                      {editing ? "Done" : "Edit"}
+                      {editing
+                        ? gt("Done", { $context: "verb, finishes editing the page" })
+                        : gt("Edit", { $context: "verb, edits the page layout" })}
                     </Button>
                   }
                 />
                 <TooltipPopup side="bottom">
                   <span className="inline-flex items-center gap-1.5">
-                    {editing ? "Done editing" : "Edit page"} <Kbd>e</Kbd>
+                    {editing ? gt("Done editing") : gt("Edit page")} <Kbd>e</Kbd>
                   </span>
                 </TooltipPopup>
               </Tooltip>
@@ -930,8 +971,12 @@ export function WatchScreen() {
           <div className="flex min-h-full flex-col px-5 pt-4 pb-12 sm:px-6">
             {needsReload && selectedPage !== null && environmentId !== null ? (
               <Alert variant="warning" className="mb-4">
-                <AlertTitle>This page changed on another client.</AlertTitle>
-                <AlertDescription>Reload to pick up the latest layout.</AlertDescription>
+                <AlertTitle>
+                  <T>This page changed on another client.</T>
+                </AlertTitle>
+                <AlertDescription>
+                  <T>Reload to pick up the latest layout.</T>
+                </AlertDescription>
                 <AlertAction>
                   <Button
                     size="xs"
@@ -946,7 +991,7 @@ export function WatchScreen() {
                       );
                     }}
                   >
-                    Dismiss
+                    <T>Dismiss</T>
                   </Button>
                 </AlertAction>
               </Alert>
@@ -956,12 +1001,14 @@ export function WatchScreen() {
             ) : pagesQuery.error !== null && pagesQuery.data === null ? (
               <Empty size="compact" className="flex-1">
                 <EmptyHeader>
-                  <EmptyTitle>Could not load pages</EmptyTitle>
+                  <EmptyTitle>
+                    <T>Could not load pages</T>
+                  </EmptyTitle>
                   <EmptyDescription>{pagesQuery.error}</EmptyDescription>
                 </EmptyHeader>
                 <EmptyContent>
                   <Button variant="outline" size="sm" onClick={pagesQuery.refresh}>
-                    Try again
+                    <T>Try again</T>
                   </Button>
                 </EmptyContent>
               </Empty>
@@ -971,16 +1018,20 @@ export function WatchScreen() {
                   <EmptyMedia variant="icon">
                     <LayoutDashboardIcon />
                   </EmptyMedia>
-                  <EmptyTitle>Build a watch screen</EmptyTitle>
+                  <EmptyTitle>
+                    <T>Build a watch screen</T>
+                  </EmptyTitle>
                   <EmptyDescription>
-                    Pages of widgets that track threads, connectors, and services.
+                    <T>Pages of widgets that track threads, connectors, and services.</T>
                   </EmptyDescription>
                 </EmptyHeader>
                 <EmptyContent>
                   <div className="flex items-center justify-center gap-2">
-                    <Button onClick={() => setGalleryOpen(true)}>Start from a template</Button>
+                    <Button onClick={() => setGalleryOpen(true)}>
+                      <T>Start from a template</T>
+                    </Button>
                     <Button variant="ghost" onClick={() => handleCreatePage()}>
-                      Blank page
+                      <T>Blank page</T>
                     </Button>
                   </div>
                   {templates.length > 0 ? (
@@ -994,7 +1045,7 @@ export function WatchScreen() {
                             </span>
                           }
                           title={template.name}
-                          description={template.description ?? "A starter watch page."}
+                          description={template.description ?? gt("A starter watch page.")}
                           onClick={() => handleInstantiate(template)}
                         />
                       ))}
@@ -1005,9 +1056,11 @@ export function WatchScreen() {
             ) : selectedPage !== null && selectedPage.archivedAt !== null ? (
               <div className="flex flex-1 flex-col gap-4">
                 <Alert variant="warning">
-                  <AlertTitle>This page is archived.</AlertTitle>
+                  <AlertTitle>
+                    <T>This page is archived.</T>
+                  </AlertTitle>
                   <AlertDescription>
-                    Its project was deleted. The widgets below are read-only.
+                    <T>Its project was deleted. The widgets below are read-only.</T>
                   </AlertDescription>
                   <AlertAction>
                     <Button
@@ -1015,7 +1068,7 @@ export function WatchScreen() {
                       variant="destructive"
                       onClick={() => handleDeletePage(selectedPage.id)}
                     >
-                      Delete page
+                      <T>Delete page</T>
                     </Button>
                   </AlertAction>
                 </Alert>
@@ -1036,16 +1089,20 @@ export function WatchScreen() {
             ) : selectedPage === null ? null : selectedWidgets.length === 0 ? (
               <Empty size="default" className="flex-1">
                 <EmptyHeader>
-                  <EmptyTitle>This page is empty</EmptyTitle>
-                  <EmptyDescription>Add a widget to start tracking work.</EmptyDescription>
+                  <EmptyTitle>
+                    <T>This page is empty</T>
+                  </EmptyTitle>
+                  <EmptyDescription>
+                    <T>Add a widget to start tracking work.</T>
+                  </EmptyDescription>
                 </EmptyHeader>
                 <EmptyContent>
                   <Button variant="outline" size="sm" onClick={() => setPickerOpen(true)}>
-                    Add a widget
+                    <T>Add a widget</T>
                   </Button>
                   {editing ? (
                     <p className="text-xs text-muted-foreground">
-                      Drag to arrange once widgets exist.
+                      <T>Drag to arrange once widgets exist.</T>
                     </p>
                   ) : null}
                 </EmptyContent>

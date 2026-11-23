@@ -98,6 +98,29 @@ it.layer(NodeServices.layer)("service preflight database", (it) => {
           .status,
       ).toBe("ready");
 
+      // Startup also reconciles the fork's previous watch numbering, so it must not block an update.
+      const forkWatch = path.join(path.dirname(databasePath), "fork-watch.sqlite");
+      const forkWatchDb = new NodeSqlite.DatabaseSync(forkWatch);
+      forkWatchDb.exec(
+        "CREATE TABLE effect_sql_migrations (migration_id INTEGER PRIMARY KEY, name TEXT)",
+      );
+      const insertForkWatch = forkWatchDb.prepare(
+        "INSERT INTO effect_sql_migrations VALUES (?, ?)",
+      );
+      for (const [id, name] of migrationManifest.filter(([id]) => id < 99)) {
+        insertForkWatch.run(id, name);
+      }
+      for (const [id, name] of migrationManifest.slice(-4)) {
+        insertForkWatch.run(id - 12, name);
+      }
+      forkWatchDb.close();
+      expect(
+        runServicePreflight({
+          databasePath: forkWatch,
+          launcherProtocol: SERVICE_LAUNCHER_PROTOCOL,
+        }).status,
+      ).toBe("ready");
+
       const newerId = Math.max(...migrationManifest.map(([id]) => id)) + 1;
       insert.run(newerId, "FromNightly");
       db.close();

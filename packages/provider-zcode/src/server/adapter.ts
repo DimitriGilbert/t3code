@@ -23,7 +23,6 @@ import {
   type OrchestrationV2UserInputQuestion,
   type ProviderApprovalDecision,
   type ProviderApprovalOption,
-  PositiveInt,
   type ProviderInstanceId,
   type ProviderRequestKind,
   type ProviderTurnId,
@@ -3743,36 +3742,11 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
               const projectedRows = [...allRows.values()].sort(
                 (left, right) => left.rowId - right.rowId,
               );
-              const turns: Array<OrchestrationV2ProviderTurn> = [];
               const messages: Array<OrchestrationV2ConversationMessage> = [];
               const runtimeRequests: Array<OrchestrationV2RuntimeRequest> = [];
               const threadId = snapshotInput.providerThread.appThreadId;
               for (const row of projectedRows) {
-                if (row.kind === "turnHeader") {
-                  const ordinal = turns.length + 1;
-                  turns.push({
-                    id: idAllocator.derive.providerTurn({
-                      driver: ZCODE_PROVIDER,
-                      nativeTurnId: row.turnId,
-                    }),
-                    providerThreadId: snapshotInput.providerThread.id,
-                    nodeId: idAllocator.derive.nodeFromProviderItem({
-                      driver: ZCODE_PROVIDER,
-                      nativeItemId: `${sessionId}:turn:${row.turnId}`,
-                    }),
-                    runAttemptId: null,
-                    nativeTurnRef: {
-                      driver: ZCODE_PROVIDER,
-                      nativeId: row.turnId,
-                      strength: "strong",
-                    },
-                    ordinal: PositiveInt.make(ordinal),
-                    status: zcodeProviderTurnStatus(row.state),
-                    startedAt: DateTime.makeUnsafe(row.startedAt),
-                    completedAt:
-                      row.endedAt === undefined ? null : DateTime.makeUnsafe(row.endedAt),
-                  });
-                } else if (
+                if (
                   threadId !== null &&
                   (row.kind === "userInput" || row.kind === "assistantText")
                 ) {
@@ -3828,7 +3802,6 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
                   nativeThreadRef: conversationRef(sessionId),
                   updatedAt: yield* DateTime.now,
                 },
-                providerTurns: turns,
                 messages,
                 runtimeRequests,
               };
@@ -3942,7 +3915,6 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
               yield* ensureConversation(newSessionId, providerThread);
               return {
                 providerThread,
-                providerTurns: [],
                 messages: [],
                 runtimeRequests: [],
               };

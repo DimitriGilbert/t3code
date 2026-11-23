@@ -9,7 +9,7 @@ export function isAppModalPage(pathname: string) {
   return pathname === "/settings" || pathname.startsWith("/settings/") || pathname === "/usage";
 }
 
-// Utility pages (Pull Requests, Issues, Watch, Clanker) replace the sidebar
+// Utility pages (Pull Requests, Issues, Workflows, Watch, Clanker) replace the sidebar
 // utility row with a Back button, so they are never remembered as the main-app
 // page. Legacy `/projects/<key>` links redirect into settings, so they count too.
 export function isSidebarUtilityPage(pathname: string) {
@@ -17,6 +17,7 @@ export function isSidebarUtilityPage(pathname: string) {
     pathname.startsWith("/projects/") ||
     pathname === "/pull-requests" ||
     pathname === "/issues" ||
+    pathname === "/workflows" ||
     pathname === "/watch" ||
     pathname === "/clanker"
   );

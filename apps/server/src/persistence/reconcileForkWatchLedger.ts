@@ -11,9 +11,9 @@ const WATCH_MIGRATION_NAMES = new Set([
 ]);
 
 // Fork upgrade shim: the fork numbers its watch migrations directly above upstream's last, so
-// every upstream merge that adds migrations moves them. Its legacy ledger recorded watch at 69-72
-// with ThreadMessageSearch at 73; the previous merge recorded watch at 99-102, where upstream's
-// migrations now sit. Merged numbering is ThreadMessageSearch 69, upstream 99-110, watch 111-114.
+// every upstream merge that adds migrations moves them. Ledgers recorded watch at 69-72 (legacy,
+// with ThreadMessageSearch at 73), at 99-102 and at 111-114, ids upstream's migrations now hold.
+// Merged numbering is ThreadMessageSearch 69, upstream 99-118, watch 119-122.
 const isForkLegacyWatchHistory = (history: ReadonlyArray<MigrationRow>): boolean => {
   const tail = new Map(
     history.flatMap((row) => (row.id >= 69 ? [[row.id, row.name] as const] : [])),
@@ -30,7 +30,10 @@ const isForkLegacyWatchHistory = (history: ReadonlyArray<MigrationRow>): boolean
 
 const supersededWatchIds = (history: ReadonlyArray<MigrationRow>) =>
   history.flatMap((row) =>
-    row.id >= 99 && row.id <= 102 && WATCH_MIGRATION_NAMES.has(row.name) ? [row.id] : [],
+    ((row.id >= 99 && row.id <= 102) || (row.id >= 111 && row.id <= 114)) &&
+    WATCH_MIGRATION_NAMES.has(row.name)
+      ? [row.id]
+      : [],
   );
 
 /** The history as startup's fork-watch reconciliation leaves it. */
@@ -44,7 +47,7 @@ export function reconciledForkWatchHistory(
   return superseded.size === 0 ? history : history.filter((row) => !superseded.has(row.id));
 }
 
-// Watch migrations are IF NOT EXISTS, so the migrator re-applies them as no-ops at 111-114
+// Watch migrations are IF NOT EXISTS, so the migrator re-applies them as no-ops at 119-122
 // after running the upstream migrations that hold their old ids.
 export const reconcileForkWatchLedger = Effect.fn("reconcileForkWatchLedger")(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -63,7 +66,7 @@ export const reconcileForkWatchLedger = Effect.fn("reconcileForkWatchLedger")(fu
         yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id BETWEEN 69 AND 72`;
         yield* sql`UPDATE effect_sql_migrations SET migration_id = 69 WHERE migration_id = 73`;
         yield* Effect.log("Rewrote fork-legacy migration ledger to merged numbering").pipe(
-          Effect.annotateLogs({ threadMessageSearch: "73 -> 69", watch: "re-records at 111-114" }),
+          Effect.annotateLogs({ threadMessageSearch: "73 -> 69", watch: "re-records at 119-122" }),
         );
         return;
       }
@@ -71,7 +74,7 @@ export const reconcileForkWatchLedger = Effect.fn("reconcileForkWatchLedger")(fu
       if (superseded.length === 0) return;
       yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id IN ${sql.in(superseded)}`;
       yield* Effect.log("Rewrote fork migration ledger to merged numbering").pipe(
-        Effect.annotateLogs({ watch: `${superseded.join(", ")} re-record at 111-114` }),
+        Effect.annotateLogs({ watch: `${superseded.join(", ")} re-record at 119-122` }),
       );
     }),
   );

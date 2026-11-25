@@ -6,13 +6,23 @@ import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as Ref from "effect/Ref";
+import * as Logger from "effect/Logger";
+import * as Console from "effect/Console";
+import * as NodeUtil from "node:util";
+import type { DatabaseMigrationProgress as Progress } from "@t3tools/contracts";
+import {
+  databaseMigrationProgress,
+  DATABASE_MIGRATION_PROGRESS_MESSAGE,
+} from "@t3tools/shared/databaseMigrationLog";
+import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
 
 import { migrationManifest, runMigrations } from "./Migrations.ts";
 import ThreadMessageSearch from "./Migrations/069_ThreadMessageSearch.ts";
-import WatchScreen from "./Migrations/111_WatchScreen.ts";
-import WatchNotifications from "./Migrations/112_WatchNotifications.ts";
-import WatchConnectors from "./Migrations/113_WatchConnectors.ts";
-import WatchConnectorVersioning from "./Migrations/114_WatchConnectorVersioning.ts";
+import WatchScreen from "./Migrations/119_WatchScreen.ts";
+import WatchNotifications from "./Migrations/120_WatchNotifications.ts";
+import WatchConnectors from "./Migrations/121_WatchConnectors.ts";
+import WatchConnectorVersioning from "./Migrations/122_WatchConnectorVersioning.ts";
 
 const v2Migrations = migrationManifest.filter(([id]) => id >= 55);
 const newerMigrationId = Math.max(...migrationManifest.map(([id]) => id)) + 1;
@@ -78,7 +88,44 @@ describe("runMigrations", () => {
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       yield* runMigrations({ toMigrationInclusive: 54 });
-      assert.deepStrictEqual(yield* runMigrations(), v2Migrations);
+      const current = yield* Ref.make<Progress | null>(null);
+      const steps: Array<Progress | null> = [];
+      const loggedSteps: Array<Progress | null> = [];
+      let output = "";
+      const pretty = Logger.consolePretty({ mode: "tty", colors: false });
+      const logger = Logger.make((options) => {
+        pretty.log(options);
+        if (String(options.message).startsWith(DATABASE_MIGRATION_PROGRESS_MESSAGE)) {
+          steps.push(Ref.getUnsafe(current));
+          loggedSteps.push(databaseMigrationProgress(output.slice(-4_000)));
+        }
+      });
+      assert.deepStrictEqual(
+        yield* runMigrations().pipe(
+          Effect.provideService(DatabaseMigrationProgress.DatabaseMigrationProgress, { current }),
+          Effect.provide(Logger.layer([logger], { mergeWithExisting: false })),
+          Effect.provideService(Console.Console, {
+            ...globalThis.console,
+            log: (...args) => {
+              output += `${NodeUtil.format(...args)}\n`;
+            },
+          }),
+        ),
+        v2Migrations,
+      );
+      assert.deepStrictEqual(
+        steps,
+        v2Migrations.map((_, index) => ({ current: index + 1, total: v2Migrations.length })),
+      );
+      assert.deepStrictEqual(loggedSteps, steps);
+      assert.isNull(yield* Ref.get(current));
+      assert.deepStrictEqual(
+        yield* runMigrations().pipe(
+          Effect.provideService(DatabaseMigrationProgress.DatabaseMigrationProgress, { current }),
+        ),
+        [],
+      );
+      assert.isNull(yield* Ref.get(current));
       assert.deepStrictEqual(yield* history, migrationManifest);
       assert.isAbove(yield* v2TableCount, 0);
 
@@ -168,9 +215,15 @@ describe("runMigrations", () => {
       yield* runMigrations({ toMigrationInclusive: 81 });
       yield* sql`CREATE TABLE orchestration_v2_projection_turn_item_counts (thread_id TEXT)`;
 
-      const exit = yield* Effect.exit(runMigrations());
+      const current = yield* Ref.make<Progress | null>(null);
+      const exit = yield* Effect.exit(
+        runMigrations().pipe(
+          Effect.provideService(DatabaseMigrationProgress.DatabaseMigrationProgress, { current }),
+        ),
+      );
 
       assert.isTrue(Exit.isFailure(exit));
+      assert.isNull(yield* Ref.get(current));
       assert.deepStrictEqual(
         yield* history,
         migrationManifest.filter(([id]) => id <= 84),
@@ -235,13 +288,19 @@ describe("runMigrations", () => {
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
-  it.effect.each([102, 100])(
-    "upgrades a watch ledger whose recorded watch rows end at %i",
-    (lastRecordedWatchId) =>
+  it.effect.each([
+    { upstreamLast: 98, watchLast: 102 },
+    { upstreamLast: 98, watchLast: 100 },
+    { upstreamLast: 110, watchLast: 114 },
+    { upstreamLast: 110, watchLast: 112 },
+  ])(
+    "upgrades a watch ledger recorded above $upstreamLast whose watch rows end at $watchLast",
+    ({ upstreamLast, watchLast }) =>
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
-        yield* runMigrations({ toMigrationInclusive: 98 });
-        // The previous merged numbering recorded watch at 99-102, where upstream's migrations now sit.
+        yield* runMigrations({ toMigrationInclusive: upstreamLast });
+        // An earlier merge recorded watch directly above upstream's last, where upstream's next
+        // migrations sit.
         yield* WatchScreen;
         yield* WatchNotifications;
         yield* WatchConnectors;
@@ -253,27 +312,26 @@ describe("runMigrations", () => {
         `;
         // A startup killed between watch migrations leaves a shorter run of rows.
         const recorded: ReadonlyArray<readonly [id: number, name: string]> = [
-          [99, "WatchScreen"],
-          [100, "WatchNotifications"],
-          [101, "WatchConnectors"],
-          [102, "WatchConnectorVersioning"],
+          [upstreamLast + 1, "WatchScreen"],
+          [upstreamLast + 2, "WatchNotifications"],
+          [upstreamLast + 3, "WatchConnectors"],
+          [upstreamLast + 4, "WatchConnectorVersioning"],
         ];
-        const recordedRows = recorded.filter(([id]) => id <= lastRecordedWatchId);
+        const recordedRows = recorded.filter(([id]) => id <= watchLast);
         for (const [id, name] of recordedRows) {
           yield* sql`
             INSERT INTO effect_sql_migrations (migration_id, name) VALUES (${id}, ${name})
           `;
         }
-        // The watch rows sit where upstream's 99-102 belong before the upgrade rewrites them.
         const seededHistory: ReadonlyArray<readonly [id: number, name: string]> = [
-          ...migrationManifest.filter(([id]) => id <= 98),
+          ...migrationManifest.filter(([id]) => id <= upstreamLast),
           ...recordedRows,
         ];
         assert.deepStrictEqual(yield* history, seededHistory);
 
         assert.deepStrictEqual(
           yield* runMigrations(),
-          migrationManifest.filter(([id]) => id >= 99),
+          migrationManifest.filter(([id]) => id > upstreamLast),
         );
         assert.deepStrictEqual(yield* history, migrationManifest);
         // Watch re-runs as no-ops, so the schema and the rows it already holds survive.

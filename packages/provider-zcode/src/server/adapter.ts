@@ -2097,9 +2097,7 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
         // Held legacy legs of an interaction that vanished upstream get a
         // decline-equivalent response; the CLI already settled the request and
         // drops the late frame, so this only frees our handler fibers.
-        const interactionExpiredResponse = (
-          interaction: ZCodeSchema.PendingInteraction,
-        ): unknown =>
+        const interactionExpiredResponse = (interaction: ZCodeSchema.PendingInteraction): unknown =>
           interaction.payload.kind === "permission"
             ? { decision: "deny", reason: zcodePermissionDeniedReason() }
             : { action: "decline" };

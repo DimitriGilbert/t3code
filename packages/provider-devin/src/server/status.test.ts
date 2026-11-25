@@ -35,8 +35,13 @@ const fakeDevin = (directory: string) =>
     ].join("\n"),
   });
 
-// A PATH that resolves `node` for the shebang launcher but no `devin` binary.
-const nodeOnlyPath = () => process.execPath.replace(/[/\\][^/\\]+$/, "");
+// The fake's POSIX launcher resolves `node` and `dirname` on PATH, and a managed Node's own
+// directory holds only node, npm and npx. `binaryPath` names the fake, so a real `devin` binary
+// elsewhere on the host PATH is never run.
+const launcherPath = (platform: NodeJS.Platform) =>
+  [process.execPath.replace(/[/\\][^/\\]+$/, ""), process.env.PATH ?? ""].join(
+    platform === "win32" ? ";" : ":",
+  );
 
 const readyRuntime = (commands: ReadonlyArray<EffectAcpSchema.AvailableCommand>) => ({
   handleSessionUpdate: (
@@ -114,7 +119,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, SecureRandom.layerWebCrypto))("Devin
         const binary = fakeDevin(directory);
         const snapshot = yield* checkDevinProviderStatus(
           settings({ enabled: true, binaryPath: binary }),
-          { PATH: nodeOnlyPath(), XDG_DATA_HOME: xdgDataHome },
+          { PATH: launcherPath(yield* HostProcess.Platform), XDG_DATA_HOME: xdgDataHome },
         );
         expect(snapshot.installed).toBe(true);
         expect(snapshot.version).toBe("3000.11.92");
@@ -140,7 +145,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, SecureRandom.layerWebCrypto))("Devin
         const snapshot = yield* checkDevinProviderStatus(
           settings({ enabled: true, binaryPath: binary }),
           {
-            PATH: nodeOnlyPath(),
+            PATH: launcherPath(yield* HostProcess.Platform),
             XDG_DATA_HOME: xdgDataHome,
             WINDSURF_API_KEY: "wsk-test",
           },
@@ -176,7 +181,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, SecureRandom.layerWebCrypto))("Devin
         const snapshot = yield* checkDevinProviderStatus(
           settings({ enabled: true, binaryPath: binary }),
           {
-            PATH: nodeOnlyPath(),
+            PATH: launcherPath(yield* HostProcess.Platform),
             XDG_DATA_HOME: xdgDataHome,
             DEVIN_FAKE_AUTH_STATUS: "Logged in (via Devin).\n",
           },
@@ -225,7 +230,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, SecureRandom.layerWebCrypto))("Devin
         const snapshot = yield* checkDevinProviderStatus(
           settings({ enabled: true, binaryPath: binary }),
           {
-            PATH: nodeOnlyPath(),
+            PATH: launcherPath(yield* HostProcess.Platform),
             XDG_DATA_HOME: xdgDataHome,
             DEVIN_FAKE_AUTH_STATUS: "unexpected output\n",
           },
@@ -257,7 +262,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, SecureRandom.layerWebCrypto))("Devin
         const snapshot = yield* checkDevinProviderStatus(
           settings({ enabled: true, binaryPath: binary }),
           {
-            PATH: nodeOnlyPath(),
+            PATH: launcherPath(yield* HostProcess.Platform),
             XDG_DATA_HOME: path.join(directory, "xdg-data"),
             DEVIN_FAKE_AUTH_STATUS: "Logged in (via Devin).\n",
           },
@@ -298,7 +303,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, SecureRandom.layerWebCrypto))("Devin
         const snapshot = yield* checkDevinProviderStatus(
           settings({ enabled: true, binaryPath: binary }),
           {
-            PATH: nodeOnlyPath(),
+            PATH: launcherPath(yield* HostProcess.Platform),
             XDG_DATA_HOME: xdgDataHome,
             DEVIN_FAKE_AUTH_STATUS: "Logged in (via Devin).\n",
           },
@@ -328,7 +333,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, SecureRandom.layerWebCrypto))("Devin
         };
         const snapshot = yield* checkDevinProviderStatus(
           settings({ enabled: true, binaryPath: binary }),
-          { PATH: nodeOnlyPath(), DEVIN_FAKE_AUTH_STATUS: "unexpected output\n" },
+          {
+            PATH: launcherPath(yield* HostProcess.Platform),
+            DEVIN_FAKE_AUTH_STATUS: "unexpected output\n",
+          },
           undefined,
           probeOptions,
         ).pipe(Effect.provideService(HostProcess.HomeDirectory, home));

@@ -27,14 +27,8 @@ import type {
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Alert, Platform, Pressable, RefreshControl, View } from "react-native";
-import type { MenuAction } from "@react-native-menu/menu";
+import { ActivityIndicator, Alert, Pressable, View } from "react-native";
 
-import { AndroidAnchoredMenu } from "../../components/ui/AndroidAnchoredMenu";
-import {
-  AndroidHeaderIconButton,
-  AndroidScreenHeader,
-} from "../../components/ui/AndroidScreenHeader";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { EmptyState } from "../../components/ui/EmptyState";
@@ -42,6 +36,7 @@ import { AppBar } from "../../components/ui/AppBar";
 import type { AppBarAction, AppBarMenu, AppBarMenuItem } from "../../components/ui/AppBar.types";
 import { Button } from "../../components/ui/Button";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
+import { RefreshControl } from "../../components/ui/RefreshControl";
 import { uuidv4 } from "../../lib/uuid";
 import { openSettings } from "../settings/settings-navigation";
 import { appAtomRegistry } from "../../state/atom-registry";
@@ -314,11 +309,7 @@ export function WatchRouteScreen({ route }: WatchRouteScreenProps) {
   if (!supported || environmentId === null || serverConfig === null) {
     return (
       <View className="flex-1 bg-screen">
-        {Platform.OS === "android" ? (
-          <AndroidScreenHeader title="Watch" onBack={() => navigation.goBack()} />
-        ) : (
-          <AppBar title="Watch" sidebar={false} />
-        )}
+        <AppBar title="Watch" onBack={() => navigation.goBack()} />
         <EmptyState
           variant="plain"
           title="Watch is not available"
@@ -345,6 +336,7 @@ function WatchScreen(props: {
   const [nowMinute, setNowMinute] = useState(() => new Date().toISOString().slice(0, 16));
 
   // The attention widget's stale/age math ticks on a minute clock like web.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a minute timer the stale/age labels read, held while mounted
   useEffect(() => {
     const interval = setInterval(() => setNowMinute(new Date().toISOString().slice(0, 16)), 60_000);
     return () => clearInterval(interval);
@@ -507,49 +499,15 @@ function WatchScreen(props: {
         ]
       : [];
 
-  const androidPageActions: MenuAction[] = useMemo(
-    () =>
-      allPages.map((page) => ({
-        id: `page:${page.id}`,
-        title: page.archivedAt === null ? page.name : `${page.name} (archived)`,
-        state: selectedPage?.id === page.id ? ("on" as const) : ("off" as const),
-      })),
-    [allPages, selectedPage?.id],
-  );
-
   return (
     <View className="flex-1 bg-screen">
-      {Platform.OS === "android" ? (
-        <AndroidScreenHeader
-          title="Watch"
-          subtitle={selectedPage?.name ?? null}
-          onBack={() => navigation.goBack()}
-          actions={actions}
-          trailing={
-            allPages.length > 1 ? (
-              <AndroidAnchoredMenu
-                title="Pages"
-                actions={androidPageActions}
-                onPressAction={({ nativeEvent }) => {
-                  const pageId = nativeEvent.event.replace(/^page:/, "");
-                  const page = allPages.find((entry) => entry.id === pageId);
-                  if (page !== undefined) setSelectedPageId(page.id);
-                }}
-              >
-                <AndroidHeaderIconButton accessibilityLabel="Pages" icon="square.grid.2x2" />
-              </AndroidAnchoredMenu>
-            ) : undefined
-          }
-        />
-      ) : (
-        <AppBar
-          title="Watch"
-          subtitle={selectedPage?.name}
-          sidebar={false}
-          menus={menus}
-          actions={actions}
-        />
-      )}
+      <AppBar
+        title="Watch"
+        subtitle={selectedPage?.name}
+        onBack={() => navigation.goBack()}
+        menus={menus}
+        actions={actions}
+      />
       <ScreenScrollView
         className="flex-1"
         contentContainerClassName="gap-4 px-4 pb-10 pt-4"

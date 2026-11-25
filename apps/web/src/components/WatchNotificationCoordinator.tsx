@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import {
   resolveWatchNotificationDelivery,
   WATCH_NOTIFICATION_DESKTOP_NATIVE_CHANNEL,
@@ -23,7 +24,7 @@ import { useEffect, useRef } from "react";
 import { getClientSettings, useClientSettings } from "../hooks/useSettings";
 import { randomUUID } from "../lib/utils";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { useEnvironmentIds } from "../state/environments";
+import { environmentSummaries } from "../state/presentation";
 import { useEnvironmentQuery } from "../state/query";
 import { useServerConfigs, useThreadShells } from "../state/entities";
 import { watchEnvironment } from "../state/watch";
@@ -84,7 +85,7 @@ function sessionChannelFor(environmentId: EnvironmentId): SessionChannel {
  * surfaces — in-app toast + unread badge while attended, one device-native
  */
 export function WatchNotificationCoordinator() {
-  const environmentIds = useEnvironmentIds();
+  const environmentIds = useAtomValue(environmentSummaries.environmentIdsAtom);
   const serverConfigs = useServerConfigs();
   const notificationMode = useClientSettings((settings) => settings.notificationMode);
   const pending = useRef(
@@ -105,12 +106,15 @@ export function WatchNotificationCoordinator() {
     });
   };
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- evicts pending native notifications, session channels, and store entries for environments that left the catalog
   useEffect(() => {
     const activeIds = new Set<string>(environmentIds);
     const count = pending.current.size;
-    for (const [tag, { environmentId, notification }] of pending.current) {
-      if (activeIds.has(environmentId)) continue;
-      notification.close();
+    const stale = [...pending.current];
+    for (const entry of stale) {
+      const [tag, record] = entry;
+      if (activeIds.has(record.environmentId)) continue;
+      record.notification.close();
       pending.current.delete(tag);
     }
     if (count !== pending.current.size) {
@@ -125,6 +129,7 @@ export function WatchNotificationCoordinator() {
     evictWatchNotificationEnvironments(activeIds);
   }, [environmentIds]);
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears pending native notifications on desktop badge-clear requests and window focus while mounted
   useEffect(() => {
     const clear = () => {
       for (const { notification } of pending.current.values()) notification.close();
@@ -143,6 +148,7 @@ export function WatchNotificationCoordinator() {
 
   // Browsers gate audio playback behind a user gesture — same unlock path as
   // the thread notification coordinator.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers the user-gesture listeners that unlock notification audio
   useEffect(() => {
     if (!hasNotificationSound(notificationMode)) return;
     document.addEventListener("pointerdown", unlockNotificationAudio);
@@ -198,6 +204,7 @@ function WatchEnvironmentNotifications(props: {
   });
   // Ref write in an effect: the stream callback reads it lazily at emission
   // time, after commit, so it always sees the latest lookups.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the stream callback's context ref in step with the latest titles, labels, and route params
   useEffect(() => {
     contextRef.current = {
       viewingThreadId:
@@ -225,6 +232,7 @@ function WatchEnvironmentNotifications(props: {
 
   const streamAtom = watchEnvironment.notifications.live({ environmentId, input: {} });
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to the environment's watch notification stream and delivers each item
   useEffect(
     () =>
       appAtomRegistry.subscribe(streamAtom, (result) => {

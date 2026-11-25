@@ -32,8 +32,11 @@ vi.mock("../hooks/useSettings", () => ({
     inAppNotificationsEnabled: state.inApp,
   }),
 }));
-vi.mock("../state/environments", () => ({
-  useEnvironmentIds: () => state.environmentIds,
+vi.mock("@effect/atom-react", () => ({
+  useAtomValue: () => state.environmentIds,
+}));
+vi.mock("../state/presentation", () => ({
+  environmentSummaries: { environmentIdsAtom: "environment-ids" },
 }));
 vi.mock("../state/entities", () => ({
   useServerConfigs: () => state.serverConfigs,

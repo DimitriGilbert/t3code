@@ -1,3 +1,4 @@
+// @effect-diagnostics nodeBuiltinImport:off
 /**
  * ZCode's orchestration-v2 adapter: `ProviderAdapterV2` over
  * `zcode app-server --stdio` (Protocol v4). One process per provider session;
@@ -22,17 +23,18 @@ import {
   type OrchestrationV2UserInputQuestion,
   type ProviderApprovalDecision,
   type ProviderApprovalOption,
-  PositiveInt,
   type ProviderInstanceId,
   type ProviderRequestKind,
   type ProviderTurnId,
+  type ServerProviderModel,
   type ThreadId,
 } from "@t3tools/contracts";
 import * as ZCodeError from "@t3tools/effect-zcode-protocol/errors";
 import * as ZCodeRpc from "@t3tools/effect-zcode-protocol/rpc";
 import * as ZCodeSchema from "@t3tools/effect-zcode-protocol/schema";
 import * as ZCodeWire from "@t3tools/effect-zcode-protocol/wire";
-import * as Crypto from "effect/Crypto";
+import * as NodeCrypto from "node:crypto";
+
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -52,7 +54,9 @@ import {
   isProviderNativeImageAttachment,
   providerMessageTextWithAttachmentPaths,
 } from "@t3tools/provider-core/server/attachmentPrompt";
+import { backgroundWorkNotification } from "@t3tools/provider-core/server/notification";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import {
   makeSubagentChildThread,
   makeSubagentConversationArtifacts,
@@ -66,6 +70,7 @@ import {
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
+import { getModelSelectionStringOptionValue } from "@t3tools/shared/model";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import { ZcodeSettings } from "../settings.ts";
@@ -75,10 +80,7 @@ import {
   openZcodeAppServerClient,
   type ZcodeAppServerClientOpener,
 } from "./zcodeAppServer.ts";
-import {
-  installZcodeRuntimeRequestHandlers,
-  pushZcodeAccountOverlay,
-} from "./zcodeSessionSetup.ts";
+import { prepareZcodeAppServerConnection } from "./zcodeSessionSetup.ts";
 import {
   zcodeApprovalOptions,
   zcodeExecutionStateForRuntimePolicy,
@@ -91,6 +93,7 @@ import {
   zcodeProjectedQuestions,
   zcodeProviderGoal,
   zcodeProviderTurnStatus,
+  zcodeRegistryModelIds,
   zcodeReportedModelSelection,
   zcodeResolveModelSelection,
   zcodeRequestKindForTool,
@@ -116,6 +119,9 @@ const ASSISTANT_FLUSH_MS = 50;
 export const ZcodeProviderCapabilitiesV2 = {
   sessions: {
     supportsMultipleProviderThreadsPerSession: true,
+    // The app-server process and its workspace id are fixed at openSession, so
+    // threads in another directory must not reuse this session.
+    bindsSessionToCwd: true,
     supportsModelSwitchInSession: true,
     supportsProviderSwitchingViaHandoff: false,
     supportsRuntimeModeSwitchInSession: true,
@@ -315,6 +321,11 @@ interface ZcodeConversation {
   // turnHeader(failed) can arrive before the state.updated patch carrying
   // control.lastError; failure finalization is deferred to end of frame.
   readonly deferredFailures: Array<{ turn: ActiveZcodeTurn; completedAt: DateTime.Utc }>;
+  // Provider-initiated wake turns (background results, goal continuations)
+  // the CLI started on an idle session, waiting for the continuation run that
+  // will own them. Claude-shaped wake buffering: the latch retires when the
+  // offered continuation can no longer start.
+  readonly wakeTurns: Map<string, { readonly origin: string; readonly latchedAt: DateTime.Utc }>;
 }
 
 const conversationRef = (sessionId: string) => ({
@@ -323,16 +334,12 @@ const conversationRef = (sessionId: string) => ({
   strength: "strong" as const,
 });
 
-// Work the session will still produce without input — upstream's own
-// "active" set, including its in-flight execution and queued follow-ups.
-// An unhydrated conversation counts too: release sends session/close,
-// which kills the resident runtime and drops settlement frames.
+// Work the provider still owes this thread: an in-flight T3-owned turn, an
+// executing child session, running background work or subagents, an active
+// goal, an owed interaction answer, or an unstarted command. A wake turn on
+// an idle root conversation is not pending work — the continuation owns it.
 const zcodeConversationHasPendingWork = (conversation: ZcodeConversation): boolean =>
-  conversation.control === null ||
-  conversation.control.phase === "running" ||
-  conversation.control.phase === "prewarming" ||
-  conversation.control.activeWorks.length > 0 ||
-  (conversation.queue?.items.length ?? 0) > 0 ||
+  conversation.pendingInputs.size > 0 ||
   conversation.pendingInteractions.length > 0 ||
   conversation.backgroundWorks.some(
     (work) => work.status === "running" || work.status === "resultPending",
@@ -342,11 +349,32 @@ const zcodeConversationHasPendingWork = (conversation: ZcodeConversation): boole
     (conversation.goal.status === "active" ||
       conversation.goal.status === "verifying" ||
       conversation.goal.status === "notSatisfied")) ||
-  [...conversation.turns.values()].some((turn) => !turn.terminalEmitted);
+  [...conversation.turns.values()].some(
+    (turn) =>
+      !turn.terminalEmitted &&
+      (turn.input !== null || conversation.providerThread.ownerNodeId !== null),
+  );
 
 const rowStatusToNodeStatus = (
   status: OrchestrationV2TurnItem["status"],
 ): OrchestrationV2ExecutionNode["status"] => (status === "waiting" ? "waiting" : status);
+
+// Origins the CLI uses to continue a thread on its own while the session is
+// idle. Claude-shaped wakes: hold them for a continuation run.
+const ZCODE_WAKE_TURN_ORIGINS: ReadonlySet<string> = new Set([
+  "backgroundResult",
+  "goalContinuation",
+]);
+
+// A subagent child session: its turns have no T3 input, so they project
+// runless into the child thread the way codex/claude project native
+// subagent transcripts.
+const isZcodeChildConversation = (conversation: ZcodeConversation): boolean =>
+  conversation.providerThread.ownerNodeId !== null;
+
+const isZcodeProviderContinuationTurn = (
+  input: ProviderAdapter.ProviderAdapterV2TurnInput,
+): boolean => input.message.createdBy === "agent" && input.message.creationSource === "provider";
 
 /**
  * Latest assistant row eligible as a fork boundary (`actions.canFork` is the
@@ -379,6 +407,11 @@ export interface ZcodeAdapterV2Options {
   /** Test seam: replaces the spawned `zcode app-server --stdio` process. */
   readonly openClient?: ZcodeAppServerClientOpener;
   /**
+   * The provider's current model list, as the registry reported it. Lets a
+   * stored slug adopt the registry's spelling of its model id.
+   */
+  readonly models?: Effect.Effect<ReadonlyArray<ServerProviderModel>>;
+  /**
    * Receives the live `workspace-config/<workspaceId>` catalog (mode options
    * + slash commands) once a session in this process seeds it. The driver
    * caches it per cwd for `snapshotForCwd`.
@@ -392,20 +425,37 @@ export interface ZcodeAdapterV2Options {
   readonly resolveExtractedTextPath?:
     | ((path: string) => Effect.Effect<string | undefined>)
     | undefined;
+  /** Wakes the parent thread when a provider-initiated turn starts on an idle session. */
+  readonly continuationRequests?: {
+    readonly offer: (
+      request: ProviderContinuationRequests.ProviderContinuationRequest,
+    ) => Effect.Effect<void>;
+  };
 }
 
 export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
   adapterOptions: ZcodeAdapterV2Options,
 ) {
   const idAllocator = yield* IdAllocator.IdAllocatorV2;
-  const crypto = yield* Crypto.Crypto;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const settings = adapterOptions.settings;
+  const continuationRequests = adapterOptions.continuationRequests ?? {
+    offer: () => Effect.void,
+  };
 
   const openClient: ZcodeAppServerClientOpener =
     adapterOptions.openClient ?? openZcodeAppServerClient;
+  const resolveModelSelection = Effect.fnUntraced(function* (
+    input: Omit<Parameters<typeof zcodeResolveModelSelection>[0], "registryModelIds">,
+  ) {
+    if (adapterOptions.models === undefined) return zcodeResolveModelSelection(input);
+    return zcodeResolveModelSelection({
+      ...input,
+      registryModelIds: zcodeRegistryModelIds(yield* adapterOptions.models),
+    });
+  });
 
   return ProviderAdapter.ProviderAdapterV2.of({
     instanceId: adapterOptions.instanceId,
@@ -571,17 +621,12 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
             ),
         );
 
-        yield* installZcodeRuntimeRequestHandlers(client, {
-          environment: adapterOptions.environment,
-          fileSystem,
-          path,
-        });
         // Without the account overlay the registry publishes zero executable
         // models and every sendText fails modelUnavailable. Push once per
         // process; requests self-gate on storage-ready.
         yield* wireFail(
-          pushZcodeAccountOverlay(client, {
-            environment: adapterOptions.environment,
+          prepareZcodeAppServerConnection(client, {
+            environment: spawnInput.env,
             fileSystem,
             path,
             revision: `t3-${input.providerSessionId}`,
@@ -632,10 +677,10 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
             readonly subagentType: string;
           }
         >();
-        // Children T3 knows are running. The wire upserts a terminal
-        // `subagent` row AND shrinks `subagents.running`/`endedTotal`;
-        // this reconcile still covers a missed or out-of-window row.
-        const runningSubagentChildren = new Set<string>();
+        // Children T3 knows are running, keyed by the session whose transcript
+        // owns the `subagent` row: `subagents` state is per-conversation, and a
+        // child session's own snapshot carries an empty running list.
+        const runningSubagentChildren = new Map<string, string>();
         // T3 threads this session has seen by id — lets cold-restored
         // conversations recover their appThread without a new lookup.
         const knownAppThreads = new Map<ThreadId, OrchestrationV2AppThread>();
@@ -680,7 +725,7 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
           const conversation =
             input.sessionId === null ? undefined : conversations.get(input.sessionId);
           const envelope = ZCodeSchema.makeCommandEnvelope({
-            commandId: yield* Effect.orDie(crypto.randomUUIDv7()),
+            commandId: NodeCrypto.randomUUID(),
             clientId,
             sessionId: input.sessionId,
             ...(conversation !== undefined &&
@@ -994,13 +1039,17 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
           yield* emitProviderTurn(turn, "running", null);
           const queued = conversation.pendingRows.get(nativeTurnId) ?? [];
           conversation.pendingRows.delete(nativeTurnId);
-          for (const row of queued) yield* projectRow(conversation, row);
+          // Replay from the live row store: streaming deltas kept appending
+          // to conversation.rows while the turn waited for adoption.
+          for (const row of queued) {
+            yield* projectRow(conversation, conversation.rows.get(row.rowId) ?? row);
+          }
           return turn;
         });
 
-        // 修复：上游/其他客户端发起的 turn 在 pendingInputs 中无匹配，
-        // 行被静默丢弃；按 Codex 方式以 runId:null 投影。Observed turns
-        // get a root_turn node + runAttemptId-free provider_turn.
+        // A subagent child session's turns have no T3 input; they project
+        // runless (runId null) into the child thread, the same shape codex
+        // and claude use for native subagent transcripts.
         const adoptObservedTurn = Effect.fnUntraced(function* (
           conversation: ZcodeConversation,
           nativeTurnId: string,
@@ -1064,6 +1113,58 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
           const queued = conversation.pendingRows.get(nativeTurnId) ?? [];
           conversation.pendingRows.delete(nativeTurnId);
           for (const row of queued) yield* projectRow(conversation, row);
+          return turn;
+        });
+
+        // Claude-shaped wake delivery: the CLI started a turn on an idle
+        // session; hold it and offer a continuation so the parent thread gets
+        // a real run that adopts the turn, instead of projecting it runless
+        // against whatever run happens to still be subscribed.
+        const retireWakeTurn = (
+          conversation: ZcodeConversation,
+          nativeTurnId: string,
+        ): Effect.Effect<void> =>
+          Effect.sync(() => {
+            conversation.wakeTurns.delete(nativeTurnId);
+            conversation.pendingRows.delete(nativeTurnId);
+          });
+
+        const latchWakeTurn = Effect.fnUntraced(function* (
+          conversation: ZcodeConversation,
+          row: ZCodeSchema.TurnHeaderRow,
+        ) {
+          const threadId = conversation.providerThread.appThreadId;
+          if (threadId === null || conversation.wakeTurns.has(row.turnId)) return;
+          const latchedAt = DateTime.makeUnsafe(row.startedAt);
+          conversation.wakeTurns.set(row.turnId, { origin: row.origin, latchedAt });
+          yield* continuationRequests.offer({
+            threadId,
+            providerThreadId: conversation.providerThread.id,
+            driver: ZCODE_PROVIDER,
+            detail: null,
+            notification: backgroundWorkNotification([
+              { kind: "background_task", outcome: "completed" },
+            ]),
+            clearIfCurrent: () => retireWakeTurn(conversation, row.turnId),
+            onRunEndedWithoutStarting: () => retireWakeTurn(conversation, row.turnId),
+          });
+        });
+
+        // The continuation run claimed a latched wake: attribute the native
+        // turn to that run, replaying its buffered rows under the run's ids.
+        const adoptWakeTurn = Effect.fnUntraced(function* (
+          conversation: ZcodeConversation,
+          turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
+          nativeTurnId: string,
+        ) {
+          const latchedAt =
+            conversation.wakeTurns.get(nativeTurnId)?.latchedAt ?? (yield* DateTime.now);
+          conversation.wakeTurns.delete(nativeTurnId);
+          const turn = yield* adoptTurn(conversation, turnInput, nativeTurnId, latchedAt);
+          // A wake latched across a session-end patch never sees a later one.
+          if (conversation.control?.sessionEnded === true && !turn.terminalEmitted) {
+            yield* finalizeTurn(conversation, turn, "completed", yield* DateTime.now);
+          }
           return turn;
         });
 
@@ -1247,7 +1348,7 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
           const childSessionId = row.childSessionId;
           if (childSessionId !== undefined) {
             if (status === "running") {
-              runningSubagentChildren.add(childSessionId);
+              runningSubagentChildren.set(childSessionId, conversation.sessionId);
             } else {
               runningSubagentChildren.delete(childSessionId);
             }
@@ -1462,7 +1563,8 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
           const subagents = conversation.subagents;
           if (subagents === undefined || runningSubagentChildren.size === 0) return;
           const runningIds = new Set(subagents.running.map((summary) => summary.childSessionId));
-          for (const childSessionId of runningSubagentChildren) {
+          for (const [childSessionId, ownerSessionId] of runningSubagentChildren) {
+            if (ownerSessionId !== conversation.sessionId) continue;
             if (runningIds.has(childSessionId)) continue;
             runningSubagentChildren.delete(childSessionId);
             const projected = projectedChildren.get(childSessionId);
@@ -1561,6 +1663,7 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
         const projectRow = Effect.fnUntraced(function* (
           conversation: ZcodeConversation,
           row: ZCodeSchema.ConversationRow,
+          deliveredLive?: boolean,
         ): Effect.fn.Return<void> {
           if (row.kind === "turnHeader") {
             const status = zcodeProviderTurnStatus(row.state);
@@ -1580,15 +1683,31 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
                 sourceCommandId,
               );
             }
-            // 修复：observed 投影同样适用于根线程 —— 上游或其他客户端
-            // 发起的 turn（后台结果、远端会话、续跑历史）原来被静默丢弃；
-            // 只要求会话已绑定 T3 线程，T3 自己的 turn 仍走 pendingInputs。
-            if (turn === undefined && conversation.providerThread.appThreadId !== null) {
+            if (turn === undefined && isZcodeChildConversation(conversation)) {
               turn = yield* adoptObservedTurn(
                 conversation,
                 row.turnId,
                 DateTime.makeUnsafe(row.startedAt),
               );
+            }
+            if (turn === undefined && ZCODE_WAKE_TURN_ORIGINS.has(row.origin)) {
+              // A wake on a root conversation latches for the continuation
+              // run and buffers its rows, terminal header included. Terminal
+              // headers with no latch are history: re-projecting them runless
+              // would strip the run attribution the original turn recorded.
+              if (
+                !conversation.wakeTurns.has(row.turnId) &&
+                row.executionKind !== "controlOnly" &&
+                // A coalesced wake can first appear as a terminal header on
+                // the live stream; only snapshot history is skipped.
+                (row.state === "running" || deliveredLive === true)
+              ) {
+                yield* latchWakeTurn(conversation, row);
+              }
+              if (conversation.wakeTurns.has(row.turnId)) {
+                queuePendingRow(conversation, row);
+              }
+              return;
             }
             if (turn === undefined) return;
             if (status === "running") {
@@ -1978,9 +2097,7 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
         // Held legacy legs of an interaction that vanished upstream get a
         // decline-equivalent response; the CLI already settled the request and
         // drops the late frame, so this only frees our handler fibers.
-        const interactionExpiredResponse = (
-          interaction: ZCodeSchema.PendingInteraction,
-        ): unknown =>
+        const interactionExpiredResponse = (interaction: ZCodeSchema.PendingInteraction): unknown =>
           interaction.payload.kind === "permission"
             ? { decision: "deny", reason: zcodePermissionDeniedReason() }
             : { action: "decline" };
@@ -2230,7 +2347,17 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
           yield* inspectQueueForSteerFallback(conversation, snapshot.queue);
           yield* inspectActiveWorksForForeignStart(conversation, snapshot.control);
           yield* syncInteractions(conversation, snapshot.pendingInteractions);
-          for (const row of snapshot.rows.window) yield* projectRow(conversation, row);
+          for (const row of snapshot.rows.window) {
+            if (
+              conversation.wakeTurns.has(row.turnId) &&
+              !conversation.turns.has(row.turnId) &&
+              row.kind !== "turnHeader"
+            ) {
+              queuePendingRow(conversation, row);
+              continue;
+            }
+            yield* projectRow(conversation, row);
+          }
           yield* finalizeEndedSessionTurns(conversation);
           yield* reconcileEndedSubagents(conversation);
           yield* emitProviderThread(conversation);
@@ -2249,7 +2376,27 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
               conversation.rowsTotalCount += 1;
               conversation.rowsFirstRowId ??= delta.row.rowId;
             }
-            yield* projectRow(conversation, delta.row);
+            if (
+              conversation.wakeTurns.has(delta.row.turnId) &&
+              !conversation.turns.has(delta.row.turnId)
+            ) {
+              queuePendingRow(conversation, delta.row);
+              return;
+            }
+            // Claude-shaped idle buffering: with no turn of ours in flight,
+            // rows of a turn whose header has not arrived yet (a coalesced
+            // wake) wait for the latch instead of projecting against nothing.
+            if (
+              delta.row.kind !== "turnHeader" &&
+              conversation.providerThread.ownerNodeId === null &&
+              conversation.pendingInputs.size === 0 &&
+              !conversation.turns.has(delta.row.turnId) &&
+              ![...conversation.turns.values()].some((turn) => !turn.terminalEmitted)
+            ) {
+              queuePendingRow(conversation, delta.row);
+              return;
+            }
+            yield* projectRow(conversation, delta.row, true);
             return;
           }
           if (delta.op === "row.removed") {
@@ -2622,6 +2769,7 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
             pendingRows: new Map(),
             interactions: new Map(),
             deferredFailures: [],
+            wakeTurns: new Map(),
           };
           conversations.set(sessionId, conversation);
           const subscribed = yield* wireFail(
@@ -2734,14 +2882,8 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
                 protocolError(`Failed to read attachment '${attachment.id}'.`, cause),
               ),
             );
-          const uploadId = yield* Effect.orDie(crypto.randomUUIDv7());
-          const digest = yield* crypto
-            .digest("SHA-256", bytes)
-            .pipe(
-              Effect.mapError((cause) =>
-                protocolError(`Failed to checksum attachment '${attachment.id}'.`, cause),
-              ),
-            );
+          const uploadId = NodeCrypto.randomUUID();
+          const digest = NodeCrypto.createHash("sha256").update(bytes).digest();
           const upload = {
             connectionId: clientId,
             uploadId,
@@ -2755,7 +2897,7 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
               mime: attachment.mimeType,
               totalBytes: bytes.length,
               totalChunks,
-              checksum: `sha256:${Buffer.from(digest).toString("hex")}`,
+              checksum: `sha256:${digest.toString("hex")}`,
             });
             // begin replays an interrupted upload: "committed" resumes with its ref.
             if (begun.state === "committed") {
@@ -3019,9 +3161,12 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
           ensureThread: Effect.fn("ZcodeAdapterV2.ensureThread")(function* (threadInput) {
             // No conversation exists yet: resolve the selection against the
             // T3 slug alone; the session snapshot carries it from then on.
-            const resolved = zcodeResolveModelSelection({
+            const resolved = yield* resolveModelSelection({
               model: threadInput.modelSelection.model,
-              reasoningEffort: threadInput.runtimePolicy.reasoningEffort,
+              reasoningEffort: getModelSelectionStringOptionValue(
+                threadInput.modelSelection,
+                "reasoningEffort",
+              ),
               config: null,
             });
             const { ack } = yield* sendCommand({
@@ -3136,10 +3281,24 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
             function* (turnInput) {
               const sessionId = yield* nativeSessionId(turnInput.providerThread);
               const conversation = yield* ensureConversation(sessionId, turnInput.providerThread);
-              // 记住 T3 线程记录：observed/嵌套 subagent 投影需要它作父线程。
+              // Seed the T3 thread record: child-session subagent projection
+              // needs it as the parent thread.
               conversation.appThread = turnInput.appThread;
               knownAppThreads.set(turnInput.threadId, turnInput.appThread);
-              const commandId = yield* Effect.orDie(crypto.randomUUIDv7());
+              if (isZcodeProviderContinuationTurn(turnInput)) {
+                // Claude-shaped continuation: the CLI already started (or
+                // finished) the provider-initiated turn; claiming the latched
+                // wake attributes its rows to this run without prompting.
+                const latched = conversation.wakeTurns.keys().next().value;
+                if (latched === undefined) {
+                  return yield* protocolError(
+                    `ZCode session ${sessionId} has no provider-initiated turn waiting for this continuation.`,
+                  );
+                }
+                yield* adoptWakeTurn(conversation, turnInput, latched);
+                return;
+              }
+              const commandId = NodeCrypto.randomUUID();
               if (conversation.pendingInputs.size >= 256) {
                 const oldest = conversation.pendingInputs.keys().next().value;
                 if (oldest !== undefined) conversation.pendingInputs.delete(oldest);
@@ -3147,9 +3306,12 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
               conversation.pendingInputs.set(commandId, turnInput);
               // sendText.modelSelection requires options.reasoningLevel — an
               // accepted command without it still fails invalid_model_request.
-              const resolved = zcodeResolveModelSelection({
+              const resolved = yield* resolveModelSelection({
                 model: turnInput.modelSelection.model,
-                reasoningEffort: turnInput.runtimePolicy.reasoningEffort,
+                reasoningEffort: getModelSelectionStringOptionValue(
+                  turnInput.modelSelection,
+                  "reasoningEffort",
+                ),
                 config: conversation.config,
               });
               yield* syncSessionConfig(conversation, turnInput.runtimePolicy, resolved);
@@ -3279,8 +3441,8 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
                 type: "compact",
                 payload: {},
               });
-              // 修复：compact 产生的 turnHeader 靠 commandId 关联回本 run；
-              // 否则它会被当成外部 turn 走 observed 投影，丢失 run 归属。
+              // The compact turnHeader carries this commandId; registering it
+              // keeps the turn attributed to the requesting run.
               conversation.pendingInputs.set(envelope.commandId, compactInput);
               if (!isAckOk(ack) && ack.status !== "noop") {
                 conversation.pendingInputs.delete(envelope.commandId);
@@ -3578,36 +3740,11 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
               const projectedRows = [...allRows.values()].sort(
                 (left, right) => left.rowId - right.rowId,
               );
-              const turns: Array<OrchestrationV2ProviderTurn> = [];
               const messages: Array<OrchestrationV2ConversationMessage> = [];
               const runtimeRequests: Array<OrchestrationV2RuntimeRequest> = [];
               const threadId = snapshotInput.providerThread.appThreadId;
               for (const row of projectedRows) {
-                if (row.kind === "turnHeader") {
-                  const ordinal = turns.length + 1;
-                  turns.push({
-                    id: idAllocator.derive.providerTurn({
-                      driver: ZCODE_PROVIDER,
-                      nativeTurnId: row.turnId,
-                    }),
-                    providerThreadId: snapshotInput.providerThread.id,
-                    nodeId: idAllocator.derive.nodeFromProviderItem({
-                      driver: ZCODE_PROVIDER,
-                      nativeItemId: `${sessionId}:turn:${row.turnId}`,
-                    }),
-                    runAttemptId: null,
-                    nativeTurnRef: {
-                      driver: ZCODE_PROVIDER,
-                      nativeId: row.turnId,
-                      strength: "strong",
-                    },
-                    ordinal: PositiveInt.make(ordinal),
-                    status: zcodeProviderTurnStatus(row.state),
-                    startedAt: DateTime.makeUnsafe(row.startedAt),
-                    completedAt:
-                      row.endedAt === undefined ? null : DateTime.makeUnsafe(row.endedAt),
-                  });
-                } else if (
+                if (
                   threadId !== null &&
                   (row.kind === "userInput" || row.kind === "assistantText")
                 ) {
@@ -3663,7 +3800,6 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
                   nativeThreadRef: conversationRef(sessionId),
                   updatedAt: yield* DateTime.now,
                 },
-                providerTurns: turns,
                 messages,
                 runtimeRequests,
               };
@@ -3777,7 +3913,6 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
               yield* ensureConversation(newSessionId, providerThread);
               return {
                 providerThread,
-                providerTurns: [],
                 messages: [],
                 runtimeRequests: [],
               };
@@ -3884,7 +4019,6 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
 
 export type ZcodeAdapterV2DriverEnv =
   | ChildProcessSpawner.ChildProcessSpawner
-  | Crypto.Crypto
   | FileSystem.FileSystem
   | IdAllocator.IdAllocatorV2
   | Path.Path;
@@ -3896,10 +4030,12 @@ export const ZcodeAdapterV2Driver: ProviderAdapterDriver<ZcodeSettings, ZcodeAda
   create: Effect.fn("ZcodeAdapterV2Driver.create")(
     function* (input: ProviderAdapterDriverCreateInput<ZcodeSettings>) {
       const hostEnvironment = yield* HostProcess.Environment;
+      const continuationRequests = yield* ProviderContinuationRequests.ProviderContinuationRequests;
       return yield* makeZcodeAdapterV2({
         instanceId: input.instanceId,
         settings: { ...input.config, enabled: input.enabled },
         environment: yield* mergeProviderInstanceEnvironment(input.environment, hostEnvironment),
+        continuationRequests,
       });
     },
     (effect, input) =>

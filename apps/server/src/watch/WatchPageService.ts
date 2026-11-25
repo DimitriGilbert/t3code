@@ -1,3 +1,6 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodeCrypto from "node:crypto";
+
 import {
   type ProjectId,
   WatchLayoutCollisionError,
@@ -34,7 +37,6 @@ import {
   type WatchGalleryListResult,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
-import * as Crypto from "effect/Crypto";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -408,20 +410,15 @@ export const layer = Layer.effect(
   WatchPageService,
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const crypto = yield* Crypto.Crypto;
     // Sliding(1) coalesces the dirty-signal: every notification triggers a
     // full list() re-emit anyway, so a slow subscriber only ever needs the
     // latest signal.
     const changesPubSub = yield* PubSub.sliding<void>(1);
     const notifyChanged = PubSub.publish(changesPubSub, undefined).pipe(Effect.asVoid);
 
-    const newPageId = crypto.randomUUIDv4().pipe(
-      Effect.map((uuid) => WatchPageId.make(`watch-page:${uuid}`)),
-      Effect.mapError((cause) => watchError("Could not generate watch page id.", { cause })),
-    );
-    const newWidgetId = crypto.randomUUIDv4().pipe(
-      Effect.map((uuid) => WatchWidgetId.make(`watch-widget:${uuid}`)),
-      Effect.mapError((cause) => watchError("Could not generate watch widget id.", { cause })),
+    const newPageId = Effect.sync(() => WatchPageId.make(`watch-page:${NodeCrypto.randomUUID()}`));
+    const newWidgetId = Effect.sync(() =>
+      WatchWidgetId.make(`watch-widget:${NodeCrypto.randomUUID()}`),
     );
 
     const selectPageRows = (options: { readonly includeArchived: boolean }) =>

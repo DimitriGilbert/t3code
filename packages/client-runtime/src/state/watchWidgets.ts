@@ -1,3 +1,4 @@
+// @effect-diagnostics globalDate:off -- Widget schedule labels render local calendar time for the user.
 import type {
   ScheduledTask,
   ScheduledTaskSchedule,
@@ -575,9 +576,15 @@ export function watchSubagentRunItems(
 
 const WEEKDAY_SHORT_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
+const ONCE_FORMATTER = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+
 /** Short trigger description shared by the web and mobile widget bodies. */
 export function watchScheduledTaskScheduleLabel(schedule: ScheduledTaskSchedule): string {
   if (schedule.type === "webhook") return "On webhook";
+  if (schedule.type === "once") return `Once, ${ONCE_FORMATTER.format(new Date(schedule.runAt))}`;
   if (schedule.type === "interval") {
     const minutes = schedule.everyMs / 60_000;
     return Number.isInteger(minutes)

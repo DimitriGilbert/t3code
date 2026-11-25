@@ -148,35 +148,31 @@ function ConnectorRow(props: {
 
   const run = async (
     intent: "reconnect" | "secrets" | "config",
-    config = instance.config,
+    config?: WatchConnectorInstance["config"],
     secrets?: Record<string, string>,
     clearSecretKeys?: ReadonlyArray<string>,
   ) => {
     setBusy(true);
-    try {
-      // Re-sending config bumps updatedAt; the poller restarts and fetches.
-      const result = await setInstanceConfig({
-        environmentId: props.environmentId,
-        input: {
-          instanceId: instance.id,
-          config,
-          ...(secrets === undefined ? {} : { secrets }),
-          ...(clearSecretKeys === undefined || clearSecretKeys.length === 0
-            ? {}
-            : { clearSecretKeys: [...clearSecretKeys] }),
-        },
-      });
-      reportFailure(
-        result,
-        intent === "secrets"
-          ? "Could not update secrets"
-          : intent === "config"
-            ? "Could not save config"
-            : "Could not reconnect",
-      );
-    } finally {
-      setBusy(false);
-    }
+    // Re-sending config bumps updatedAt; the poller restarts and fetches.
+    const result = await setInstanceConfig({
+      environmentId: props.environmentId,
+      input: {
+        instanceId: instance.id,
+        config: config ?? instance.config,
+        ...(secrets === undefined ? {} : { secrets }),
+        ...(clearSecretKeys === undefined || clearSecretKeys.length === 0
+          ? {}
+          : { clearSecretKeys: [...clearSecretKeys] }),
+      },
+    }).finally(() => setBusy(false));
+    reportFailure(
+      result,
+      intent === "secrets"
+        ? "Could not update secrets"
+        : intent === "config"
+          ? "Could not save config"
+          : "Could not reconnect",
+    );
   };
 
   // Rollback re-pins to an already-approved version — no fetch, no new code.

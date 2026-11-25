@@ -27,6 +27,7 @@ import {
 } from "@t3tools/provider-devin/testing";
 import { ACP_PROTOCOL } from "@t3tools/provider-acp/server/adapter";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import * as ProviderAdapterRegistry from "../src/orchestration-v2/ProviderAdapterRegistry.ts";
@@ -39,6 +40,11 @@ import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
 import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
 
 const wallClock = Clock.Clock.defaultValue();
+class DevinFixtureAssertionError extends Schema.TaggedError<DevinFixtureAssertionError>()(
+  "DevinFixtureAssertionError",
+  { cause: Schema.Defect() },
+) {}
+
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 const decodeJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
 
@@ -355,6 +361,10 @@ function normalizeEntries(input: {
 
 const DEFAULT_DEVIN_SETTINGS = Schema.decodeSync(DevinSettings)({});
 
+const devinBinary = process.env.T3_DEVIN_ACP_BIN ?? process.env.T3_DEVIN_BIN ?? "devin";
+const recordedHome = process.env.HOME ?? "";
+const recordedUser = process.env.USER ?? "";
+
 const recordScenario = Effect.fn("recordDevinScenario")(function* (fixtureName: string) {
   const fixture = ORCHESTRATOR_REPLAY_FIXTURES.find((candidate) => candidate.name === fixtureName);
   const variant = fixture?.providers.find((provider) => provider.driver === DEVIN_PROVIDER);
@@ -393,7 +403,7 @@ const recordScenario = Effect.fn("recordDevinScenario")(function* (fixtureName: 
   const tee = makeWireTee();
   const settings = {
     ...DEFAULT_DEVIN_SETTINGS,
-    binaryPath: process.env.T3_DEVIN_ACP_BIN ?? process.env.T3_DEVIN_BIN ?? "devin",
+    binaryPath: devinBinary,
   };
   const layerRegistry = ProviderAdapterRegistry.layerFromAdaptersEffect(
     Effect.gen(function* () {
@@ -442,6 +452,7 @@ const recordScenario = Effect.fn("recordDevinScenario")(function* (fixtureName: 
         TestProviderHost.layer().pipe(Layer.provide(NodeServices.layer)),
         NodeServices.layer,
         IdAllocator.layer,
+        SecureRandom.layerWebCrypto,
       ),
     ),
   );
@@ -509,8 +520,8 @@ const recordScenario = Effect.fn("recordDevinScenario")(function* (fixtureName: 
         entries,
         workspace: realWorkspace,
         workspaceBasename: path.basename(realWorkspace),
-        home: process.env.HOME ?? "",
-        user: process.env.USER ?? "",
+        home: recordedHome,
+        user: recordedUser,
         runtimeInstructions: buildRuntimeInstructions({
           harness: "Devin",
           model: variant.modelSelection.model,
@@ -534,10 +545,10 @@ const recordScenario = Effect.fn("recordDevinScenario")(function* (fixtureName: 
 
   // The live orchestration must already satisfy the fixture's assertions;
   // replay then proves the recorded frames reproduce it.
-  const liveFailure = yield* Effect.try(() => variant.assertOutput(result, transcript)).pipe(
-    Effect.flip,
-    Effect.option,
-  );
+  const liveFailure = yield* Effect.try({
+    try: () => variant.assertOutput(result, transcript),
+    catch: (cause) => new DevinFixtureAssertionError({ cause }),
+  }).pipe(Effect.flip, Effect.option);
   if (liveFailure._tag === "Some") {
     yield* Console.log(`Live orchestration failed ${fixtureName} assertions:`, liveFailure.value);
   }

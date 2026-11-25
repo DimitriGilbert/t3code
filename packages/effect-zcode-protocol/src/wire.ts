@@ -164,19 +164,15 @@ const measureCliPhysicalFrameBytes = (wire: TopicWireFrameCandidate): number =>
 
 // ── encoder (wire-codec.ts port, for fixture recording/tests) ──
 
-export class TopicWireFrameEncodingError extends Error {
-  readonly reasonCode: string;
-  constructor(reasonCode: string) {
-    super(reasonCode);
-    this.name = "TopicWireFrameEncodingError";
-    this.reasonCode = reasonCode;
-  }
-}
+export class TopicWireFrameEncodingError extends Schema.TaggedError<TopicWireFrameEncodingError>()(
+  "TopicWireFrameEncodingError",
+  { reasonCode: Schema.String },
+) {}
 
 const hardBound = (value: number | undefined, maximum: number, name: string): number => {
   const resolved = value ?? maximum;
   if (!Number.isFinite(resolved) || resolved <= 0) {
-    throw new TopicWireFrameEncodingError(`proto.invalidLimit.${name}`);
+    throw new TopicWireFrameEncodingError({ reasonCode: `proto.invalidLimit.${name}` });
   }
   return Math.min(Math.floor(resolved), maximum);
 };
@@ -208,7 +204,7 @@ export function encodeTopicWireFrames<F>(
   );
   const logical = new TextEncoder().encode(JSON.stringify(frame));
   if (logical.byteLength > maxAssemblyBytes) {
-    throw new TopicWireFrameEncodingError("proto.frameAssemblyTooLarge");
+    throw new TopicWireFrameEncodingError({ reasonCode: "proto.frameAssemblyTooLarge" });
   }
 
   const complete: TopicWireFrame<F> = {
@@ -262,11 +258,11 @@ export function encodeTopicWireFrames<F>(
     }
   }
   if (chunkBytes < 1) {
-    throw new TopicWireFrameEncodingError("proto.frameEnvelopeTooLarge");
+    throw new TopicWireFrameEncodingError({ reasonCode: "proto.frameEnvelopeTooLarge" });
   }
   const fragmentCount = Math.ceil(logical.byteLength / chunkBytes);
   if (fragmentCount > PROTOCOL_V4_LIMITS.logicalFrameAssemblyMaxFragments) {
-    throw new TopicWireFrameEncodingError("proto.frameFragmentCountExceeded");
+    throw new TopicWireFrameEncodingError({ reasonCode: "proto.frameFragmentCountExceeded" });
   }
 
   const frames: Array<TopicWireFrame<F>> = [];
@@ -281,7 +277,7 @@ export function encodeTopicWireFrames<F>(
     // The budget includes the real NDJSON envelope; any estimation drift must
     // fail closed rather than emit a frame the assembler will reject.
     if (measureCliPhysicalFrameBytes(wire) > maxPhysicalFrameBytes) {
-      throw new TopicWireFrameEncodingError("proto.frameEnvelopeTooLarge");
+      throw new TopicWireFrameEncodingError({ reasonCode: "proto.frameEnvelopeTooLarge" });
     }
     frames.push(wire);
   }

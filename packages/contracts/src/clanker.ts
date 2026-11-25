@@ -65,10 +65,10 @@ export class ClankerWorkflowOutsideRootError extends Schema.TaggedError<ClankerW
 
 export class ClankerWorkflowInvalidNameError extends Schema.TaggedError<ClankerWorkflowInvalidNameError>()(
   "ClankerWorkflowInvalidNameError",
-  { name: Schema.String, detail: Schema.String },
+  { workflowName: Schema.String, detail: Schema.String },
 ) {
   override get message(): string {
-    return `Invalid clanker workflow name '${this.name}': ${this.detail}.`;
+    return `Invalid clanker workflow name '${this.workflowName}': ${this.detail}.`;
   }
 }
 

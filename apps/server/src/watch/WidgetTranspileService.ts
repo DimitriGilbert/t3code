@@ -9,6 +9,7 @@ import * as NodeModule from "node:module";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 
+import type { WasmModule } from "../../vendor/ts-rust-wasm/core.js";
 import {
   WatchWidgetBridgeManifest,
   WatchWidgetSourceError,
@@ -264,15 +265,6 @@ export const makeBuild =
 // ── Wasm backend ─────────────────────────────────────────────────────────
 
 /**
- * `WebAssembly` is a real Node global at runtime, but the ambient lib set
- * declares only the namespace types (no lib.dom here). The module-scoped
- * binding gives `Module`'s constructor a type without pulling in a lib.
- */
-declare const WebAssembly: {
-  readonly Module: new (bytes: Uint8Array) => WebAssembly.Module;
-};
-
-/**
  * The vendored ts-rust wasm host — upstream `npm/wasm/core.js`, kept
  * byte-identical in `vendor/ts-rust-wasm` (see its VENDORED.md). Type-only
  * import: the module itself loads through `createRequire`, like the tsc-rs
@@ -280,9 +272,19 @@ declare const WebAssembly: {
  */
 export type TsRustWasmCore = typeof import("../../vendor/ts-rust-wasm/core.js");
 
+/**
+ * `WebAssembly` is a real Node global at runtime, but the ambient lib set
+ * has no namespace types (no lib.dom here). The module-scoped binding types
+ * `Module`'s constructor as the vendored `WasmModule`, which itself needs
+ * no lib.
+ */
+declare const WebAssembly: {
+  readonly Module: new (bytes: Uint8Array) => WasmModule;
+};
+
 export interface TsRustWasmCompiler {
   /** Compiled once at layer init; each run instantiates a fresh instance. */
-  readonly module: WebAssembly.Module;
+  readonly module: WasmModule;
   readonly core: TsRustWasmCore;
 }
 

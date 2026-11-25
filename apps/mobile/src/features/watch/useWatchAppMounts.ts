@@ -49,6 +49,7 @@ export function useWatchAppMounts(input: {
   // standby placeholder without waiting for a visibility change.
   const trackedIdsRef = useRef<ReadonlySet<WatchWidgetId>>(new Set());
   const trackedKeyRef = useRef(registryKey);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reconciles the mutable WatchAppMountRegistry with the page's widget list, releasing the seats of removed widgets
   useEffect(() => {
     if (trackedKeyRef.current !== registryKey) {
       trackedKeyRef.current = registryKey;

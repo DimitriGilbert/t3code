@@ -1,7 +1,9 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodeCrypto from "node:crypto";
+
 import { WatchConnectorError, type WatchConnectorInstallRequestId } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
-import * as Crypto from "effect/Crypto";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
@@ -46,24 +48,13 @@ export class WatchConfirmationTokens extends Context.Service<
 export const layer = Layer.effect(
   WatchConfirmationTokens,
   Effect.gen(function* () {
-    const crypto = yield* Crypto.Crypto;
     const tokens = yield* Ref.make(new Map<string, PendingToken>());
 
     const mint: WatchConfirmationTokens["Service"]["mint"] = Effect.fn("mint")(function* ({
       requestId,
       manifestHash,
     }) {
-      const bytes = yield* crypto.randomBytes(24).pipe(
-        Effect.mapError(
-          (cause) =>
-            new WatchConnectorError({
-              message: "Could not mint a confirmation token.",
-              reason: "confirmationInvalid",
-              cause,
-            }),
-        ),
-      );
-      const token = `watch-confirm:${Buffer.from(bytes).toString("hex")}`;
+      const token = `watch-confirm:${NodeCrypto.randomBytes(24).toString("hex")}`;
       const now = yield* Clock.currentTimeMillis;
       yield* Ref.update(tokens, (map) => {
         const next = new Map(map);

@@ -1,3 +1,4 @@
+// @effect-diagnostics nodeBuiltinImport:off
 /**
  * ZcodeDriver — `ProviderDriver` for ZCode through a spawned
  * `zcode app-server --stdio` process (ZCode Protocol v4). Credentials live
@@ -7,13 +8,15 @@
  */
 import { AcpRegistryOperationError, ProviderSetupError } from "@t3tools/contracts";
 import { ZcodeSettings } from "../settings.ts";
-import * as Crypto from "effect/Crypto";
+
+import * as NodeCrypto from "node:crypto";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
@@ -24,6 +27,7 @@ import * as ZCodeClient from "@t3tools/effect-zcode-protocol/client";
 import * as ZCodeRpc from "@t3tools/effect-zcode-protocol/rpc";
 import * as ZCodeSchema from "@t3tools/effect-zcode-protocol/schema";
 import { makeZcodeAdapterV2, type ZcodeAdapterV2DriverEnv } from "./adapter.ts";
+import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
 import {
   buildInitialZcodeProviderSnapshot,
@@ -72,12 +76,12 @@ export type ZcodeDriverEnv =
   | ZcodeAdapterV2DriverEnv
   | ProviderHost.ProviderHost
   | ChildProcessSpawner.ChildProcessSpawner
-  | Crypto.Crypto
   | FileSystem.FileSystem
   | HttpClient.HttpClient
   | ProviderLatestVersions.ProviderLatestVersions
   | Path.Path
-  | ProviderEventLoggers.ProviderEventLoggers;
+  | ProviderEventLoggers.ProviderEventLoggers
+  | SecureRandom.SecureRandom;
 
 const isManagementError = Schema.is(AcpRegistryOperationError);
 
@@ -97,7 +101,6 @@ export const ZcodeDriver: ProviderDriver<ZcodeSettings, ZcodeDriverEnv> = {
     enabled,
     config,
   }) {
-    const crypto = yield* Crypto.Crypto;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const httpClient = yield* HttpClient.HttpClient;
     const latestVersions = yield* ProviderLatestVersions.ProviderLatestVersions;
@@ -149,7 +152,6 @@ export const ZcodeDriver: ProviderDriver<ZcodeSettings, ZcodeDriverEnv> = {
         ),
     }).pipe(
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-      Effect.provideService(Crypto.Crypto, crypto),
       Effect.provideService(FileSystem.FileSystem, fileSystem),
       Effect.provideService(Path.Path, path),
       Effect.mapError(
@@ -169,34 +171,11 @@ export const ZcodeDriver: ProviderDriver<ZcodeSettings, ZcodeDriverEnv> = {
     // mode control already drives sendText.mode; a second selector is dead.
     const liveWorkspaceConfigs = new Map<string, ZCodeSchema.WorkspaceConfigState>();
 
-    const orchestrationAdapter = yield* makeZcodeAdapterV2({
-      instanceId,
-      settings: effectiveConfig,
-      environment: processEnv,
-      onWorkspaceConfig: (workspaceId, state) =>
-        Effect.sync(() => {
-          liveWorkspaceConfigs.set(workspaceId, state);
-        }),
-      resolveAttachmentPath: host.resolveAttachmentPath,
-      resolveExtractedTextPath: host.resolveExtractedTextPath,
-    }).pipe(
-      Effect.mapError(
-        (cause) =>
-          new ProviderDriverError({
-            driver: DRIVER_KIND,
-            instanceId,
-            detail: "Failed to build ZCode orchestration adapter.",
-            cause,
-          }),
-      ),
-    );
-
     const checkProvider = checkZcodeProviderStatus(effectiveConfig, processEnv, cwd).pipe(
       Effect.map(stampIdentity),
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
       Effect.provideService(FileSystem.FileSystem, fileSystem),
       Effect.provideService(Path.Path, path),
-      Effect.provideService(Crypto.Crypto, crypto),
     );
 
     const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig);
@@ -228,6 +207,38 @@ export const ZcodeDriver: ProviderDriver<ZcodeSettings, ZcodeDriverEnv> = {
             driver: DRIVER_KIND,
             instanceId,
             detail: "Failed to build ZCode snapshot.",
+            cause,
+          }),
+      ),
+    );
+
+    // The registry's model list as of the last provider check.
+    const models = Effect.suspend(() => snapshot.getSnapshot).pipe(
+      Effect.map((value) => value.models),
+    );
+
+    // Same resolution as ClaudeDriver's create: the driver create context
+    // carries the shared continuation queue the orchestration worker drains.
+    const continuationRequests = yield* ProviderContinuationRequests.ProviderContinuationRequests;
+    const orchestrationAdapter = yield* makeZcodeAdapterV2({
+      instanceId,
+      settings: effectiveConfig,
+      environment: processEnv,
+      continuationRequests,
+      models,
+      onWorkspaceConfig: (workspaceId, state) =>
+        Effect.sync(() => {
+          liveWorkspaceConfigs.set(workspaceId, state);
+        }),
+      resolveAttachmentPath: host.resolveAttachmentPath,
+      resolveExtractedTextPath: host.resolveExtractedTextPath,
+    }).pipe(
+      Effect.mapError(
+        (cause) =>
+          new ProviderDriverError({
+            driver: DRIVER_KIND,
+            instanceId,
+            detail: "Failed to build ZCode orchestration adapter.",
             cause,
           }),
       ),
@@ -384,7 +395,7 @@ export const ZcodeDriver: ProviderDriver<ZcodeSettings, ZcodeDriverEnv> = {
                   .request(
                     ZCodeRpc.V4_METHODS.command,
                     ZCodeSchema.makeCommandEnvelope({
-                      commandId: yield* Effect.orDie(crypto.randomUUIDv7()),
+                      commandId: NodeCrypto.randomUUID(),
                       clientId: `t3-${instanceId}-session-management`,
                       sessionId,
                       issuedAt: DateTime.toEpochMillis(yield* DateTime.now),
@@ -446,7 +457,7 @@ export const ZcodeDriver: ProviderDriver<ZcodeSettings, ZcodeDriverEnv> = {
         instanceId,
         settings: effectiveConfig,
         environment: processEnv,
-        liveWorkspaceConfigs,
+        models,
       }),
     } satisfies ProviderInstance;
   }),

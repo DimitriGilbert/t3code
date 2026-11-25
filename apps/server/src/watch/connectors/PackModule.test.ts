@@ -31,7 +31,7 @@ const ctxOf = (
 ): PackModule.ConnectorModuleContext => ({
   config: {},
   secrets: PackModule.makeSecretsAccessor([], {}),
-  failAuthExpired: (message: string) => new PackModule.ConnectorAuthExpiredError(message),
+  failAuthExpired: (message: string) => new PackModule.ConnectorAuthExpiredError({ message }),
   ...overrides,
 });
 
@@ -335,7 +335,7 @@ it.effect("exposes migrateConfig for the re-pin path with the instance config on
     // simply absent inside pack code.
     const ctx: PackModule.ConnectorModuleContext = {
       config: { repo: "t3" },
-      failAuthExpired: (message: string) => new PackModule.ConnectorAuthExpiredError(message),
+      failAuthExpired: (message: string) => new PackModule.ConnectorAuthExpiredError({ message }),
     };
     const migrated = yield* PackModule.invokePackFunction(() => mod.migrateConfig?.(1, 2, ctx));
     assert.deepEqual(migrated, { from: 1, to: 2, repo: "t3", hasSecrets: "undefined" });

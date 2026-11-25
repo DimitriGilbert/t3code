@@ -10,7 +10,7 @@ import {
   type ProviderApprovalOption,
 } from "@t3tools/contracts";
 import { resolveSelfInvocation, type SelfInvocation } from "@t3tools/shared/nodeRuntime";
-import * as Crypto from "effect/Crypto";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -114,7 +114,7 @@ export interface DevinAdapterV2Options {
   ) => Effect.Effect<
     AcpSessionRuntime.AcpSessionRuntime["Service"],
     EffectAcpErrors.AcpError,
-    ChildProcessSpawner.ChildProcessSpawner | Crypto.Crypto | Scope.Scope
+    ChildProcessSpawner.ChildProcessSpawner | SecureRandom.SecureRandom | Scope.Scope
   >;
   readonly assertComplete?: Effect.Effect<void, EffectAcpErrors.AcpError>;
 }
@@ -225,9 +225,6 @@ export function makeDevinAcpAdapterFlavor(options: DevinAdapterV2Options): AcpAd
     normalizeToolCall: normalizeDevinToolCall,
     extractSubagentUpdate: extractDevinSubagentUpdate,
     extractProposedPlanMarkdown: extractDevinProposedPlanMarkdown,
-    // Devin has no `sessionCapabilities.resume`; its loadSession flag routes
-    // resume through `session/load`, which replays session history.
-    preferResumeSession: true,
     // Devin advertises promptCapabilities.image: true; the flag keeps image
     // blocks allowed even if a future build under-reports it.
     supportsImagePrompts: true,
@@ -276,7 +273,7 @@ export const makeDevinAdapterV2 = Effect.fn("makeDevinAdapterV2")(function* (
 
 export type DevinAdapterV2DriverEnv =
   | ChildProcessSpawner.ChildProcessSpawner
-  | Crypto.Crypto
+  | SecureRandom.SecureRandom
   | FileSystem.FileSystem
   | IdAllocator.IdAllocatorV2
   | Path.Path

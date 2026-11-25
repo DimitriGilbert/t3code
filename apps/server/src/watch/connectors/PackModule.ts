@@ -23,25 +23,19 @@ const PACK_INVOCATION_TIMEOUT_MS = 60_000;
 export const MAX_SNAPSHOT_BYTES = 256 * 1024;
 
 /** Thrown by pack code (`ctx.failAuthExpired`) to mark credentials as dead. */
-export class ConnectorAuthExpiredError extends Error {
-  readonly _tag = "ConnectorAuthExpiredError";
-  constructor(message: string) {
-    super(message);
-    this.name = "ConnectorAuthExpiredError";
-  }
-}
+export class ConnectorAuthExpiredError extends Schema.TaggedError<ConnectorAuthExpiredError>()(
+  "ConnectorAuthExpiredError",
+  { message: Schema.String },
+) {}
 
 /**
  * Thrown when pack code touches a secret key the manifest never declared.
  * Surfaces to widgets as `configMismatch`, not a generic failure.
  */
-export class ConnectorSecretAccessError extends Error {
-  readonly _tag = "ConnectorSecretAccessError";
-  constructor(key: string) {
-    super(`Secret key "${key}" is not declared by the pack manifest.`);
-    this.name = "ConnectorSecretAccessError";
-  }
-}
+export class ConnectorSecretAccessError extends Schema.TaggedError<ConnectorSecretAccessError>()(
+  "ConnectorSecretAccessError",
+  { key: Schema.String, message: Schema.String },
+) {}
 
 export interface ConnectorSecretsAccessor {
   /** Declared key → value, or undefined when no value is configured. Undeclared keys throw. */
@@ -120,7 +114,12 @@ export const makeSecretsAccessor = (
   const declared = new Set(declaredKeys);
   return {
     get: (key) => {
-      if (!declared.has(key)) throw new ConnectorSecretAccessError(key);
+      if (!declared.has(key)) {
+        throw new ConnectorSecretAccessError({
+          key,
+          message: `Secret key "${key}" is not declared by the pack manifest.`,
+        });
+      }
       return resolved[key];
     },
     declared: declaredKeys,
@@ -577,9 +576,11 @@ const handleFetchRequest = (
 const rebuildThrown = (thrown: PackWorkerThrown): Cause.UnknownError => {
   switch (thrown.tag) {
     case "authExpired":
-      return new Cause.UnknownError(new ConnectorAuthExpiredError(thrown.message));
+      return new Cause.UnknownError(new ConnectorAuthExpiredError({ message: thrown.message }));
     case "secretAccess":
-      return new Cause.UnknownError(new ConnectorSecretAccessError(thrown.key));
+      return new Cause.UnknownError(
+        new ConnectorSecretAccessError({ key: thrown.key, message: thrown.message }),
+      );
     case "connectorError":
       return new Cause.UnknownError(
         new WatchConnectorError({
@@ -793,7 +794,10 @@ export const invokePackFunction = <A, E = Cause.UnknownError>(
     if (Effect.isEffect(out)) {
       return out as Effect.Effect<Awaited<A>, E>;
     }
-    return Effect.tryPromise(() => Promise.resolve(out) as Promise<Awaited<A>>);
+    return Effect.tryPromise({
+      try: () => Promise.resolve(out) as Promise<Awaited<A>>,
+      catch: (cause) => new Cause.UnknownError(cause),
+    });
   });
 
 const unknownJson = Schema.fromJsonString(Schema.Unknown);

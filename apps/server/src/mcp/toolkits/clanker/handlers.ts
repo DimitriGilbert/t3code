@@ -86,6 +86,7 @@ const handlers = {
             Effect.provideService(DispatchModeLimit, { runtimeMode, interactionMode }),
           );
       }),
+    { refused: "start clanker runs in this environment" },
   ),
   clanker_list_runs: McpToolAccess.reads((input) =>
     Effect.gen(function* () {
@@ -128,6 +129,7 @@ const handlers = {
             Effect.provideService(DispatchModeLimit, { runtimeMode, interactionMode }),
           );
       }),
+    { refused: "resume clanker runs in this environment" },
   ),
   clanker_cancel_run: McpToolAccess.writes((input) =>
     Effect.gen(function* () {

@@ -110,16 +110,18 @@ function WatchWidgetImportForm(props: WatchWidgetImportDialogProps) {
     }
     const requestId = ++importRequestRef.current;
     setIsReading(true);
-    try {
-      const fileText = await file.text();
-      if (requestId !== importRequestRef.current) return;
-      applyText(fileText);
-    } catch {
-      if (requestId !== importRequestRef.current) return;
+    const fileText = await file
+      .text()
+      .catch((): string | null => null)
+      .finally(() => {
+        if (requestId === importRequestRef.current) setIsReading(false);
+      });
+    if (requestId !== importRequestRef.current) return;
+    if (fileText === null) {
       setError("Could not read that file. Paste the JSON below instead.");
-    } finally {
-      if (requestId === importRequestRef.current) setIsReading(false);
+      return;
     }
+    applyText(fileText);
   };
 
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {

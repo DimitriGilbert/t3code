@@ -1,3 +1,6 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodeCrypto from "node:crypto";
+
 import {
   WatchConnectorError,
   type WatchConnectorHealth,
@@ -14,7 +17,6 @@ import {
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
-import * as Crypto from "effect/Crypto";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -142,15 +144,17 @@ interface RunFailure {
 }
 
 const isConnectorError = Schema.is(WatchConnectorError);
+const isAuthExpired = Schema.is(PackModule.ConnectorAuthExpiredError);
+const isSecretAccess = Schema.is(PackModule.ConnectorSecretAccessError);
 
 const classifyFailure = (cause: unknown): RunFailure => {
   // Pack callbacks reject with arbitrary values; `invokePackFunction` wraps
   // them in `UnknownError`, so unwrap before pattern-matching the markers.
   if (Cause.isUnknownError(cause)) return classifyFailure(cause.cause);
-  if (cause instanceof PackModule.ConnectorAuthExpiredError) {
+  if (isAuthExpired(cause)) {
     return { health: "authExpired", cause: "credentialsInvalid", message: cause.message };
   }
-  if (cause instanceof PackModule.ConnectorSecretAccessError) {
+  if (isSecretAccess(cause)) {
     return { health: "unhealthy", cause: "configMismatch", message: cause.message };
   }
   if (isConnectorError(cause)) {
@@ -293,7 +297,6 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const connectors = yield* ConnectorService.ConnectorService;
     const notifications = yield* UserNotificationService;
-    const crypto = yield* Crypto.Crypto;
     const sql = yield* SqlClient.SqlClient;
     const packRuntime = Layer.mergeAll(
       Layer.succeed(FileSystem.FileSystem, yield* FileSystem.FileSystem),
@@ -414,7 +417,8 @@ export const layer = Layer.effect(
         const baseCtx = {
           config: info.instance.config,
           secrets: PackModule.makeSecretsAccessor(info.manifest.secretKeys, info.secrets),
-          failAuthExpired: (message: string) => new PackModule.ConnectorAuthExpiredError(message),
+          failAuthExpired: (message: string) =>
+            new PackModule.ConnectorAuthExpiredError({ message }),
         };
         let raw: unknown;
         let ctx: PackModule.ConnectorModuleContext;
@@ -893,16 +897,7 @@ export const layer = Layer.effect(
             }
             return Stream.fail(infoResult.failure);
           }
-          const subscriberId = yield* crypto.randomUUIDv4().pipe(
-            Effect.mapError(
-              (cause) =>
-                new WatchConnectorError({
-                  message: "Could not allocate a connector subscription id.",
-                  reason: "fetchFailed",
-                  cause,
-                }),
-            ),
-          );
+          const subscriberId = NodeCrypto.randomUUID();
           // Resolved in the caller's context so tests can inject a stub; the
           // first subscriber pins the runtime's egress impl.
           const egressFetch = yield* HttpTransport.ConnectorEgressFetch;

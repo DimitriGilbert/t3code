@@ -5,6 +5,7 @@
  * @module provider-zcode/server/zcodeRows
  */
 import type {
+  ModelCapabilities,
   ModelSelection,
   OrchestrationV2ProviderGoal,
   OrchestrationV2TurnItem,
@@ -14,9 +15,11 @@ import type {
   ProviderInteractionMode,
   ProviderRequestKind,
   RuntimeMode,
+  ServerProviderModel,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import * as ZCodeSchema from "@t3tools/effect-zcode-protocol/schema";
+import { createModelCapabilities } from "@t3tools/shared/model";
 
 /** Stable per-session native item id derived from the row coordinates. */
 export function zcodeNativeItemId(sessionId: string, rowId: number): string {
@@ -221,40 +224,21 @@ function zcodeMigrateLegacyProviderId(providerId: string): string | undefined {
 const ZCODE_LEGACY_BACKEND_PROVIDER_IDS: ReadonlySet<string> = new Set(["glm", "zcode"]);
 
 /**
- * Providers whose model ids canonicalize to the official GLM spelling on
- * legacy reads — mirrors upstream `migrateLegacyOfficialGlmModelId`.
+ * Registry model ids by provider, keyed lowercase. Lets a stored slug adopt
+ * the registry's spelling of its model id (mirrors upstream
+ * `migrateLegacyOfficialGlmModelId`) without T3 keeping its own model list.
  */
-const ZCODE_OFFICIAL_GLM_PROVIDER_PATTERN =
-  /^(?:builtin:(?:zai|bigmodel)(?:-start-plan|-coding-plan)?|account:(?:zai|bigmodel)-(?:start-plan|individual-coding-plan|team-coding-plan))$/;
-
-/** Upstream `OFFICIAL_GLM_MODEL_IDS` (shared/official-glm-model-id.ts). */
-const ZCODE_OFFICIAL_GLM_MODEL_IDS: ReadonlyArray<string> = [
-  "GLM-5.3",
-  "GLM-5.3-Flash",
-  "GLM-5V-Turbo",
-  "GLM-5.2",
-  "GLM-5.1",
-  "GLM-5.1-Highspeed",
-  "GLM-5",
-  "GLM-5-Turbo",
-  "GLM-4.7",
-  "GLM-4.7-FlashX",
-  "GLM-4.7-Flash",
-  "GLM-4.6",
-  "GLM-4.5-Air",
-  "GLM-4.5",
-  "GLM-4.6V",
-  "GLM-4.6V-Flash",
-  "GLM-4.6V-FlashX",
-  "GLM-4.1V-Thinking-FlashX",
-  "GLM-4.1V-Thinking-Flash",
-  "GLM-4-FlashX-250414",
-  "GLM-4-Flash-250414",
-  "GLM-4V-Flash",
-];
-const ZCODE_OFFICIAL_GLM_MODEL_ID_BY_LOWERCASE: ReadonlyMap<string, string> = new Map(
-  ZCODE_OFFICIAL_GLM_MODEL_IDS.map((id) => [id.toLowerCase(), id]),
-);
+export function zcodeRegistryModelIds(
+  models: ReadonlyArray<ServerProviderModel>,
+): ReadonlyMap<string, string> {
+  const ids = new Map<string, string>();
+  for (const { slug } of models) {
+    const parsed = zcodeParseModelSlug(slug);
+    if (parsed.providerId === undefined || parsed.modelId === undefined) continue;
+    ids.set(`${parsed.providerId}\n${parsed.modelId.toLowerCase()}`, parsed.modelId);
+  }
+  return ids;
+}
 
 const zcodeDecodeSlugComponent = (value: string): string => {
   try {
@@ -316,14 +300,15 @@ export interface ZcodeResolvedModelSelection {
 
 /**
  * Resolve a T3 model slug (`<providerId>/<modelId>`, a bare `<modelId>`, or
- * `default` for the session's current selection) plus runtime reasoning
- * effort into the wire ModelSelection; legacy slug shapes migrate to current
- * ids. Undefined means no model can be named — the session selection applies.
+ * `default` for the session's current selection) plus runtime reasoning effort
+ * into the wire ModelSelection; legacy slug shapes migrate to current ids and
+ * adopt the registry's spelling. Undefined means no model can be named.
  */
 export function zcodeResolveModelSelection(input: {
   readonly model: string;
   readonly reasoningEffort?: string | undefined;
   readonly config?: ZCodeSchema.SessionConfigState | null;
+  readonly registryModelIds?: ReadonlyMap<string, string> | undefined;
 }): ZcodeResolvedModelSelection | undefined {
   const slug = input.model.trim();
   const parsed = zcodeParseModelSlug(slug);
@@ -341,9 +326,8 @@ export function zcodeResolveModelSelection(input: {
   if (ZCODE_LEGACY_BACKEND_PROVIDER_IDS.has(providerId)) return undefined;
   const migratedProviderId = zcodeMigrateLegacyProviderId(providerId);
   if (migratedProviderId === undefined) return undefined;
-  const resolvedModelId = ZCODE_OFFICIAL_GLM_PROVIDER_PATTERN.test(providerId)
-    ? (ZCODE_OFFICIAL_GLM_MODEL_ID_BY_LOWERCASE.get(modelId.toLowerCase()) ?? modelId)
-    : modelId;
+  const resolvedModelId =
+    input.registryModelIds?.get(`${migratedProviderId}\n${modelId.toLowerCase()}`) ?? modelId;
   const levels = input.config?.thoughtLevels;
   const reasoningLevel =
     input.reasoningEffort?.trim() ||
@@ -408,6 +392,21 @@ export function zcodeReportedModelSelection(input: {
 }): ModelSelection | undefined {
   const config = input.config;
   if (config === null) return undefined;
+  const slug = zcodeSessionModelSlug(config);
+  if (slug === undefined) return undefined;
+  const thought =
+    config.modelSelection?.options?.reasoningLevel ??
+    (config.thought === "" ? undefined : config.thought);
+  return {
+    instanceId: input.instanceId,
+    model: slug,
+    options:
+      thought === undefined ? [] : [{ id: ZCODE_REASONING_EFFORT_OPTION_ID, value: thought }],
+  };
+}
+
+/** Picker model slug for the session's current model; undefined when none. */
+function zcodeSessionModelSlug(config: ZCodeSchema.SessionConfigState): string | undefined {
   const providerId = config.modelSelection?.providerId ?? config.provider;
   const modelId = config.modelSelection?.modelId ?? config.model;
   // Legacy `builtin:` session configs report their migrated id so the slug
@@ -415,14 +414,46 @@ export function zcodeReportedModelSelection(input: {
   const reportedProviderId =
     providerId === "" ? undefined : (zcodeMigrateLegacyProviderId(providerId) ?? providerId);
   if (reportedProviderId === undefined || modelId === "") return undefined;
-  const thought =
-    config.modelSelection?.options?.reasoningLevel ??
-    (config.thought === "" ? undefined : config.thought);
-  return {
-    instanceId: input.instanceId,
-    model: `${reportedProviderId}/${modelId}`,
-    options: thought === undefined ? [] : [{ id: "reasoningEffort", value: thought }],
-  };
+  return `${reportedProviderId}/${modelId}`;
+}
+
+/** Option id the composer's traits picker reads for reasoning effort (Codex parity). */
+export const ZCODE_REASONING_EFFORT_OPTION_ID = "reasoningEffort";
+
+/**
+ * Effort capabilities for the reasoning levels the registry gives a model: a
+ * `reasoningEffort` select over those levels, preselected on the registry's
+ * default. A model with no levels gets no effort control.
+ */
+export function zcodeReasoningCapabilities(
+  reasoning: ZCodeSchema.ZCodeSessionModelOption["reasoning"] | undefined,
+): ModelCapabilities | null {
+  const levels = new Map<string, string>();
+  for (const level of reasoning?.levels ?? []) {
+    const id = level.value.trim();
+    if (id !== "" && !levels.has(id)) levels.set(id, level.label?.trim() || id);
+  }
+  if (levels.size === 0) return null;
+  const defaultLevel = reasoning?.defaultLevel?.trim();
+  const preferred =
+    defaultLevel !== undefined && defaultLevel !== "" && levels.has(defaultLevel)
+      ? defaultLevel
+      : levels.keys().next().value;
+  return createModelCapabilities({
+    optionDescriptors: [
+      {
+        id: ZCODE_REASONING_EFFORT_OPTION_ID,
+        label: "Reasoning",
+        type: "select",
+        options: [...levels].map(([id, label]) => ({
+          id,
+          label,
+          ...(id === preferred ? { isDefault: true as const } : {}),
+        })),
+        ...(preferred === undefined ? {} : { currentValue: preferred }),
+      },
+    ],
+  });
 }
 
 type PermissionOption = ZCodeSchema.PermissionRequestPayload["options"][number];

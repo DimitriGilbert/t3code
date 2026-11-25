@@ -97,6 +97,7 @@ export function WatchNotificationBell(props: { readonly environmentId: Environme
   });
 
   // Opening the popover is viewing history — the badge clears.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the unread-badge store when the popover opens
   useEffect(() => {
     if (open) clearWatchNotificationUnread(environmentId);
   }, [open, environmentId]);

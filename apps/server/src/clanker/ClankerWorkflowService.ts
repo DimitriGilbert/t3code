@@ -285,7 +285,7 @@ export const layer = Layer.effect(
         .replace(/^-+|-+$/g, "");
       if (!WORKFLOW_NAME_PATTERN.test(slug)) {
         return yield* new ClankerWorkflowInvalidNameError({
-          name: input.name,
+          workflowName: input.name,
           detail:
             "The name must contain at least one lowercase letter or digit; it is slugified to lowercase letters, digits, and dashes.",
         });

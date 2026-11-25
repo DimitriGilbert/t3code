@@ -16,7 +16,7 @@ import type { DevinSettings } from "../settings.ts";
 import type * as EffectAcpSchema from "effect-acp/compat";
 import { causeErrorTag } from "@t3tools/shared/observability";
 import * as Cause from "effect/Cause";
-import * as Crypto from "effect/Crypto";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -301,7 +301,7 @@ export interface DevinStatusProbeOptions {
   }) => Effect.Effect<
     DevinProbeRuntime,
     EffectAcpErrors.AcpError,
-    Scope.Scope | ChildProcessSpawner.ChildProcessSpawner | Crypto.Crypto
+    Scope.Scope | ChildProcessSpawner.ChildProcessSpawner | SecureRandom.SecureRandom
   >;
 }
 
@@ -379,7 +379,10 @@ export const checkDevinProviderStatus = Effect.fn("checkDevinProviderStatus")(fu
 ): Effect.fn.Return<
   ServerProviderDraft,
   never,
-  ChildProcessSpawner.ChildProcessSpawner | Crypto.Crypto | FileSystem.FileSystem | Path.Path
+  | ChildProcessSpawner.ChildProcessSpawner
+  | SecureRandom.SecureRandom
+  | FileSystem.FileSystem
+  | Path.Path
 > {
   const checkedAt = DateTime.formatIso(yield* DateTime.now);
   const fallbackModels = devinModelsFromSettings(devinSettings.customModels);

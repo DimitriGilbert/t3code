@@ -1,35 +1,31 @@
+// @effect-diagnostics nodeBuiltinImport:off
 /**
  * ZCode provider status probing: version the `zcode` CLI, resolve the binary
- * (`binaryPath` → `ZCODE_BIN` → PATH → well-known paths), then open a
- * disposable `workspace-config` subscription for models and slash commands.
+ * (`binaryPath` → `ZCODE_BIN` → PATH → well-known paths), then ask a disposable
+ * `zcode app-server --stdio` for its model, skill, and slash-command catalogs.
  *
  * @module provider-zcode/server/status
  */
-import {
-  type CustomModelSetting,
-  type ModelCapabilities,
-  type ServerProviderAuth,
-  type ServerProviderModel,
-  type ServerProviderSkill,
-  type ServerProviderSlashCommand,
+import type {
+  CustomModelSetting,
+  ServerProviderAuth,
+  ServerProviderModel,
+  ServerProviderSkill,
+  ServerProviderSlashCommand,
 } from "@t3tools/contracts";
 import type { ZcodeSettings } from "../settings.ts";
 import { causeErrorTag } from "@t3tools/shared/observability";
-import * as Crypto from "effect/Crypto";
 import * as DateTime from "effect/DateTime";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Result from "effect/Result";
-import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import { createModelCapabilities } from "@t3tools/shared/model";
 import { resolveCommandPath, resolveSpawnCommand } from "@t3tools/shared/shell";
 
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
@@ -56,7 +52,8 @@ import {
   openZcodeAppServerClient,
   type ZcodeAppServerClientOpener,
 } from "./zcodeAppServer.ts";
-import { discoverZcodeModels } from "./zcodeCredentials.ts";
+import { zcodeReasoningCapabilities } from "./zcodeRows.ts";
+import { prepareZcodeAppServerConnection } from "./zcodeSessionSetup.ts";
 
 const ZCODE_PRESENTATION = {
   displayName: "ZCode",
@@ -65,9 +62,6 @@ const ZCODE_PRESENTATION = {
   showInteractionModeToggle: true,
   supportedRuntimeModes: ["approval-required", "auto-accept-edits", "auto", "full-access"],
 } as const;
-const EMPTY_CAPABILITIES: ModelCapabilities = createModelCapabilities({
-  optionDescriptors: [],
-});
 
 const VERSION_PROBE_TIMEOUT_MS = 4_000;
 // `zcode app-server --stdio` can be slow to reach storage-ready on
@@ -79,18 +73,21 @@ const ZCODE_BIN_ENV = "ZCODE_BIN";
 const ZCODE_HOME_ENV = "ZCODE_HOME";
 const ZCODE_DOCUMENTATION_URL = "https://github.com/zai-org/ZCode";
 
-/** The slug that means "keep the session's current model". */
+/** The slug that means "keep the model the ZCode session starts on". */
 export const ZCODE_DEFAULT_MODEL_SLUG = "default";
 
-const ZCODE_BUILT_IN_MODELS: ReadonlyArray<ServerProviderModel> = [
+/** Listed only until the registry answers, so the composer has a selection to resolve. */
+const PENDING_MODELS: ReadonlyArray<ServerProviderModel> = [
   {
     slug: ZCODE_DEFAULT_MODEL_SLUG,
     name: "Default",
     isCustom: false,
     isDefault: true,
-    capabilities: EMPTY_CAPABILITIES,
+    capabilities: null,
   },
 ];
+
+const MAX_MODEL_ID_LENGTH = 256;
 
 /** Title/PR/commit generation rides `workspace/generateText`; it only works once `zcode` is installed. */
 const withZcodeSnapshotDefaults = (draft: ServerProviderDraft): ServerProviderDraft => ({
@@ -122,9 +119,50 @@ const withZcodeSnapshotDefaults = (draft: ServerProviderDraft): ServerProviderDr
 
 function zcodeModelsFromSettings(
   customModels: ReadonlyArray<CustomModelSetting> | undefined,
-  builtInModels: ReadonlyArray<ServerProviderModel> = ZCODE_BUILT_IN_MODELS,
+  builtInModels: ReadonlyArray<ServerProviderModel> = PENDING_MODELS,
 ): ReadonlyArray<ServerProviderModel> {
-  return providerModelsFromSettings(builtInModels, customModels ?? [], EMPTY_CAPABILITIES);
+  // A custom slug the registry does not list borrows the default model's
+  // effort control, the way a custom Codex slug borrows a built-in's.
+  const customModelCapabilities =
+    builtInModels.find((model) => model.isDefault && !model.isCustom)?.capabilities ??
+    builtInModels.find((model) => model.capabilities !== null)?.capabilities ??
+    null;
+  return providerModelsFromSettings(builtInModels, customModels ?? [], customModelCapabilities);
+}
+
+/**
+ * The registry's models as the picker lists them: `<providerId>/<modelId>`,
+ * each with the reasoning levels the registry gives it, and the selection a
+ * new session starts on marked as the default.
+ */
+export function zcodeModelsFromSessionSettings(
+  settings: ZCodeSchema.ZCodeSessionCreateResult["settings"],
+): ReadonlyArray<ServerProviderModel> {
+  const seen = new Set<string>();
+  const models: Array<ServerProviderModel> = [];
+  const current = settings.model.current;
+  const currentSlug =
+    current === undefined ? undefined : `${current.providerId}/${current.modelId}`;
+  for (const option of settings.model.available) {
+    const providerId = nonEmptyTrimmed(option.ref.providerId);
+    const modelId = nonEmptyTrimmed(option.ref.modelId);
+    if (providerId === undefined || modelId === undefined) continue;
+    const slug = `${providerId}/${modelId}`;
+    if (slug.length > MAX_MODEL_ID_LENGTH || seen.has(slug)) continue;
+    seen.add(slug);
+    models.push({
+      slug,
+      name: nonEmptyTrimmed(option.label) ?? modelId,
+      isCustom: false,
+      ...(slug === currentSlug ? { isDefault: true } : {}),
+      capabilities: zcodeReasoningCapabilities(option.reasoning),
+      ...(option.properties?.outputFormat?.supportsText === false
+        ? { supportsTextGeneration: false }
+        : {}),
+    });
+    if (models.length >= 256) break;
+  }
+  return models;
 }
 
 export const buildInitialZcodeProviderSnapshot = Effect.fn("buildInitialZcodeProviderSnapshot")(
@@ -167,7 +205,6 @@ export const buildInitialZcodeProviderSnapshot = Effect.fn("buildInitialZcodePro
     );
   },
 );
-const MAX_MODEL_ID_LENGTH = 256;
 const MAX_COMMAND_NAME_LENGTH = 128;
 const MAX_COMMAND_DESCRIPTION_LENGTH = 1_024;
 
@@ -281,7 +318,6 @@ const runZcodeCliCommand = Effect.fn("runZcodeCliCommand")(function* (
 });
 
 interface ZcodeProbeResult {
-  readonly authenticated: boolean;
   readonly models: ReadonlyArray<ServerProviderModel>;
   readonly slashCommands: ReadonlyArray<ServerProviderSlashCommand>;
   readonly skills: ReadonlyArray<ServerProviderSkill>;
@@ -293,29 +329,6 @@ export interface ZcodeStatusProbeOptions {
    * fake client. The default spawns `zcode app-server --stdio`.
    */
   readonly openClient?: ZcodeAppServerClientOpener;
-}
-
-function zcodeModelsFromWorkspaceOptions(
-  options: ReadonlyArray<ZCodeSchema.WorkspaceConfigOption>,
-): ReadonlyArray<ServerProviderModel> {
-  const seen = new Set<string>();
-  const models: Array<ServerProviderModel> = [];
-  for (const option of options) {
-    if (option.id !== "model") continue;
-    for (const candidate of option.options ?? []) {
-      const slug = nonEmptyTrimmed(candidate.value);
-      if (slug === undefined || slug.length > MAX_MODEL_ID_LENGTH || seen.has(slug)) continue;
-      seen.add(slug);
-      models.push({
-        slug,
-        name: nonEmptyTrimmed(candidate.name) ?? slug,
-        isCustom: false,
-        capabilities: EMPTY_CAPABILITIES,
-      });
-      if (models.length >= 256) return models;
-    }
-  }
-  return models;
 }
 
 export function zcodeSlashCommandsFromWorkspaceConfig(
@@ -406,10 +419,10 @@ export const probeZcodeWorkspaceCatalog = Effect.fn("probeZcodeWorkspaceCatalog"
 });
 
 /**
- * One disposable `app-server` round trip: subscribe `workspace-config/<cwd>`
- * (liveness gate), then pull the skill catalog and the workspace
- * presentation (`readPresentation` scans slash commands cold — the
- * workspace-config topic only seeds while a live session exists).
+ * One disposable `app-server` round trip, set up the way every session is.
+ * A deferred-persistence `session/create` is the only RPC that reports the
+ * registry's whole catalog (`settings.model.available`), and it never reaches
+ * the session store.
  */
 const discoverZcodeMetadataViaAppServer = Effect.fn("discoverZcodeMetadataViaAppServer")(function* (
   zcodeSettings: ZcodeSettings,
@@ -417,6 +430,8 @@ const discoverZcodeMetadataViaAppServer = Effect.fn("discoverZcodeMetadataViaApp
   cwd: string,
   openClient: ZcodeAppServerClientOpener,
 ) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
   const spawnInput = buildZcodeAppServerSpawnInput(zcodeSettings, cwd, environment);
   const client = yield* openClient({
     command: spawnInput.command,
@@ -424,46 +439,23 @@ const discoverZcodeMetadataViaAppServer = Effect.fn("discoverZcodeMetadataViaApp
     cwd: spawnInput.cwd,
     env: spawnInput.env,
   });
-  const snapshotReady = yield* Deferred.make<ZCodeSchema.WorkspaceConfigSnapshot>();
-  yield* client.handleServerNotification("v4/conversation/frame", (params: unknown) =>
-    Effect.gen(function* () {
-      const frame = (params as { readonly frame?: unknown }).frame;
-      // See adapter.ts: DecodingServices is a phantom `unknown` for schemas
-      // containing Unknown fields; nothing is actually required.
-      const codec = ZCodeSchema.WorkspaceConfigTopicFrame as unknown as Schema.Codec<
-        ZCodeSchema.WorkspaceConfigTopicFrame,
-        unknown,
-        never,
-        never
-      >;
-      const decoded = yield* Schema.decodeUnknownEffect(codec)(frame).pipe(Effect.option);
-      const payload = Option.getOrUndefined(decoded)?.payload;
-      if (payload?.kind === "snapshot") {
-        yield* Deferred.succeed(snapshotReady, payload.snapshot);
-      }
-    }),
-  );
-  yield* client.request(ZCodeRpc.V4_METHODS.conversationSubscribe, {
-    topic: ZCodeSchema.workspaceConfigTopic(cwd),
-    connectionId: "t3-status-probe",
-    clientMode: "desktop-continuous" as const,
+  yield* prepareZcodeAppServerConnection(client, {
+    environment: spawnInput.env,
+    fileSystem,
+    path,
+    revision: "t3-status-probe",
+    refreshReason: "t3-status-probe",
   });
-  const snapshot = yield* Deferred.await(snapshotReady).pipe(
-    Effect.timeoutOption(ZCODE_APP_SERVER_PROBE_TIMEOUT_MS / 2),
-  );
-  // A timed-out snapshot is a probe failure, not proof of auth — the caller
-  // treats undefined as "probe failed" and falls back to credential checks.
-  if (Option.isNone(snapshot)) return undefined;
+  const created = yield* client.request(ZCodeRpc.LEGACY_METHODS.sessionCreate, {
+    workspace: { workspacePath: cwd, workspaceKey: cwd },
+    persistence: "deferred",
+    mode: "build",
+    titleGenerationEnabled: false,
+  });
   const catalog = yield* probeZcodeWorkspaceCatalog(client, cwd);
-  const configCommands = zcodeSlashCommandsFromWorkspaceConfig(snapshot.value.config.slashCommands);
-  // workspace-config stays empty until a live session exists; readPresentation
-  // is the cold authority when it answered.
-  const slashCommands =
-    catalog.slashCommands.length > configCommands.length ? catalog.slashCommands : configCommands;
   return {
-    authenticated: true,
-    models: zcodeModelsFromWorkspaceOptions(snapshot.value.config.configOptions),
-    slashCommands,
+    models: zcodeModelsFromSessionSettings(created.settings),
+    slashCommands: catalog.slashCommands,
     skills: catalog.skills,
   } satisfies ZcodeProbeResult;
 }, Effect.scoped);
@@ -478,7 +470,7 @@ export const checkZcodeProviderStatus = Effect.fn("checkZcodeProviderStatus")(fu
 ): Effect.fn.Return<
   ServerProviderDraft,
   never,
-  ChildProcessSpawner.ChildProcessSpawner | Crypto.Crypto | FileSystem.FileSystem | Path.Path
+  ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path
 > {
   const checkedAt = DateTime.formatIso(yield* DateTime.now);
   const fallbackModels = zcodeModelsFromSettings(zcodeSettings.customModels);
@@ -617,22 +609,19 @@ export const checkZcodeProviderStatus = Effect.fn("checkZcodeProviderStatus")(fu
     });
   }
 
-  // workspace-config carries no model options on this build; the executable
-  // model list is derived from the builtin provider file + local credentials.
-  const accountModels = yield* discoverZcodeModels(environment);
-  const discoveredModels: ReadonlyArray<ServerProviderModel> =
-    accountModels.length > 0
-      ? accountModels.map((model) => ({
-          slug: model.slug,
-          name: model.name,
-          isCustom: false,
-          capabilities: EMPTY_CAPABILITIES,
-        }))
-      : (probe?.models ?? []);
+  // The registry is the only authority on the model list: a probe that
+  // answered speaks for it, an empty catalog included.
+  const registryModels = probe?.models;
   const models =
-    discoveredModels.length > 0
-      ? zcodeModelsFromSettings(zcodeSettings.customModels, discoveredModels)
-      : fallbackModels;
+    registryModels === undefined
+      ? fallbackModels
+      : zcodeModelsFromSettings(zcodeSettings.customModels, registryModels);
+  const message =
+    registryModels === undefined
+      ? "The ZCode CLI is installed but its app-server probe failed. Model options may be incomplete."
+      : registryModels.length === 0
+        ? "ZCode lists no models for this account. Check your ZCode plan and run `zcode login`, then refresh the provider."
+        : undefined;
 
   const auth: ServerProviderAuth = !hasCredentials
     ? unauthenticated
@@ -663,16 +652,11 @@ export const checkZcodeProviderStatus = Effect.fn("checkZcodeProviderStatus")(fu
     probe: {
       installed: true,
       version,
-      // A failed metadata probe degrades the model picker; a real turn may
-      // still work, so it is a warning, not an outage.
-      status: probeFailed ? "warning" : "ready",
+      // A failed probe leaves the picker incomplete, and an account with no
+      // model runs no turn; a real turn may still work, so both warn.
+      status: message === undefined ? "ready" : "warning",
       auth,
-      ...(probeFailed
-        ? {
-            message:
-              "The ZCode CLI is installed but its app-server probe failed. Model options may be incomplete.",
-          }
-        : {}),
+      ...(message === undefined ? {} : { message }),
     },
   });
 });

@@ -1,12 +1,14 @@
+// @effect-diagnostics nodeBuiltinImport:off
 /**
  * Drives Clanker workflow runs on the pure `@t3tools/clanker/runner` engine:
  * one thread per step via `ThreadLaunchService`, follow-up turns queued
  * through `ThreadManagementService`, cmd hooks via `ProcessRunner`, and
  * `.clanker/runs/<runId>/state.json` persisted atomically per transition.
  */
+import * as NodeCrypto from "node:crypto";
+
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
-import * as Crypto from "effect/Crypto";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -433,7 +435,6 @@ export const layer = Layer.effect(
     const workspacePaths = yield* WorkspacePaths.WorkspacePaths;
     const workflows = yield* ClankerWorkflowService.ClankerWorkflowService;
     const executor = yield* ClankerRunExecutor;
-    const crypto = yield* Crypto.Crypto;
     const serviceScope = yield* Effect.scope;
     // Sliding(1) coalesces the dirty-signal: a notification re-lists anyway.
     const changesPubSub = yield* PubSub.sliding<ProjectId>(1);
@@ -490,7 +491,7 @@ export const layer = Layer.effect(
       yield* fileSystem
         .makeDirectory(path.dirname(absolutePath), { recursive: true })
         .pipe(Effect.mapError((cause) => ioError(absolutePath, cause)));
-      const uuid = yield* crypto.randomUUIDv4().pipe(Effect.orDie);
+      const uuid = NodeCrypto.randomUUID();
       const temporary = `${absolutePath}.${uuid}.tmp`;
       yield* fileSystem
         .writeFileString(temporary, content)
@@ -917,7 +918,10 @@ export const layer = Layer.effect(
       transition: (state: ClankerEngineState) => ClankerEngineTransition,
     ) =>
       record.transitions.withPermits(1)(
-        applyTransition(record, transition(record.state)).pipe(
+        // Suspend keeps `transition` reading the state under the permit:
+        // parallel steps settling together would otherwise both derive from
+        // the pre-settlement state and lose the other's step result.
+        Effect.suspend(() => applyTransition(record, transition(record.state))).pipe(
           Effect.catchCause((cause) =>
             Effect.logWarning("Unable to apply clanker run transition", {
               runId: record.runId,
@@ -1188,7 +1192,7 @@ export const layer = Layer.effect(
 
     const start: ClankerRunService["Service"]["start"] = Effect.fn("ClankerRunService.start")(
       function* (input) {
-        const runId = ClankerRunId.make(yield* crypto.randomUUIDv4().pipe(Effect.orDie));
+        const runId = ClankerRunId.make(NodeCrypto.randomUUID());
         const workflow = yield* loadWorkflow(input.projectId, input.workflowPath, runId);
         const shell = yield* workspaceShellFor(input.projectId);
         if (shell === null) {

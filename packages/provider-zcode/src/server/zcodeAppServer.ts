@@ -28,7 +28,7 @@ export const ZCODE_CLI_BIN = "zcode";
 /** Env var re-rooting the ZCode home directory (default `~/.zcode`). */
 const ZCODE_HOME_ENV = "ZCODE_HOME";
 
-/** Backend env var pointing at the bundled provider registry. */
+/** Backend env var pointing at the builtin provider registry. */
 export const ZCODE_BUILTIN_PROVIDER_CONFIG_ENV = "ZCODE_BUILTIN_PROVIDER_CONFIG_FILE";
 
 /** Backend env var pointing at the user's personal provider config. */
@@ -46,6 +46,112 @@ export interface ZcodeAppServerSpawnInput {
 const nonBlankEnvValue = (value: string | undefined): string | undefined =>
   value !== undefined && value.trim() !== "" ? value : undefined;
 
+const BUILTIN_RELEASE_FILE = "zcode-builtin.json";
+
+interface BuiltinReleaseCandidate {
+  readonly path: string;
+  readonly mtimeMs: number;
+}
+
+const listBuiltinReleaseCandidates = (
+  providerRoot: string,
+): ReadonlyArray<BuiltinReleaseCandidate> => {
+  const readDirectory = (directory: string): ReadonlyArray<string> => {
+    try {
+      return NodeFS.readdirSync(directory);
+    } catch {
+      return [];
+    }
+  };
+  const candidates: Array<BuiltinReleaseCandidate> = [];
+  const add = (filePath: string) => {
+    try {
+      candidates.push({ path: filePath, mtimeMs: NodeFS.statSync(filePath).mtimeMs });
+    } catch {
+      // Not installed: only present files are candidates.
+    }
+  };
+  add(NodePath.join(providerRoot, "bundled", BUILTIN_RELEASE_FILE));
+  // runtime/provider/<platform>/<appVersion>/endpoint-<hash>/zcode-builtin.json
+  for (const platform of readDirectory(providerRoot)) {
+    const platformDirectory = NodePath.join(providerRoot, platform);
+    for (const appVersion of readDirectory(platformDirectory)) {
+      const appVersionDirectory = NodePath.join(platformDirectory, appVersion);
+      for (const entry of readDirectory(appVersionDirectory)) {
+        if (entry.startsWith("endpoint-")) {
+          add(NodePath.join(appVersionDirectory, entry, BUILTIN_RELEASE_FILE));
+        }
+      }
+    }
+  }
+  return candidates.toSorted((left, right) => left.path.localeCompare(right.path));
+};
+
+export const asRecord = (value: unknown): Record<string, unknown> | undefined =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+
+const readBuiltinReleaseRevision = (filePath: string): number | undefined => {
+  let release: unknown;
+  try {
+    release = JSON.parse(NodeFS.readFileSync(filePath, "utf8"));
+  } catch {
+    return undefined;
+  }
+  const record = asRecord(release);
+  const rules = asRecord(asRecord(record?.config)?.providerConfigRules)?.providerRules;
+  return typeof record?.revision === "number" && Array.isArray(rules) ? record.revision : undefined;
+};
+
+let newestReleaseCache:
+  | { readonly signature: string; readonly path: string | undefined }
+  | undefined;
+
+/**
+ * The newest builtin release ZCode's host keeps under `runtime/provider`:
+ * highest revision, latest write on a tie. Memoized on the candidates'
+ * mtimes, because every app-server spawn resolves this on the main thread.
+ */
+const newestBuiltinRelease = (providerRoot: string): string | undefined => {
+  const candidates = listBuiltinReleaseCandidates(providerRoot);
+  const signature = candidates
+    .map((candidate) => `${candidate.path}:${candidate.mtimeMs}`)
+    .join("\n");
+  if (newestReleaseCache?.signature === signature) return newestReleaseCache.path;
+  let newest: (BuiltinReleaseCandidate & { readonly revision: number }) | undefined;
+  for (const candidate of candidates) {
+    const revision = readBuiltinReleaseRevision(candidate.path);
+    if (revision === undefined) continue;
+    if (
+      newest === undefined ||
+      revision > newest.revision ||
+      (revision === newest.revision && candidate.mtimeMs > newest.mtimeMs)
+    ) {
+      newest = { ...candidate, revision };
+    }
+  }
+  newestReleaseCache = { signature, path: newest?.path };
+  return newest?.path;
+};
+
+/**
+ * The builtin release the app-server's registry resolves and the account
+ * overlay must name: an explicit `ZCODE_BUILTIN_PROVIDER_CONFIG_FILE`, else the
+ * newest under ZCODE_HOME. Only ZCode's desktop app and server refresh theirs as
+ * models ship; `runtime/provider/bundled/` holds the release they installed with.
+ */
+export function resolveZcodeBuiltinProviderConfigPath(
+  environment: NodeJS.ProcessEnv | undefined,
+): string | undefined {
+  const effective = environment ?? process.env;
+  const configured = nonBlankEnvValue(effective[ZCODE_BUILTIN_PROVIDER_CONFIG_ENV]);
+  if (configured !== undefined) return configured;
+  const zcodeHome =
+    nonBlankEnvValue(effective[ZCODE_HOME_ENV]) ?? NodePath.join(NodeOS.homedir(), ".zcode");
+  return newestBuiltinRelease(NodePath.join(zcodeHome, "v2", "runtime", "provider"));
+}
+
 /**
  * Provider-config env vars the app-server needs on a headless `~/.zcode`
  * install (`provider-node/src/runtime-paths.ts` throws at boot without them).
@@ -60,18 +166,12 @@ export function zcodeProviderConfigEnv(
   const zcodeHome =
     nonBlankEnvValue(effective[ZCODE_HOME_ENV]) ?? NodePath.join(NodeOS.homedir(), ".zcode");
   const env: NodeJS.ProcessEnv = {};
-  for (const [name, relativePath] of [
-    [
-      ZCODE_BUILTIN_PROVIDER_CONFIG_ENV,
-      NodePath.join("v2", "runtime", "provider", "bundled", "zcode-builtin.json"),
-    ],
-    [ZCODE_PERSONAL_PROVIDER_CONFIG_ENV, NodePath.join("v2", "provider_config.json")],
+  for (const [name, filePath] of [
+    [ZCODE_BUILTIN_PROVIDER_CONFIG_ENV, resolveZcodeBuiltinProviderConfigPath(effective)],
+    [ZCODE_PERSONAL_PROVIDER_CONFIG_ENV, NodePath.join(zcodeHome, "v2", "provider_config.json")],
   ] as const) {
-    if (isSet(name)) continue;
-    const candidate = NodePath.join(zcodeHome, relativePath);
-    if (NodeFS.existsSync(candidate)) {
-      env[name] = candidate;
-    }
+    if (isSet(name) || filePath === undefined || !NodeFS.existsSync(filePath)) continue;
+    env[name] = filePath;
   }
   return env;
 }

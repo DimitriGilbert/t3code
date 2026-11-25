@@ -14,6 +14,7 @@ const isWorkspaceConfigSnapshot = Schema.is(ZCodeSchema.WorkspaceConfigSnapshot)
 const decodeEnvelope = Schema.decodeUnknownSync(ZCodeSchema.CommandEnvelopeWire);
 const encodeEnvelope = Schema.encodeSync(ZCodeSchema.CommandEnvelopeWire);
 const decodeDelta = Schema.decodeSync(ZCodeSchema.ConversationDelta);
+const decodeSessionCreateResult = Schema.decodeUnknownSync(ZCodeSchema.ZCodeSessionCreateResult);
 
 it("decodes the live-smoke subscribe params and frame-adjacent shapes", () => {
   assert.equal(
@@ -767,4 +768,122 @@ it("decodes real resync acks and the rewind row.removed op", () => {
   // Whole-branch rewind emits only {op, fromRowId}; rows continue at the
   // next id afterwards (transcript4.ndjson editUserQuery rewind).
   assert.equal(isDelta({ op: "row.removed", fromRowId: 1 }), true);
+});
+
+it("decodes the real session/create snapshot the model catalog rides on", () => {
+  // Captured from `zcode app-server --stdio` (CLI 0.17.0 and 0.18.0 agree):
+  // the result is the session snapshot itself, and only session/create
+  // reports every registry model — session/read narrows to the current one.
+  const result = decodeSessionCreateResult({
+    messages: [],
+    projection: { contextWindow: 200000, sessionId: "unknown", status: "idle" },
+    protocol: { name: "ZCode Protocol", version: 1 },
+    session: {
+      sessionId: "sess_06777d97-4821-4eac-acfa-b229ade9fffa",
+      model: { providerId: "account:zai-individual-coding-plan", modelId: "GLM-5.4" },
+      workspace: { workspacePath: "/tmp/ws", workspaceKey: "/tmp/ws" },
+    },
+    settings: {
+      mode: { current: "build" },
+      model: {
+        available: [
+          {
+            ref: {
+              providerId: "account:zai-individual-coding-plan",
+              modelId: "GLM-5.4",
+            },
+            label: "GLM-5.4",
+            providerLabel: "Z.AI Individual Coding Plan",
+            contextWindow: 1000000,
+            maxOutputTokens: 128000,
+            reasoning: {
+              levels: [
+                { value: "low", label: "low" },
+                { value: "high", label: "high" },
+                { value: "max", label: "max" },
+              ],
+              defaultLevel: "max",
+            },
+            properties: {
+              inputFormat: { supportsImage: true },
+              outputFormat: { supportsText: true },
+            },
+          },
+          {
+            ref: { providerId: "account:zai-individual-coding-plan", modelId: "GLM-5.3" },
+            label: "GLM-5.3",
+            reasoning: { levels: [{ value: "high" }] },
+            properties: { outputFormat: { supportsText: false } },
+          },
+        ],
+        current: {
+          providerId: "account:zai-individual-coding-plan",
+          modelId: "GLM-5.4",
+          options: { reasoningLevel: "max" },
+        },
+      },
+      thoughtLevel: {
+        available: [{ label: "max", value: "max" }],
+        current: "max",
+        enabled: true,
+      },
+    },
+    slashCommands: [{ name: "compact", description: "Compact", source: "builtin" }],
+    todos: [],
+    todoGroups: [],
+  });
+  assert.deepStrictEqual(
+    result.settings.model.available.map((model) => ({
+      slug: `${model.ref.providerId}/${model.ref.modelId}`,
+      label: model.label,
+      levels: model.reasoning?.levels.map((level) => level.value),
+      defaultLevel: model.reasoning?.defaultLevel,
+    })),
+    [
+      {
+        slug: "account:zai-individual-coding-plan/GLM-5.4",
+        label: "GLM-5.4",
+        levels: ["low", "high", "max"],
+        defaultLevel: "max",
+      },
+      {
+        slug: "account:zai-individual-coding-plan/GLM-5.3",
+        label: "GLM-5.3",
+        levels: ["high"],
+        defaultLevel: undefined,
+      },
+    ],
+  );
+  assert.deepStrictEqual(result.settings.model.current, {
+    providerId: "account:zai-individual-coding-plan",
+    modelId: "GLM-5.4",
+    options: { reasoningLevel: "max" },
+  });
+  assert.deepEqual(
+    result.settings.model.available.map((model) => model.properties?.outputFormat?.supportsText),
+    [true, false],
+  );
+  assert.equal(result.session.sessionId, "sess_06777d97-4821-4eac-acfa-b229ade9fffa");
+});
+
+it("encodes a deferred session/create without persisting a session", () => {
+  const encode = Schema.encodeSync(
+    Schema.fromJsonString(
+      ZCodeSchema.ZCodeSessionCreateParams as unknown as Schema.Codec<ZCodeSchema.ZCodeSessionCreateParams>,
+    ),
+  );
+  assert.equal(
+    encode({
+      workspace: { workspacePath: "/tmp/ws", workspaceKey: "/tmp/ws" },
+      persistence: "deferred",
+      mode: "build",
+      titleGenerationEnabled: false,
+    }),
+    JSON.stringify({
+      workspace: { workspacePath: "/tmp/ws", workspaceKey: "/tmp/ws" },
+      persistence: "deferred",
+      mode: "build",
+      titleGenerationEnabled: false,
+    }),
+  );
 });

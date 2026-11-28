@@ -1,3 +1,4 @@
+import { T } from "gt-react";
 import { PlayIcon } from "lucide-react";
 
 import { Button } from "~/components/ui/button";
@@ -19,10 +20,12 @@ export function WatchAppTapToLoad(props: {
         <EmptyMedia variant="icon">
           <PlayIcon />
         </EmptyMedia>
-        <EmptyTitle>Load widget</EmptyTitle>
+        <EmptyTitle>
+          <T>Load widget</T>
+        </EmptyTitle>
       </EmptyHeader>
       <Button size="sm" variant="secondary" onClick={props.onLoad}>
-        Load
+        <T context="verb, loads the widget">Load</T>
       </Button>
     </Empty>
   );

@@ -15,9 +15,11 @@ import {
 } from "@t3tools/client-runtime/watch-app-bridge";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useAtomValue } from "@effect/atom-react";
+import { msg, useGT } from "gt-react";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useHtmlRenderTheme } from "~/hooks/useHtmlRenderTheme";
+import { m } from "~/i18n/messages";
 import { cn } from "~/lib/utils";
 import { watchEnvironment } from "~/state/watch";
 
@@ -108,6 +110,7 @@ export function WatchAppFrame(props: {
   const [subscriptions, setSubscriptions] = useState<ReadonlyArray<WatchAppFeedSubscription>>([]);
   const [navigatedAway, setNavigatedAway] = useState(false);
   const theme = useHtmlRenderTheme();
+  const gt = useGT();
 
   // One generated document per artifact — srcdoc identity is the artifact hash.
   const srcdoc = buildWatchAppDocument({ bundle: props.bundle, scriptHash: props.scriptHash });
@@ -142,7 +145,7 @@ export function WatchAppFrame(props: {
       setNavigatedAway(true);
       latest.current.props.onViolation?.({
         code: "navigatedAway",
-        message: "The widget document navigated away and was stopped.",
+        message: m(msg("The widget document navigated away and was stopped.")),
       });
     }
   };
@@ -151,42 +154,45 @@ export function WatchAppFrame(props: {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const target = () => frameRef.current?.contentWindow ?? null;
-    const next = makeWatchAppHost({
-      manifest: latest.current.props.manifest,
-      connectorInstanceId: () => latest.current.props.connectorInstanceId,
-      // The document's origin is opaque, so "*" is the only target that
-      // reaches it; the window reference scopes delivery to this frame.
-      post: (message) => target()?.postMessage(message, "*"),
-      openSubscription: async ({ name, instanceId }) => {
-        if (instanceId === undefined) {
-          throw new WatchAppHostRefusal({
-            message: "This widget has no connector instance bound.",
-          });
-        }
-        const feed = { name, instanceId };
-        setSubscriptions((current) =>
-          current.some((entry) => entry.name === name) ? current : [...current, feed],
-        );
+    const next = makeWatchAppHost(
+      {
+        manifest: latest.current.props.manifest,
+        connectorInstanceId: () => latest.current.props.connectorInstanceId,
+        // The document's origin is opaque, so "*" is the only target that
+        // reaches it; the window reference scopes delivery to this frame.
+        post: (message) => target()?.postMessage(message, "*"),
+        openSubscription: async ({ name, instanceId }) => {
+          if (instanceId === undefined) {
+            throw new WatchAppHostRefusal({
+              message: "This widget has no connector instance bound.",
+            });
+          }
+          const feed = { name, instanceId };
+          setSubscriptions((current) =>
+            current.some((entry) => entry.name === name) ? current : [...current, feed],
+          );
+        },
+        closeSubscription: ({ name }) => {
+          setSubscriptions((current) => current.filter((entry) => entry.name !== name));
+        },
+        invokeAction: async ({ name, arguments: args }) => {
+          const handler = latest.current.props.actions?.[name];
+          if (handler === undefined) {
+            throw new WatchAppHostRefusal({ message: "This action is not available here." });
+          }
+          return handler(args);
+        },
+        onViolation: (violation) => latest.current.props.onViolation?.(violation),
+        // The frame always contributes the live theme; the caller's hostContext
+        // extends or overrides it.
+        hostContext: () => ({
+          theme: latest.current.theme.appearance,
+          styles: { variables: latest.current.theme.variables },
+          ...latest.current.props.hostContext?.(),
+        }),
       },
-      closeSubscription: ({ name }) => {
-        setSubscriptions((current) => current.filter((entry) => entry.name !== name));
-      },
-      invokeAction: async ({ name, arguments: args }) => {
-        const handler = latest.current.props.actions?.[name];
-        if (handler === undefined) {
-          throw new WatchAppHostRefusal({ message: "This action is not available here." });
-        }
-        return handler(args);
-      },
-      onViolation: (violation) => latest.current.props.onViolation?.(violation),
-      // The frame always contributes the live theme; the caller's hostContext
-      // extends or overrides it.
-      hostContext: () => ({
-        theme: latest.current.theme.appearance,
-        styles: { variables: latest.current.theme.variables },
-        ...latest.current.props.hostContext?.(),
-      }),
-    });
+      m,
+    );
     hostRef.current = next;
     setHost(next);
     const receive = (event: MessageEvent) => {
@@ -222,12 +228,12 @@ export function WatchAppFrame(props: {
     <div className={cn("relative size-full overflow-hidden", props.className)}>
       {navigatedAway ? (
         <p className="flex size-full items-center justify-center text-muted-foreground text-xs">
-          The widget left its page and was stopped
+          {gt("The widget left its page and was stopped")}
         </p>
       ) : (
         <iframe
           ref={frameRef}
-          title={props.title ?? "Widget"}
+          title={props.title ?? gt("Widget")}
           sandbox="allow-scripts"
           srcDoc={srcdoc}
           referrerPolicy="no-referrer"

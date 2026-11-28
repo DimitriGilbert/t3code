@@ -1,4 +1,5 @@
 import type { WatchWidgetProvenance } from "@t3tools/contracts";
+import { T, useGT } from "gt-react";
 
 import { Badge } from "~/components/ui/badge";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -13,6 +14,7 @@ const PACK_PROVENANCE_PREFIX = "pack:";
  */
 export function WatchProvenanceMarker(props: { readonly provenance: WatchWidgetProvenance }) {
   const { provenance } = props;
+  const gt = useGT();
   if (provenance === "firstParty") return null;
   const isAgentAuthored = provenance === "agentPublished";
   return (
@@ -20,14 +22,16 @@ export function WatchProvenanceMarker(props: { readonly provenance: WatchWidgetP
       <TooltipTrigger
         render={
           <Badge size="sm" variant={isAgentAuthored ? "info" : "secondary"}>
-            {isAgentAuthored ? "Agent" : "Pack"}
+            {isAgentAuthored ? <T>Agent</T> : <T context="noun, a connector pack">Pack</T>}
           </Badge>
         }
       />
       <TooltipPopup>
         {isAgentAuthored
-          ? "Authored by an agent. Sandboxed, no network."
-          : `Installed by connector pack ${provenance.slice(PACK_PROVENANCE_PREFIX.length)}.`}
+          ? gt("Authored by an agent. Sandboxed, no network.")
+          : gt("Installed by connector pack {packId}.", {
+              packId: provenance.slice(PACK_PROVENANCE_PREFIX.length),
+            })}
       </TooltipPopup>
     </Tooltip>
   );

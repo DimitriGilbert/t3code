@@ -5,6 +5,7 @@ import {
 } from "@t3tools/client-runtime/state/watch-widgets";
 import { isUnknownUnionMember, type WatchWidgetErrorState } from "@t3tools/contracts";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
+import { T, useMessages, Var } from "gt-react";
 import {
   FileWarningIcon,
   FolderSearchIcon,
@@ -29,11 +30,6 @@ const ERROR_ICONS: Record<KnownWatchWidgetErrorState["cause"], typeof TriangleAl
   transpileFailed: FileWarningIcon,
 };
 
-function formatLastGood(iso: string, timestampFormat: TimestampFormat): string {
-  const time = formatShortTimestamp(iso, timestampFormat);
-  return `Last good data at ${time}`;
-}
-
 /**
  * The typed degradation every watch widget renders inside its content
  * region: icon, one-line cause, last-good timestamp when known, and the
@@ -50,8 +46,9 @@ export function WatchWidgetErrorBody(props: {
   /** Action ids the host cannot perform — their buttons are never rendered. */
   readonly hiddenActions?: ReadonlyArray<WatchWidgetErrorActionId> | undefined;
 }) {
+  const messages = useMessages();
   const error = props.error;
-  const presentation = watchWidgetErrorPresentation(error);
+  const presentation = watchWidgetErrorPresentation(error, messages);
   // A cause this build does not know (a newer server's decode) has no icon
   // or last-good timestamp — the presentation's generic line is all it gets.
   const known = isUnknownUnionMember(error) ? undefined : error;
@@ -105,7 +102,10 @@ export function WatchWidgetErrorBody(props: {
       <AlertDescription>
         {known?.lastGoodDataAt === undefined ? null : (
           <span className="block truncate">
-            {formatLastGood(known.lastGoodDataAt, props.timestampFormat)}
+            <T>
+              Last good data at{" "}
+              <Var>{formatShortTimestamp(known.lastGoodDataAt, props.timestampFormat)}</Var>
+            </T>
           </span>
         )}
       </AlertDescription>

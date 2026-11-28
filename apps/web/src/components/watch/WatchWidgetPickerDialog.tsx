@@ -3,6 +3,7 @@ import {
   type WatchFirstPartyWidgetSpec,
 } from "@t3tools/client-runtime/state/watch-pages";
 import type { WatchPackWidgetSource } from "@t3tools/contracts";
+import { T, useGT, useMessages } from "gt-react";
 import { FileJsonIcon, PackageIcon, SquareActivityIcon, UnplugIcon } from "lucide-react";
 
 import {
@@ -40,6 +41,8 @@ export function WatchWidgetPickerDialog(props: {
   /** Opens the widget import dialog — import lives under "Add a widget". */
   readonly onImport?: () => void;
 }) {
+  const gt = useGT();
+  const messages = useMessages();
   const sections = (Object.keys(SECTION_LABELS) as Array<keyof typeof SECTION_LABELS>)
     .map((section) => ({
       section,
@@ -52,7 +55,9 @@ export function WatchWidgetPickerDialog(props: {
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <DialogPopup className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Add a widget</DialogTitle>
+          <DialogTitle>
+            <T>Add a widget</T>
+          </DialogTitle>
         </DialogHeader>
         <DialogPanel>
           <div className="flex flex-col gap-4">
@@ -72,8 +77,8 @@ export function WatchWidgetPickerDialog(props: {
                             <SectionIcon className="size-4" />
                           </span>
                         }
-                        title={spec.title}
-                        description={spec.description}
+                        title={messages(spec.title)}
+                        description={messages(spec.description)}
                         onClick={() => props.onPick(spec)}
                       />
                     ))}
@@ -84,7 +89,7 @@ export function WatchWidgetPickerDialog(props: {
             {packSources.length === 0 || props.onPickPackSource === undefined ? null : (
               <div className="flex flex-col gap-1.5">
                 <span className="px-1 text-xs font-medium text-muted-foreground">
-                  Connector packs
+                  <T>Connector packs</T>
                 </span>
                 <DiscoveryList>
                   {packSources.map((source) => (
@@ -96,7 +101,10 @@ export function WatchWidgetPickerDialog(props: {
                         </span>
                       }
                       title={source.name}
-                      description={`Pack ${source.packId} · v${source.schemaVersion}`}
+                      description={gt("Pack {packId} · v{schemaVersion}", {
+                        packId: source.packId,
+                        schemaVersion: source.schemaVersion,
+                      })}
                       onClick={() => props.onPickPackSource?.(source)}
                     />
                   ))}
@@ -108,7 +116,7 @@ export function WatchWidgetPickerDialog(props: {
                 <div className="flex items-center gap-3" aria-hidden>
                   <div className="h-px flex-1 bg-border" />
                   <span className="text-muted-foreground text-2xs uppercase tracking-wider">
-                    or import
+                    <T>or import</T>
                   </span>
                   <div className="h-px flex-1 bg-border" />
                 </div>
@@ -119,8 +127,10 @@ export function WatchWidgetPickerDialog(props: {
                         <FileJsonIcon className="size-4" />
                       </span>
                     }
-                    title="Import a widget"
-                    description="From a t3-widget .json export shared from another page or server."
+                    title={gt("Import a widget")}
+                    description={gt(
+                      "From a t3-widget .json export shared from another page or server.",
+                    )}
                     onClick={props.onImport}
                   />
                 </DiscoveryList>

@@ -1,4 +1,5 @@
 import type { WatchGalleryTemplate } from "@t3tools/contracts";
+import { T, useGT } from "gt-react";
 import { LayoutTemplateIcon } from "lucide-react";
 
 import { Badge } from "~/components/ui/badge";
@@ -21,11 +22,14 @@ export function WatchGalleryDialog(props: {
   readonly templates: ReadonlyArray<WatchGalleryTemplate>;
   readonly onInstantiate: (template: WatchGalleryTemplate) => void;
 }) {
+  const gt = useGT();
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <DialogPopup className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Start from a template</DialogTitle>
+          <DialogTitle>
+            <T>Start from a template</T>
+          </DialogTitle>
         </DialogHeader>
         <DialogPanel>
           <DiscoveryList>
@@ -38,7 +42,7 @@ export function WatchGalleryDialog(props: {
                   </span>
                 }
                 title={template.name}
-                description={template.description ?? "A starter watch page."}
+                description={template.description ?? gt("A starter watch page.")}
                 action={
                   <Badge size="sm" variant="secondary">
                     {template.widgets.length} widgets
@@ -50,7 +54,7 @@ export function WatchGalleryDialog(props: {
           </DiscoveryList>
           {props.templates.length === 0 ? (
             <p className="py-6 text-center text-xs text-muted-foreground">
-              No templates available.
+              <T>No templates available.</T>
             </p>
           ) : null}
         </DialogPanel>

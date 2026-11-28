@@ -19,9 +19,11 @@ import {
 import { useNavigate, useParams } from "@tanstack/react-router";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
+import { msg } from "gt-react";
 import { useEffect, useRef } from "react";
 
 import { getClientSettings, useClientSettings } from "../hooks/useSettings";
+import { m } from "../i18n/messages";
 import { randomUUID } from "../lib/utils";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentSummaries } from "../state/presentation";
@@ -265,11 +267,14 @@ function WatchEnvironmentNotifications(props: {
           "instanceId" in notification && notification.instanceId !== undefined
             ? context.instanceLabels.get(notification.instanceId)
             : undefined;
-        const presentation = watchNotificationPresentation({
-          notification,
-          threadTitle,
-          instanceLabel,
-        });
+        const presentation = watchNotificationPresentation(
+          {
+            notification,
+            threadTitle,
+            instanceLabel,
+          },
+          m,
+        );
         if (presentation === null) return;
         const delivery = resolveWatchNotificationDelivery({
           notification,
@@ -355,7 +360,7 @@ function deliverNotification(input: {
         ? {}
         : {
             actionProps: {
-              children: "Open thread",
+              children: m(msg("Open thread")),
               onClick: () => {
                 toastManager.close(toastId);
                 openThread();

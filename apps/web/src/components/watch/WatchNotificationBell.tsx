@@ -259,7 +259,7 @@ export function WatchNotificationBell(props: { readonly environmentId: Environme
                               </span>
                             )}
                             <span className="text-2xs text-muted-foreground/80">
-                              {formatRelativeTimeLabel(notification.createdAt)}
+                              {formatRelativeTimeLabel(notification.createdAt, undefined, messages)}
                             </span>
                           </button>
                           <Menu>

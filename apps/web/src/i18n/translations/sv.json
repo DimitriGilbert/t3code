@@ -13482,5 +13482,38 @@
   "c420fd74beb6d0bc": "No projects in this environment",
   "f35c52ef8c4dfb0c": "Started. Open thread",
   "bba1e3a22505b87f": "Starting…",
-  "80ab0c215f203b07": "Start"
+  "80ab0c215f203b07": "Start",
+  "45723c9161f68bfa": "The widget document navigated away and was stopped.",
+  "89fef1cdd50b1cb1": "The widget left its page and was stopped",
+  "bcac58c909ca74c8": "Widget",
+  "a4f1adda72098e61": "Copy artifact hash",
+  "92bcbd61ceb68ae7": "Widget source",
+  "dcc505274992e57c": "Artifact",
+  "6c4e0c605680c500": "Load widget",
+  "4a4fb3f67be80c86": "Load",
+  "5dc01c36cde010fa": "Gesture cancelled.",
+  "b23c1e2a5a13c38b": "Add widget",
+  "c82209d0a39b3fce": "No templates available.",
+  "02e96540867487e8": "Authored by an agent. Sandboxed, no network.",
+  "d39a0bb2c4fcc772": "Installed by connector pack {packId}.",
+  "066217798e6896ad": "Agent",
+  "f7aaaa7cbca416a9": "Pack",
+  "56c5b592adb220fc": "Dismiss threshold alert",
+  "a257cbab9a5acd30": "Alert",
+  "ceb15bc45e8fe78f": "Threshold alert fired. Click to dismiss.",
+  "601df21d9b66b9cb": "This widget changed on another client; the form was reset to the latest values.",
+  "76ba7ef0d3ca7ae0": [
+    "Last good data at",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "9b9bd2abde9b3b77": "Pack {packId} · v{schemaVersion}",
+  "70547a2652a180a6": "Import a widget",
+  "6a863c156c74f1e3": "From a t3-widget .json export shared from another page or server.",
+  "09cae9663d22bfe4": "Connector packs",
+  "b6b8ce5d970425d6": "or import"
 }

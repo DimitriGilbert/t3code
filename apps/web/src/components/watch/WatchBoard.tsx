@@ -27,9 +27,11 @@ import {
   type WatchResizeEdge,
 } from "@t3tools/client-runtime/state/watch-pages";
 import type { WatchWidget, WatchWidgetId, WatchWidgetPlacement } from "@t3tools/contracts";
+import { msg, T, useMessages } from "gt-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useMediaQuery } from "~/hooks/useMediaQuery";
+import { m } from "~/i18n/messages";
 import { cn } from "~/lib/utils";
 
 import { WatchWidgetShell } from "./WatchWidgetShell";
@@ -79,6 +81,7 @@ export function WatchBoard(props: {
 }) {
   const wide = useMediaQuery({ min: WATCH_GRID_EDIT_MIN_WIDTH_PX });
   const stacked = useMediaQuery({ max: WATCH_GRID_STACK_MIN_WIDTH_PX - 1 });
+  const messages = useMessages();
   const ordered = canonicalWatchWidgetOrder(props.widgets);
   const boardRef = useRef<HTMLDivElement | null>(null);
   const [interaction, setInteraction] = useState<BoardInteraction | null>(null);
@@ -224,7 +227,7 @@ export function WatchBoard(props: {
 
   const widgetTitleForId = (widgetId: WatchWidgetId | undefined) => {
     const widget = ordered.find((entry) => entry.id === widgetId);
-    return widget === undefined ? null : watchWidgetDisplayTitle(widget);
+    return widget === undefined ? null : watchWidgetDisplayTitle(widget, messages);
   };
 
   const gestureOutcome = () => {
@@ -262,7 +265,7 @@ export function WatchBoard(props: {
     onDragCancel: () => {
       const finished = gestureOutcome();
       const title = widgetTitleForId(finished?.widgetId);
-      return title === null ? "Gesture cancelled." : `${title} returned to its place.`;
+      return title === null ? m(msg("Gesture cancelled.")) : `${title} returned to its place.`;
     },
   };
 
@@ -386,7 +389,7 @@ export function WatchBoard(props: {
                 };
               })()}
             >
-              Add widget
+              <T>Add widget</T>
             </button>
           ) : null}
         </div>

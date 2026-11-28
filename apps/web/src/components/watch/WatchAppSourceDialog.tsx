@@ -1,4 +1,5 @@
 import type { WatchWidgetSourceRecord } from "@t3tools/contracts";
+import { T, useGT } from "gt-react";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { useRef } from "react";
 
@@ -28,6 +29,7 @@ export function WatchAppSourceDialog(props: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
+  const gt = useGT();
   const copyButtonRef = useRef<HTMLButtonElement | null>(null);
   const { copyToClipboard, isCopied } = useCopyToClipboard<void>({
     onCopy: () => showAnchoredCopySuccessToast(copyButtonRef),
@@ -39,15 +41,19 @@ export function WatchAppSourceDialog(props: {
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <DialogPopup className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Widget source</DialogTitle>
+          <DialogTitle>
+            <T>Widget source</T>
+          </DialogTitle>
           <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-            <span>Artifact</span>
+            <span>
+              <T>Artifact</T>
+            </span>
             <MiddleTruncate value={props.record.artifactHash} />
             <Button
               ref={copyButtonRef}
               variant="ghost"
               size="icon-micro"
-              aria-label="Copy artifact hash"
+              aria-label={gt("Copy artifact hash")}
               onClick={() => copyToClipboard(props.record.artifactHash)}
             >
               {isCopied ? <CheckIcon /> : <CopyIcon />}

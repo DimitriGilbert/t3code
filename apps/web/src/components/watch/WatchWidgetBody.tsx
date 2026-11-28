@@ -32,6 +32,7 @@ import type {
   WatchWidgetId,
   WatchWidgetSourceRecord,
 } from "@t3tools/contracts";
+import { T } from "gt-react";
 import { useState, type ReactNode } from "react";
 
 import { WatchAppWidget } from "./WatchAppWidget";
@@ -82,7 +83,7 @@ function WatchWidgetConfigFormGate(props: {
     <>
       {changedElsewhere ? (
         <p className="mb-2 shrink-0 text-2xs text-muted-foreground">
-          This widget changed on another client; the form was reset to the latest values.
+          <T>This widget changed on another client; the form was reset to the latest values.</T>
         </p>
       ) : null}
       <WatchWidgetSettingsForm

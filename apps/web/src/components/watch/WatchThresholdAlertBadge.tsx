@@ -1,4 +1,5 @@
 import type { EnvironmentId, WatchWidgetId } from "@t3tools/contracts";
+import { T, useGT } from "gt-react";
 import { GaugeIcon } from "lucide-react";
 
 import { Badge } from "~/components/ui/badge";
@@ -16,6 +17,7 @@ export function WatchThresholdAlertBadge(props: {
   readonly widgetId: WatchWidgetId;
 }) {
   const fired = useWatchThresholdAlert(props.environmentId, props.widgetId);
+  const gt = useGT();
   if (!fired) return null;
   return (
     <Tooltip>
@@ -23,18 +25,20 @@ export function WatchThresholdAlertBadge(props: {
         render={
           <button
             type="button"
-            aria-label="Dismiss threshold alert"
+            aria-label={gt("Dismiss threshold alert")}
             className="inline-flex shrink-0"
             onClick={() => acknowledgeWatchThresholdAlert(props.environmentId, props.widgetId)}
           >
             <Badge size="sm" variant="warning">
               <GaugeIcon className="size-2.5" />
-              Alert
+              <T context="noun, a threshold alert">Alert</T>
             </Badge>
           </button>
         }
       />
-      <TooltipPopup>Threshold alert fired. Click to dismiss.</TooltipPopup>
+      <TooltipPopup>
+        <T>Threshold alert fired. Click to dismiss.</T>
+      </TooltipPopup>
     </Tooltip>
   );
 }

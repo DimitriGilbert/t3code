@@ -135,9 +135,16 @@ describe("DevinAdapterV2", () => {
         cwd: "/workspace",
         ...overrides,
       });
-    const request = (kind?: string) => ({
+    const request = (
+      kind?: string,
+      locations?: ReadonlyArray<EffectAcpSchema.ToolCallLocation>,
+    ) => ({
       sessionId: "session-1",
-      toolCall: { toolCallId: "call-1", ...(kind === undefined ? {} : { kind }) },
+      toolCall: {
+        toolCallId: "call-1",
+        ...(kind === undefined ? {} : { kind }),
+        ...(locations === undefined ? {} : { locations }),
+      },
       options: [
         { optionId: "allow_once", kind: "allow_once" as const, name: "Allow" },
         { optionId: "reject_once", kind: "reject_once" as const, name: "Reject" },
@@ -152,8 +159,8 @@ describe("DevinAdapterV2", () => {
     });
 
     it("keeps the generic policy answer elsewhere", () => {
-      // approval-required asks, full-access allows, auto-accept-edits gates
-      // only non-mutation kinds.
+      // approval-required asks, full-access allows, and auto-accept-edits
+      // allows only file changes inside the thread's folder.
       assert.equal(
         devinPermissionDisposition(policy("approval-required"), request("execute")),
         "ask",
@@ -164,9 +171,14 @@ describe("DevinAdapterV2", () => {
         "ask",
       );
       assert.equal(
-        devinPermissionDisposition(policy("auto-accept-edits"), request("edit")),
+        devinPermissionDisposition(
+          policy("auto-accept-edits"),
+          request("edit", [{ path: "src/a.ts" }]),
+        ),
         "allow",
       );
+      // Without a location there is no folder to check, so the user decides.
+      assert.equal(devinPermissionDisposition(policy("auto-accept-edits"), request("edit")), "ask");
     });
 
     it("honors explicit approval overrides under auto", () => {

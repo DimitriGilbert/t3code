@@ -1,3 +1,4 @@
+import { T, Var, useGT } from "gt-react";
 import {
   ChevronDownIcon,
   ChevronUpIcon,
@@ -77,6 +78,7 @@ export function ClankerWorkflowStepCard({
   readonly onRemove?: () => void;
 }) {
   const [subWorkflowOpen, setSubWorkflowOpen] = useState(false);
+  const gt = useGT();
   const title = step.name.trim() === "" ? fallbackTitle : step.name;
   const promptSummary = step.prompts.length === 1 ? "1 prompt" : `${step.prompts.length} prompts`;
   const path = step.rowId;
@@ -104,8 +106,10 @@ export function ClankerWorkflowStepCard({
             {step.dependsOn.length > 0 ? (
               <Badge size="sm" variant="outline">
                 {step.dependsOn.length === 1
-                  ? `after ${step.dependsOn[0]}`
-                  : `after ${step.dependsOn.length} steps`}
+                  ? gt("after {step}", { step: step.dependsOn[0] })
+                  : gt("after {count, plural, one {{count} step} other {{count} steps}}", {
+                      count: step.dependsOn.length,
+                    })}
               </Badge>
             ) : null}
           </CollapsibleTrigger>
@@ -114,7 +118,7 @@ export function ClankerWorkflowStepCard({
               <Button
                 size="icon-xs"
                 variant="ghost"
-                aria-label={`Move ${title} up`}
+                aria-label={gt("Move {step} up", { step: title })}
                 disabled={disabled || !canMoveUp}
                 onClick={() => onMove(-1)}
               >
@@ -123,7 +127,7 @@ export function ClankerWorkflowStepCard({
               <Button
                 size="icon-xs"
                 variant="ghost"
-                aria-label={`Move ${title} down`}
+                aria-label={gt("Move {step} down", { step: title })}
                 disabled={disabled || !canMoveDown}
                 onClick={() => onMove(1)}
               >
@@ -135,7 +139,7 @@ export function ClankerWorkflowStepCard({
             <Button
               size="icon-xs"
               variant="ghost"
-              aria-label={`Delete ${title}`}
+              aria-label={gt("Delete {step}", { step: title })}
               disabled={disabled}
               onClick={onRemove}
             >
@@ -147,7 +151,7 @@ export function ClankerWorkflowStepCard({
         <CollapsiblePanel>
           <div className="space-y-4 border-t border-border/60 p-3">
             <div className="grid gap-3 sm:grid-cols-2">
-              <FormField label="Name">
+              <FormField label={gt("Name")}>
                 <Input
                   size="compact"
                   font="mono"
@@ -158,11 +162,11 @@ export function ClankerWorkflowStepCard({
                   onChange={(event) => onChange({ ...step, name: event.currentTarget.value })}
                 />
               </FormField>
-              <FormField label="Description">
+              <FormField label={gt("Description")}>
                 <Input
                   size="compact"
                   value={step.description}
-                  placeholder="What this step does"
+                  placeholder={gt("What this step does")}
                   disabled={disabled}
                   aria-label={`${stepLabel} description`}
                   onChange={(event) =>
@@ -170,7 +174,10 @@ export function ClankerWorkflowStepCard({
                   }
                 />
               </FormField>
-              <FormField label="Agent" hint="Agent definition file; the T3 Code runner ignores it.">
+              <FormField
+                label={gt("Agent")}
+                hint={gt("Agent definition file; the T3 Code runner ignores it.")}
+              >
                 <Input
                   size="compact"
                   font="mono"
@@ -182,13 +189,13 @@ export function ClankerWorkflowStepCard({
                 />
               </FormField>
               <FormField
-                label="Sub-workflow"
+                label={gt("Sub-workflow")}
                 hint={
                   step.extra["workflow"] !== undefined
-                    ? "Kept from YAML below; this shape is not editable in the form."
+                    ? gt("Kept from YAML below; this shape is not editable in the form.")
                     : subWorkflow === null
-                      ? "Path to another workflow file to run instead."
-                      : "Ignored while the sub-workflow below is inline."
+                      ? gt("Path to another workflow file to run instead.")
+                      : gt("Ignored while the sub-workflow below is inline.")
                 }
               >
                 <Input
@@ -205,11 +212,12 @@ export function ClankerWorkflowStepCard({
                   }
                 />
               </FormField>
-              <FormField label="Condition">
+              <FormField label={gt("Condition")}>
                 <Input
                   size="compact"
                   font="mono"
                   value={step.condition}
+                  // oxlint-disable-next-line t3code/no-untranslated-copy -- example condition expression
                   placeholder="outputs.build.status == 'ok'"
                   disabled={disabled}
                   aria-label={`${stepLabel} condition`}
@@ -217,7 +225,7 @@ export function ClankerWorkflowStepCard({
                 />
               </FormField>
               <div className="grid grid-cols-3 gap-2">
-                <FormField label="Timeout">
+                <FormField label={gt("Timeout")}>
                   <Input
                     size="compact"
                     type="number"
@@ -229,7 +237,7 @@ export function ClankerWorkflowStepCard({
                     onChange={(event) => onChange({ ...step, timeout: event.currentTarget.value })}
                   />
                 </FormField>
-                <FormField label="Retry">
+                <FormField label={gt("Retry", { $context: "noun, how many times a step reruns" })}>
                   <Input
                     size="compact"
                     type="number"
@@ -241,7 +249,9 @@ export function ClankerWorkflowStepCard({
                     onChange={(event) => onChange({ ...step, retry: event.currentTarget.value })}
                   />
                 </FormField>
-                <FormField label="Parallel">
+                <FormField
+                  label={gt("Parallel", { $context: "how many prompts of a step run at once" })}
+                >
                   <Input
                     size="compact"
                     type="number"
@@ -256,22 +266,22 @@ export function ClankerWorkflowStepCard({
                   />
                 </FormField>
               </div>
-              <FormField label="Template engine">
+              <FormField label={gt("Template engine")}>
                 <OptionalSelect
                   value={step.templateEngine}
                   labels={CLANKER_TEMPLATE_ENGINE_LABELS}
-                  unsetLabel="Inherit from defaults"
-                  ariaLabel={`${stepLabel} template engine`}
+                  unsetLabel={gt("Inherit from defaults")}
+                  ariaLabel={gt("{step} template engine", { step: stepLabel })}
                   disabled={disabled}
                   onChange={(templateEngine) => onChange({ ...step, templateEngine })}
                 />
               </FormField>
-              <FormField label="Output format">
+              <FormField label={gt("Output format")}>
                 <OptionalSelect
                   value={step.outputFormat}
                   labels={CLANKER_OUTPUT_FORMAT_LABELS}
-                  unsetLabel="Inherit from defaults"
-                  ariaLabel={`${stepLabel} output format`}
+                  unsetLabel={gt("Inherit from defaults")}
+                  ariaLabel={gt("{step} output format", { step: stepLabel })}
                   disabled={disabled}
                   onChange={(outputFormat) => onChange({ ...step, outputFormat })}
                 />
@@ -287,25 +297,27 @@ export function ClankerWorkflowStepCard({
 
             <div className="space-y-2">
               <JsonRecordListField
-                label="Conditions"
+                label={gt("Conditions")}
                 labelPrefix={stepLabel}
-                hint="No structured conditions. The T3 Code runner reports them as unsupported."
+                hint={gt(
+                  "No structured conditions. The T3 Code runner reports them as unsupported.",
+                )}
                 rows={step.conditions}
-                addLabel="Add condition"
+                addLabel={gt("Add condition")}
                 pathPrefix={`${path}/conditions`}
                 disabled={disabled}
                 onChange={(conditions) => onChange({ ...step, conditions })}
               />
               {step.conditions.length > 0 ? (
                 <div className="sm:w-48">
-                  <FormField label="Conditions mode">
+                  <FormField label={gt("Conditions mode")}>
                     <Input
                       size="compact"
                       font="mono"
                       value={step.conditionsMode}
                       placeholder="all"
                       disabled={disabled}
-                      aria-label={`${stepLabel} conditions mode`}
+                      aria-label={gt("{step} conditions mode", { step: stepLabel })}
                       onChange={(event) =>
                         onChange({ ...step, conditionsMode: event.currentTarget.value })
                       }
@@ -324,12 +336,12 @@ export function ClankerWorkflowStepCard({
             />
 
             <SubSection
-              title="Sub-workflow"
+              title={gt("Sub-workflow")}
               action={
                 subWorkflow === null ? (
                   <AddRowButton
-                    label="Inline sub-workflow"
-                    ariaLabel={`Inline ${stepLabel.toLowerCase()} sub-workflow`}
+                    label={gt("Inline sub-workflow")}
+                    ariaLabel={gt("Inline {step} sub-workflow", { step: stepLabel.toLowerCase() })}
                     disabled={disabled}
                     onClick={() => {
                       // The inline body replaces a kept `workflow` key, so
@@ -345,15 +357,17 @@ export function ClankerWorkflowStepCard({
               {subWorkflow === null ? (
                 <p className="text-2xs text-muted-foreground/80">
                   {step.workflowRef.trim() === ""
-                    ? "No sub-workflow. Reference one by path above, or inline a whole workflow here."
-                    : `Runs the workflow at ${step.workflowRef}.`}
+                    ? gt(
+                        "No sub-workflow. Reference one by path above, or inline a whole workflow here.",
+                      )
+                    : gt("Runs the workflow at {path}.", { path: step.workflowRef })}
                 </p>
               ) : (
                 <NestedSection
-                  title="Inline sub-workflow"
-                  summary={
-                    subWorkflow.steps.length === 1 ? "1 step" : `${subWorkflow.steps.length} steps`
-                  }
+                  title={gt("Inline sub-workflow")}
+                  summary={gt("{count, plural, one {{count} step} other {{count} steps}}", {
+                    count: subWorkflow.steps.length,
+                  })}
                   open={subWorkflowOpen}
                   disabled={disabled}
                   onOpenChange={setSubWorkflowOpen}
@@ -361,17 +375,19 @@ export function ClankerWorkflowStepCard({
                     <Button
                       size="xs"
                       variant="ghost"
-                      aria-label={`Remove ${stepLabel.toLowerCase()} inline sub-workflow`}
+                      aria-label={gt("Remove {step} inline sub-workflow", {
+                        step: stepLabel.toLowerCase(),
+                      })}
                       disabled={disabled}
                       onClick={() => onChange({ ...step, subWorkflow: null })}
                     >
-                      Use a path
+                      <T>Use a path</T>
                     </Button>
                   }
                 >
                   <ClankerWorkflowForm
                     draft={subWorkflow}
-                    labelPrefix={`${stepLabel} sub-workflow`}
+                    labelPrefix={gt("{step} sub-workflow", { step: stepLabel })}
                     disabled={disabled}
                     onChange={(next) => onChange({ ...step, subWorkflow: next })}
                   />
@@ -380,12 +396,12 @@ export function ClankerWorkflowStepCard({
             </SubSection>
 
             <SubSection
-              title="Prompts"
+              title={gt("Prompts")}
               count={step.prompts.length}
               action={
                 <AddRowButton
-                  label="Add prompt"
-                  ariaLabel={`Add ${stepLabel.toLowerCase()} prompt`}
+                  label={gt("Add prompt")}
+                  ariaLabel={gt("Add {step} prompt", { step: stepLabel.toLowerCase() })}
                   disabled={disabled}
                   onClick={() =>
                     onChange({
@@ -401,15 +417,20 @@ export function ClankerWorkflowStepCard({
             >
               {step.prompts.length === 0 ? (
                 <p className="text-2xs text-muted-foreground/80">
-                  A step needs at least one prompt unless it runs an agent or sub-workflow. Each
-                  prompt fans out into its own thread.
+                  <T>
+                    A step needs at least one prompt unless it runs an agent or sub-workflow. Each
+                    prompt fans out into its own thread.
+                  </T>
                 </p>
               ) : (
                 <ul className="space-y-1.5">
                   {step.prompts.map((prompt, promptIndex) => (
                     <li key={prompt.rowId}>
                       <RowShell
-                        removeLabel={`Remove ${stepLabel.toLowerCase()} prompt ${promptIndex + 1}`}
+                        removeLabel={gt("Remove {step} prompt {index}", {
+                          step: stepLabel.toLowerCase(),
+                          index: promptIndex + 1,
+                        })}
                         disabled={disabled}
                         onRemove={() =>
                           onChange({ ...step, prompts: removeRow(step.prompts, promptIndex) })
@@ -425,7 +446,10 @@ export function ClankerWorkflowStepCard({
                             <EnumSelect
                               value={prompt.kind}
                               labels={CLANKER_PROMPT_KIND_LABELS}
-                              ariaLabel={`${stepLabel} prompt ${promptIndex + 1} kind`}
+                              ariaLabel={gt("{step} prompt {index} kind", {
+                                step: stepLabel,
+                                index: promptIndex + 1,
+                              })}
                               disabled={disabled}
                               onChange={(kind) =>
                                 onChange({
@@ -439,16 +463,21 @@ export function ClankerWorkflowStepCard({
                             />
                           </div>
                           <span className="truncate text-2xs text-muted-foreground/80">
-                            Thread {promptIndex + 1}
+                            <T>
+                              Thread <Var>{promptIndex + 1}</Var>
+                            </T>
                           </span>
                         </div>
                         {prompt.kind === "text" ? (
                           <Textarea
                             size="sm"
                             value={prompt.text}
-                            placeholder="Tell the agent what to do in this thread."
+                            placeholder={gt("Tell the agent what to do in this thread.")}
                             disabled={disabled}
-                            aria-label={`${stepLabel} prompt ${promptIndex + 1} text`}
+                            aria-label={gt("{step} prompt {index} text", {
+                              step: stepLabel,
+                              index: promptIndex + 1,
+                            })}
                             onChange={(event) =>
                               onChange({
                                 ...step,
@@ -466,7 +495,10 @@ export function ClankerWorkflowStepCard({
                             value={prompt.file}
                             placeholder=".clanker/prompts/review.md"
                             disabled={disabled}
-                            aria-label={`${stepLabel} prompt ${promptIndex + 1} file`}
+                            aria-label={gt("{step} prompt {index} file", {
+                              step: stepLabel,
+                              index: promptIndex + 1,
+                            })}
                             onChange={(event) =>
                               onChange({
                                 ...step,
@@ -479,10 +511,16 @@ export function ClankerWorkflowStepCard({
                           />
                         )}
                         <JsonRecordField
-                          label="Context"
+                          label={gt("Context")}
                           value={prompt.context}
-                          ariaLabel={`${stepLabel} prompt ${promptIndex + 1} context`}
-                          placeholder='{"ticket": "T-1"}'
+                          ariaLabel={gt("{step} prompt {index} context", {
+                            step: stepLabel,
+                            index: promptIndex + 1,
+                          })}
+                          placeholder={
+                            // oxlint-disable-next-line t3code/no-untranslated-copy -- example JSON
+                            '{"ticket": "T-1"}'
+                          }
                           disabled={disabled}
                           onChange={(context) =>
                             onChange({
@@ -503,12 +541,12 @@ export function ClankerWorkflowStepCard({
             </SubSection>
 
             <SubSection
-              title="Models"
+              title={gt("Models")}
               count={step.models.length}
               action={
                 <AddRowButton
-                  label="Add model"
-                  ariaLabel={`Add ${stepLabel.toLowerCase()} model`}
+                  label={gt("Add model")}
+                  ariaLabel={gt("Add {step} model", { step: stepLabel.toLowerCase() })}
                   disabled={disabled}
                   onClick={() =>
                     onChange({
@@ -524,14 +562,17 @@ export function ClankerWorkflowStepCard({
             >
               {step.models.length === 0 ? (
                 <p className="text-2xs text-muted-foreground/80">
-                  Runs on the model picked when the run starts.
+                  <T>Runs on the model picked when the run starts.</T>
                 </p>
               ) : (
                 <ul className="space-y-1.5">
                   {step.models.map((model, modelIndex) => (
                     <li key={model.rowId}>
                       <RowShell
-                        removeLabel={`Remove ${stepLabel.toLowerCase()} model ${modelIndex + 1}`}
+                        removeLabel={gt("Remove {step} model {index}", {
+                          step: stepLabel.toLowerCase(),
+                          index: modelIndex + 1,
+                        })}
                         disabled={disabled}
                         onRemove={() =>
                           onChange({ ...step, models: removeRow(step.models, modelIndex) })
@@ -544,7 +585,10 @@ export function ClankerWorkflowStepCard({
                             value={model.id}
                             placeholder="gpt-5-codex"
                             disabled={disabled}
-                            aria-label={`${stepLabel} model ${modelIndex + 1} id`}
+                            aria-label={gt("{step} model {index} id", {
+                              step: stepLabel,
+                              index: modelIndex + 1,
+                            })}
                             onChange={(event) =>
                               onChange({
                                 ...step,
@@ -560,7 +604,10 @@ export function ClankerWorkflowStepCard({
                             value={model.provider}
                             placeholder="provider"
                             disabled={disabled}
-                            aria-label={`${stepLabel} model ${modelIndex + 1} provider`}
+                            aria-label={gt("{step} model {index} provider", {
+                              step: stepLabel,
+                              index: modelIndex + 1,
+                            })}
                             onChange={(event) =>
                               onChange({
                                 ...step,
@@ -576,7 +623,10 @@ export function ClankerWorkflowStepCard({
                             value={model.harness}
                             placeholder="harness"
                             disabled={disabled}
-                            aria-label={`${stepLabel} model ${modelIndex + 1} harness`}
+                            aria-label={gt("{step} model {index} harness", {
+                              step: stepLabel,
+                              index: modelIndex + 1,
+                            })}
                             onChange={(event) =>
                               onChange({
                                 ...step,
@@ -598,55 +648,56 @@ export function ClankerWorkflowStepCard({
 
             <div className="grid gap-4 lg:grid-cols-2">
               <KeyValueField
-                label="Inputs"
+                label={gt("Inputs")}
                 labelPrefix={stepLabel}
                 rows={step.inputs}
                 keyPlaceholder="ref"
                 valuePlaceholder="main"
-                addLabel="Add input"
+                addLabel={gt("Add input")}
                 pathPrefix={`${path}/inputs`}
                 disabled={disabled}
                 onChange={(inputs) => onChange({ ...step, inputs })}
               />
               <KeyValueField
-                label="Outputs"
+                label={gt("Outputs")}
                 labelPrefix={stepLabel}
                 rows={step.outputs}
                 keyPlaceholder="artifact"
                 valuePlaceholder="dist.tgz"
-                addLabel="Add output"
+                addLabel={gt("Add output")}
                 pathPrefix={`${path}/outputs`}
                 disabled={disabled}
                 onChange={(outputs) => onChange({ ...step, outputs })}
               />
               <KeyValueField
-                label="Environment"
+                label={gt("Environment")}
                 labelPrefix={stepLabel}
                 rows={step.env}
+                // oxlint-disable-next-line t3code/no-untranslated-copy -- example environment variable name
                 keyPlaceholder="NODE_ENV"
                 valuePlaceholder="production"
-                addLabel="Add variable"
+                addLabel={gt("Add variable")}
                 pathPrefix={`${path}/env`}
                 disabled={disabled}
                 onChange={(env) => onChange({ ...step, env })}
               />
               <KeyValueField
-                label="Tags"
+                label={gt("Tags")}
                 labelPrefix={stepLabel}
                 rows={step.tags}
                 keyPlaceholder="team"
                 valuePlaceholder="infra"
-                addLabel="Add tag"
+                addLabel={gt("Add tag")}
                 pathPrefix={`${path}/tags`}
                 disabled={disabled}
                 onChange={(tags) => onChange({ ...step, tags })}
               />
               <StringListField
-                label="Skills"
+                label={gt("Skills")}
                 rows={step.skills}
                 placeholder="typescript"
-                addLabel="Add skill"
-                itemLabel={`${stepLabel} skill`}
+                addLabel={gt("Add skill")}
+                itemLabel={gt("{step} skill", { step: stepLabel })}
                 pathPrefix={`${path}/skills`}
                 disabled={disabled}
                 mono

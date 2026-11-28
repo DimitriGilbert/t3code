@@ -1,3 +1,4 @@
+import { T, useGT, useMessages } from "gt-react";
 import { ChevronDownIcon, PlusIcon, XIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -200,7 +201,8 @@ export function JsonRecordField({
   readonly disabled: boolean;
   readonly onChange: (next: string) => void;
 }) {
-  const error = clankerJsonRecordError(value);
+  const messages = useMessages();
+  const error = clankerJsonRecordError(value, messages);
   const control = (
     <>
       <Textarea
@@ -245,6 +247,7 @@ export function JsonRecordListField({
   readonly disabled: boolean;
   readonly onChange: (next: ReadonlyArray<ClankerJsonRow>) => void;
 }) {
+  const gt = useGT();
   return (
     <SubSection
       title={label}
@@ -252,7 +255,10 @@ export function JsonRecordListField({
       action={
         <AddRowButton
           label={addLabel}
-          ariaLabel={`Add ${labelPrefix.toLowerCase()} ${label.toLowerCase()} entry`}
+          ariaLabel={gt("Add {prefix} {label} entry", {
+            prefix: labelPrefix.toLowerCase(),
+            label: label.toLowerCase(),
+          })}
           disabled={disabled}
           onClick={() => onChange([...rows, emptyClankerJsonRow(nextClankerRowId(pathPrefix))])}
         />
@@ -265,14 +271,21 @@ export function JsonRecordListField({
           {rows.map((row, index) => (
             <li key={row.rowId}>
               <RowShell
-                removeLabel={`Remove ${labelPrefix.toLowerCase()} ${label.toLowerCase()} entry ${index + 1}`}
+                removeLabel={gt("Remove {prefix} {label} entry {index}", {
+                  prefix: labelPrefix.toLowerCase(),
+                  label: label.toLowerCase(),
+                  index: index + 1,
+                })}
                 disabled={disabled}
                 onRemove={() => onChange(removeRow(rows, index))}
               >
                 <JsonRecordField
                   value={row.text}
                   ariaLabel={`${labelPrefix} ${label.toLowerCase()} entry ${index + 1}`}
-                  placeholder='{"when": "outputs.build.status == ok"}'
+                  placeholder={
+                    // oxlint-disable-next-line t3code/no-untranslated-copy -- example JSON
+                    '{"when": "outputs.build.status == ok"}'
+                  }
                   disabled={disabled}
                   onChange={(text) => onChange(replaceRow(rows, index, { ...row, text }))}
                 />
@@ -301,6 +314,7 @@ export function OptionalSelect<T extends string>({
   readonly onChange: (next: T | "") => void;
 }) {
   const options = optionKeys(labels);
+  const messages = useMessages();
   return (
     <Select
       value={value === "" ? UNSET : value}
@@ -317,7 +331,7 @@ export function OptionalSelect<T extends string>({
       <SelectTrigger size="compact" aria-label={ariaLabel}>
         <SelectValue>
           <span className={cn("truncate", value === "" && "text-muted-foreground")}>
-            {value === "" ? unsetLabel : labels[value]}
+            {value === "" ? unsetLabel : messages(labels[value])}
           </span>
         </SelectValue>
       </SelectTrigger>
@@ -326,8 +340,8 @@ export function OptionalSelect<T extends string>({
           <span className="text-muted-foreground">{unsetLabel}</span>
         </SelectItem>
         {options.map((option) => (
-          <SelectItem key={option} value={option} label={labels[option]}>
-            {labels[option]}
+          <SelectItem key={option} value={option} label={messages(labels[option])}>
+            {messages(labels[option])}
           </SelectItem>
         ))}
       </SelectPopup>
@@ -349,6 +363,7 @@ export function EnumSelect<T extends string>({
   readonly onChange: (next: T) => void;
 }) {
   const options = optionKeys(labels);
+  const messages = useMessages();
   return (
     <Select
       value={value}
@@ -359,13 +374,13 @@ export function EnumSelect<T extends string>({
     >
       <SelectTrigger size="compact" aria-label={ariaLabel}>
         <SelectValue>
-          <span className="truncate">{labels[value]}</span>
+          <span className="truncate">{messages(labels[value])}</span>
         </SelectValue>
       </SelectTrigger>
       <SelectPopup>
         {options.map((option) => (
-          <SelectItem key={option} value={option} label={labels[option]}>
-            {labels[option]}
+          <SelectItem key={option} value={option} label={messages(labels[option])}>
+            {messages(labels[option])}
           </SelectItem>
         ))}
       </SelectPopup>
@@ -394,6 +409,7 @@ export function StringListField({
   readonly mono?: boolean;
   readonly onChange: (next: ReadonlyArray<ClankerTextRow>) => void;
 }) {
+  const gt = useGT();
   return (
     <SubSection
       title={label}
@@ -401,14 +417,16 @@ export function StringListField({
       action={
         <AddRowButton
           label={addLabel}
-          ariaLabel={`Add ${itemLabel.toLowerCase()}`}
+          ariaLabel={gt("Add {item}", { item: itemLabel.toLowerCase() })}
           disabled={disabled}
           onClick={() => onChange([...rows, { rowId: nextClankerRowId(pathPrefix), value: "" }])}
         />
       }
     >
       {rows.length === 0 ? (
-        <p className="text-2xs text-muted-foreground/80">None.</p>
+        <p className="text-2xs text-muted-foreground/80">
+          <T>None.</T>
+        </p>
       ) : (
         <ul className="space-y-1.5">
           {rows.map((row, index) => (
@@ -427,7 +445,7 @@ export function StringListField({
               <Button
                 size="icon-xs"
                 variant="ghost"
-                aria-label={`Remove ${itemLabel} ${index + 1}`}
+                aria-label={gt("Remove {item} {index}", { item: itemLabel, index: index + 1 })}
                 disabled={disabled}
                 onClick={() => onChange(removeRow(rows, index))}
               >
@@ -462,6 +480,7 @@ export function KeyValueField({
   readonly disabled: boolean;
   readonly onChange: (next: ReadonlyArray<ClankerKeyValueRow>) => void;
 }) {
+  const gt = useGT();
   const keyCounts = new Map<string, number>();
   for (const row of rows) {
     if (row.key.trim() !== "") keyCounts.set(row.key, (keyCounts.get(row.key) ?? 0) + 1);
@@ -474,7 +493,10 @@ export function KeyValueField({
       action={
         <AddRowButton
           label={addLabel}
-          ariaLabel={`Add ${labelPrefix.toLowerCase()} ${label.toLowerCase()} entry`}
+          ariaLabel={gt("Add {prefix} {label} entry", {
+            prefix: labelPrefix.toLowerCase(),
+            label: label.toLowerCase(),
+          })}
           disabled={disabled}
           onClick={() =>
             onChange([...rows, { rowId: nextClankerRowId(pathPrefix), key: "", value: "" }])
@@ -483,7 +505,9 @@ export function KeyValueField({
       }
     >
       {rows.length === 0 ? (
-        <p className="text-2xs text-muted-foreground/80">None.</p>
+        <p className="text-2xs text-muted-foreground/80">
+          <T>None.</T>
+        </p>
       ) : (
         <ul className="space-y-1.5">
           {rows.map((row, index) => (
@@ -499,7 +523,9 @@ export function KeyValueField({
                   aria-invalid={isDuplicate(row.key) || undefined}
                   title={
                     isDuplicate(row.key)
-                      ? `Duplicate key "${row.key}": only the last entry is saved`
+                      ? gt('Duplicate key "{key}": only the last entry is saved', {
+                          key: row.key,
+                        })
                       : undefined
                   }
                   onChange={(event) =>
@@ -520,7 +546,11 @@ export function KeyValueField({
               <Button
                 size="icon-xs"
                 variant="ghost"
-                aria-label={`Remove ${labelPrefix.toLowerCase()} ${label.toLowerCase()} entry ${index + 1}`}
+                aria-label={gt("Remove {prefix} {label} entry {index}", {
+                  prefix: labelPrefix.toLowerCase(),
+                  label: label.toLowerCase(),
+                  index: index + 1,
+                })}
                 disabled={disabled}
                 onClick={() => onChange(removeRow(rows, index))}
               >
@@ -546,16 +576,19 @@ export function DependsOnField({
   readonly disabled: boolean;
   readonly onChange: (next: ReadonlyArray<string>) => void;
 }) {
+  const gt = useGT();
   const unknown = selected.filter((name) => !options.includes(name));
   const toggle = (name: string) =>
     onChange(
       selected.includes(name) ? selected.filter((entry) => entry !== name) : [...selected, name],
     );
   return (
-    <SubSection title="Depends on" count={selected.length}>
+    <SubSection title={gt("Depends on")} count={selected.length}>
       {options.length === 0 && unknown.length === 0 ? (
         <p className="text-2xs text-muted-foreground/80">
-          Name another step to depend on it. Steps with no dependencies run in the first wave.
+          <T>
+            Name another step to depend on it. Steps with no dependencies run in the first wave.
+          </T>
         </p>
       ) : (
         <div className="flex flex-wrap gap-1.5">
@@ -581,7 +614,7 @@ export function DependsOnField({
               variant="outline"
               aria-pressed
               disabled={disabled}
-              title={`No step named "${name}" in this workflow`}
+              title={gt('No step named "{name}" in this workflow', { name })}
               onClick={() => toggle(name)}
             >
               <span className="text-destructive-foreground">{name}</span>
@@ -622,7 +655,10 @@ function HookObjectFields({
           size="compact"
           font="mono"
           value={hook.kind === "cmd" ? hook.cmd : hook.fn}
-          placeholder={hook.kind === "cmd" ? "npm run lint" : "notifySlack"}
+          placeholder={
+            // oxlint-disable-next-line t3code/no-untranslated-copy -- example shell command
+            hook.kind === "cmd" ? "npm run lint" : "notifySlack"
+          }
           disabled={disabled}
           aria-label={hook.kind === "cmd" ? `${label} command` : `${label} function`}
           onChange={(event) =>
@@ -648,7 +684,10 @@ function HookObjectFields({
         <JsonRecordField
           value={hook.args}
           ariaLabel={`${label} args`}
-          placeholder='{"channel": "ops"}'
+          placeholder={
+            // oxlint-disable-next-line t3code/no-untranslated-copy -- example JSON
+            '{"channel": "ops"}'
+          }
           disabled={disabled}
           onChange={(args) => onChange({ ...hook, args })}
         />
@@ -673,9 +712,14 @@ function HookRow({
   readonly onChange: (next: ClankerHookDraft) => void;
   readonly onRemove: () => void;
 }) {
-  const label = `${labelPrefix} hook ${index + 1}`;
+  const gt = useGT();
+  const label = gt("{prefix} hook {index}", { prefix: labelPrefix, index: index + 1 });
   return (
-    <RowShell removeLabel={`Remove ${label.toLowerCase()}`} disabled={disabled} onRemove={onRemove}>
+    <RowShell
+      removeLabel={gt("Remove {hook}", { hook: label.toLowerCase() })}
+      disabled={disabled}
+      onRemove={onRemove}
+    >
       <HookObjectFields hook={hook} label={label} disabled={disabled} onChange={onChange} />
     </RowShell>
   );
@@ -695,15 +739,16 @@ export function RunField({
   readonly disabled: boolean;
   readonly onChange: (next: ClankerHookDraft | null) => void;
 }) {
-  const label = `${labelPrefix} run`;
+  const gt = useGT();
+  const label = gt("{prefix} run", { prefix: labelPrefix });
   return (
     <SubSection
-      title="Run"
+      title={gt("Run", { $context: "noun, the command or function block of a step" })}
       action={
         run === null ? (
           <AddRowButton
-            label="Add run"
-            ariaLabel={`Add ${label.toLowerCase()}`}
+            label={gt("Add run")}
+            ariaLabel={gt("Add {run}", { run: label.toLowerCase() })}
             disabled={disabled}
             onClick={() => onChange(emptyClankerHookDraft(nextClankerRowId(pathPrefix)))}
           />
@@ -711,7 +756,7 @@ export function RunField({
           <Button
             size="icon-xs"
             variant="ghost"
-            aria-label={`Remove ${label.toLowerCase()}`}
+            aria-label={gt("Remove {run}", { run: label.toLowerCase() })}
             disabled={disabled}
             onClick={() => onChange(null)}
           >
@@ -722,7 +767,7 @@ export function RunField({
     >
       {run === null ? (
         <p className="text-2xs text-muted-foreground/80">
-          No run block. The T3 Code runner reports run steps as unsupported.
+          <T>No run block. The T3 Code runner reports run steps as unsupported.</T>
         </p>
       ) : (
         <div className="space-y-2 rounded-lg border border-border/60 p-2">
@@ -751,6 +796,7 @@ export function HooksField({
   readonly disabled: boolean;
   readonly onChange: (next: ReadonlyArray<ClankerHookPhaseDraft>) => void;
 }) {
+  const gt = useGT();
   const phaseCounts = new Map<string, number>();
   for (const phase of phases) {
     if (phase.phase.trim() !== "") {
@@ -760,12 +806,12 @@ export function HooksField({
   const isDuplicate = (name: string) => name.trim() !== "" && (phaseCounts.get(name) ?? 0) > 1;
   return (
     <SubSection
-      title="Hooks"
+      title={gt("Hooks")}
       count={phases.length}
       action={
         <AddRowButton
-          label="Add phase"
-          ariaLabel={`Add ${labelPrefix.toLowerCase()} hook phase`}
+          label={gt("Add phase")}
+          ariaLabel={gt("Add {prefix} hook phase", { prefix: labelPrefix.toLowerCase() })}
           disabled={disabled}
           onClick={() => {
             // A fresh phase gets a name no other phase uses, so adding two
@@ -780,7 +826,9 @@ export function HooksField({
       }
     >
       {phases.length === 0 ? (
-        <p className="text-2xs text-muted-foreground/80">No hooks.</p>
+        <p className="text-2xs text-muted-foreground/80">
+          <T>No hooks.</T>
+        </p>
       ) : (
         <ul className="space-y-2">
           {phases.map((phase, phaseIndex) => (
@@ -793,11 +841,16 @@ export function HooksField({
                     value={phase.phase}
                     placeholder="before"
                     disabled={disabled}
-                    aria-label={`${labelPrefix} hook phase ${phaseIndex + 1}`}
+                    aria-label={gt("{prefix} hook phase {index}", {
+                      prefix: labelPrefix,
+                      index: phaseIndex + 1,
+                    })}
                     aria-invalid={isDuplicate(phase.phase) || undefined}
                     title={
                       isDuplicate(phase.phase)
-                        ? `Duplicate phase "${phase.phase}": hooks merge into one phase on save`
+                        ? gt('Duplicate phase "{phase}": hooks merge into one phase on save', {
+                            phase: phase.phase,
+                          })
                         : undefined
                     }
                     onChange={(event) =>
@@ -812,8 +865,11 @@ export function HooksField({
                 </div>
                 <span aria-hidden className="h-px min-w-2 flex-1 bg-border/60" />
                 <AddRowButton
-                  label="Add hook"
-                  ariaLabel={`Add ${labelPrefix.toLowerCase()} hook to phase ${phaseIndex + 1}`}
+                  label={gt("Add hook")}
+                  ariaLabel={gt("Add {prefix} hook to phase {index}", {
+                    prefix: labelPrefix.toLowerCase(),
+                    index: phaseIndex + 1,
+                  })}
                   disabled={disabled}
                   onClick={() =>
                     onChange(
@@ -830,7 +886,10 @@ export function HooksField({
                 <Button
                   size="icon-xs"
                   variant="ghost"
-                  aria-label={`Remove ${labelPrefix.toLowerCase()} hook phase ${phaseIndex + 1}`}
+                  aria-label={gt("Remove {prefix} hook phase {index}", {
+                    prefix: labelPrefix.toLowerCase(),
+                    index: phaseIndex + 1,
+                  })}
                   disabled={disabled}
                   onClick={() => onChange(removeRow(phases, phaseIndex))}
                 >
@@ -838,7 +897,9 @@ export function HooksField({
                 </Button>
               </div>
               {phase.hooks.length === 0 ? (
-                <p className="text-2xs text-muted-foreground/80">No hooks in this phase.</p>
+                <p className="text-2xs text-muted-foreground/80">
+                  <T>No hooks in this phase.</T>
+                </p>
               ) : (
                 <ul className="space-y-1.5">
                   {phase.hooks.map((hook, hookIndex) => (
@@ -887,7 +948,9 @@ export function PreservedKeysNote({
   if (keys.length === 0) return null;
   return (
     <p className="flex flex-wrap items-center gap-1 text-2xs text-muted-foreground/80">
-      <span>Kept from YAML:</span>
+      <span>
+        <T>Kept from YAML:</T>
+      </span>
       {keys.map((key) => (
         <Badge key={key} size="sm" variant="outline">
           <span className="font-mono">{key}</span>

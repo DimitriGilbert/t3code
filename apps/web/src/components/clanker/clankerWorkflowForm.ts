@@ -8,7 +8,10 @@ import type {
   ClankerOnFail,
   ClankerTemplateEngine,
 } from "@t3tools/clanker/format";
+import { msg } from "gt-react";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+
+import { m, type MessageResolver } from "~/i18n/messages";
 
 import { writeClankerWorkflowYaml } from "./clankerWorkflowYaml";
 
@@ -192,7 +195,7 @@ export const CLANKER_TEMPLATE_ENGINE_LABELS: Record<ClankerTemplateEngine, strin
 export const CLANKER_OUTPUT_FORMAT_LABELS: Record<ClankerOutputFormat, string> = {
   json: "JSON",
   markdown: "Markdown",
-  text: "Text",
+  text: msg("Text"),
 };
 
 export const CLANKER_QA_ON_FAIL_LABELS: Record<ClankerQaOnFail, string> = {
@@ -213,7 +216,7 @@ export const CLANKER_HOOK_KIND_LABELS: Record<ClankerHookKind, string> = {
 };
 
 export const CLANKER_PROMPT_KIND_LABELS: Record<ClankerPromptKind, string> = {
-  text: "Inline text",
+  text: msg("Inline text"),
   file: "Prompt file",
 };
 
@@ -703,7 +706,10 @@ function workflowDraft(value: unknown, path: string): ClankerWorkflowDraft {
  * cannot be represented as a workflow at all, so the editor can keep the user
  * in YAML mode instead of rewriting a file it misread.
  */
-export function parseClankerWorkflowDraft(content: string): ClankerDraftParse {
+export function parseClankerWorkflowDraft(
+  content: string,
+  resolve: MessageResolver = m,
+): ClankerDraftParse {
   let raw: unknown;
   try {
     raw = parseYaml(content);
@@ -713,38 +719,53 @@ export function parseClankerWorkflowDraft(content: string): ClankerDraftParse {
   if (raw === null || raw === undefined) {
     return { ok: true, draft: emptyClankerWorkflowDraft() };
   }
-  if (!isRecord(raw)) return { ok: false, error: "The workflow file must be a YAML object." };
+  if (!isRecord(raw)) {
+    return { ok: false, error: resolve(msg("The workflow file must be a YAML object.")) };
+  }
   const rawSteps = raw["steps"];
   if (rawSteps !== undefined && !Array.isArray(rawSteps)) {
-    return { ok: false, error: "`steps` must be a list of steps." };
+    return { ok: false, error: resolve(msg("`steps` must be a list of steps.")) };
   }
   const rawStepList = (rawSteps ?? []) as ReadonlyArray<unknown>;
   if (rawStepList.some((step) => !isRecord(step))) {
-    return { ok: false, error: "Every entry in `steps` must be an object." };
+    return { ok: false, error: resolve(msg("Every entry in `steps` must be an object.")) };
   }
   return { ok: true, draft: workflowDraft(raw, "") };
 }
 
-function parseJsonRecord(
-  text: string,
-):
+/**
+ * A failure is tagged so only the form's own copy reaches a resolver: ICU
+ * interpolation would read the quotes and braces in an engine diagnostic as
+ * syntax and rewrite it.
+ */
+type ClankerJsonRecordParse =
   | { readonly ok: true; readonly value: UnknownRecord }
-  | { readonly ok: false; readonly error: string } {
+  | { readonly ok: false; readonly kind: "engine"; readonly message: string }
+  | { readonly ok: false; readonly kind: "copy"; readonly message: string };
+
+function parseJsonRecord(text: string): ClankerJsonRecordParse {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch (cause) {
-    return { ok: false, error: cause instanceof Error ? cause.message : String(cause) };
+    return {
+      ok: false,
+      kind: "engine",
+      message: cause instanceof Error ? cause.message : String(cause),
+    };
   }
-  if (!isRecord(parsed)) return { ok: false, error: "Expected a JSON object." };
+  if (!isRecord(parsed)) {
+    return { ok: false, kind: "copy", message: msg("Expected a JSON object.") };
+  }
   return { ok: true, value: parsed };
 }
 
 /** Inline validation for a JSON object field; blank means the key is absent. */
-export function clankerJsonRecordError(text: string): string | null {
+export function clankerJsonRecordError(text: string, resolve: MessageResolver = m): string | null {
   if (text.trim() === "") return null;
   const parsed = parseJsonRecord(text);
-  return parsed.ok ? null : parsed.error;
+  if (parsed.ok) return null;
+  return parsed.kind === "copy" ? resolve(parsed.message) : parsed.message;
 }
 
 /**
@@ -763,8 +784,13 @@ function issuePath(prefix: string, key: string): string {
   return prefix === "" ? key : `${prefix}.${key}`;
 }
 
-function pushJsonIssue(issues: ClankerDraftIssue[], path: string, text: string): void {
-  const message = clankerJsonRecordError(text);
+function pushJsonIssue(
+  issues: ClankerDraftIssue[],
+  path: string,
+  text: string,
+  resolve: MessageResolver,
+): void {
+  const message = clankerJsonRecordError(text, resolve);
   if (message !== null) issues.push({ path, message });
 }
 
@@ -772,25 +798,35 @@ function collectHookPhaseIssues(
   issues: ClankerDraftIssue[],
   phases: ReadonlyArray<ClankerHookPhaseDraft>,
   prefix: string,
+  resolve: MessageResolver,
 ): void {
   phases.forEach((phase) => {
     phase.hooks.forEach((hook, index) => {
       if (hook.kind === "fn") {
-        pushJsonIssue(issues, `${prefix}.${phase.phase}[${index}].args`, hook.args);
+        pushJsonIssue(issues, `${prefix}.${phase.phase}[${index}].args`, hook.args, resolve);
       }
     });
   });
 }
 
-function collectQaIssues(issues: ClankerDraftIssue[], qa: ClankerQaDraft, prefix: string): void {
+function collectQaIssues(
+  issues: ClankerDraftIssue[],
+  qa: ClankerQaDraft,
+  prefix: string,
+  resolve: MessageResolver,
+): void {
   if (!qa.enabled) return;
   qa.checks.forEach((check, index) => {
-    if (check.kind === "fn") pushJsonIssue(issues, `${prefix}.checks[${index}].args`, check.args);
+    if (check.kind === "fn") {
+      pushJsonIssue(issues, `${prefix}.checks[${index}].args`, check.args, resolve);
+    }
   });
   qa.escalate.forEach((handler, index) => {
     const path = `${prefix}.escalate[${index}].ref`;
-    if (handler.refWorkflow !== null) collectWorkflowIssues(issues, handler.refWorkflow, path);
-    if (handler.refStep !== null) collectStepIssues(issues, handler.refStep, path);
+    if (handler.refWorkflow !== null) {
+      collectWorkflowIssues(issues, handler.refWorkflow, path, resolve);
+    }
+    if (handler.refStep !== null) collectStepIssues(issues, handler.refStep, path, resolve);
   });
 }
 
@@ -798,40 +834,49 @@ function collectStepIssues(
   issues: ClankerDraftIssue[],
   step: ClankerStepDraft,
   prefix: string,
+  resolve: MessageResolver,
 ): void {
   step.prompts.forEach((prompt, index) => {
-    pushJsonIssue(issues, `${prefix}.prompts[${index}].context`, prompt.context);
+    pushJsonIssue(issues, `${prefix}.prompts[${index}].context`, prompt.context, resolve);
   });
   step.conditions.forEach((row, index) => {
-    pushJsonIssue(issues, `${prefix}.conditions[${index}]`, row.text);
+    pushJsonIssue(issues, `${prefix}.conditions[${index}]`, row.text, resolve);
   });
   if (step.run !== null && step.run.kind === "fn") {
-    pushJsonIssue(issues, `${prefix}.run.args`, step.run.args);
+    pushJsonIssue(issues, `${prefix}.run.args`, step.run.args, resolve);
   }
-  collectHookPhaseIssues(issues, step.hooks, `${prefix}.hooks`);
-  collectQaIssues(issues, step.qa, `${prefix}.qa`);
-  if (step.subWorkflow !== null)
-    collectWorkflowIssues(issues, step.subWorkflow, `${prefix}.workflow`);
+  collectHookPhaseIssues(issues, step.hooks, `${prefix}.hooks`, resolve);
+  collectQaIssues(issues, step.qa, `${prefix}.qa`, resolve);
+  if (step.subWorkflow !== null) {
+    collectWorkflowIssues(issues, step.subWorkflow, `${prefix}.workflow`, resolve);
+  }
 }
 
 function collectWorkflowIssues(
   issues: ClankerDraftIssue[],
   draft: ClankerWorkflowDraft,
   prefix: string,
+  resolve: MessageResolver,
 ): void {
-  collectHookPhaseIssues(issues, draft.defaults.hooks, issuePath(prefix, "defaults.hooks"));
-  collectQaIssues(issues, draft.defaults.qa, issuePath(prefix, "defaults.qa"));
+  collectHookPhaseIssues(
+    issues,
+    draft.defaults.hooks,
+    issuePath(prefix, "defaults.hooks"),
+    resolve,
+  );
+  collectQaIssues(issues, draft.defaults.qa, issuePath(prefix, "defaults.qa"), resolve);
   draft.steps.forEach((step, index) => {
-    collectStepIssues(issues, step, issuePath(prefix, `steps[${index}]`));
+    collectStepIssues(issues, step, issuePath(prefix, `steps[${index}]`), resolve);
   });
 }
 
 /** Every JSON field the user left unparsable, anywhere in the draft. */
 export function clankerDraftJsonIssues(
   draft: ClankerWorkflowDraft,
+  resolve: MessageResolver = m,
 ): ReadonlyArray<ClankerDraftIssue> {
   const issues: ClankerDraftIssue[] = [];
-  collectWorkflowIssues(issues, draft, "");
+  collectWorkflowIssues(issues, draft, "", resolve);
   return issues;
 }
 

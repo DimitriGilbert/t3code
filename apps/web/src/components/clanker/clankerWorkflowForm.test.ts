@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 import { parse as parseYaml } from "yaml";
 
+import { m, type MessageResolver } from "~/i18n/messages";
+
 import {
   clankerDefaultsAreSet,
   clankerDependsOnOptions,
@@ -826,6 +828,25 @@ steps:
     expect(clankerJsonRecordError("[1]")).toBe("Expected a JSON object.");
     expect(clankerJsonRecordError("1")).toBe("Expected a JSON object.");
     expect(clankerJsonRecordError("{oops")).not.toBeNull();
+  });
+
+  it("shows the engine's parse error verbatim and resolves only its own message", () => {
+    const engineError = (text: string): string => {
+      try {
+        JSON.parse(text);
+      } catch (cause) {
+        return cause instanceof Error ? cause.message : String(cause);
+      }
+      throw new Error(`expected malformed JSON, got: ${text}`);
+    };
+    // Marked so resolved text is told apart from text passed through untouched.
+    const resolve = ((message: string) => `[${m(message)}]`) as MessageResolver;
+    const malformed = ["{oops", '{"a": 1,}', '{"a": }'];
+    const verbatim = malformed.map(engineError);
+
+    expect(malformed.map((text) => clankerJsonRecordError(text))).toEqual(verbatim);
+    expect(malformed.map((text) => clankerJsonRecordError(text, resolve))).toEqual(verbatim);
+    expect(clankerJsonRecordError("42", resolve)).toBe("[Expected a JSON object.]");
   });
 });
 

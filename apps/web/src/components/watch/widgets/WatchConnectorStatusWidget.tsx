@@ -12,6 +12,7 @@ import type {
   WatchWidget,
 } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
 import {
   CircleAlertIcon,
   EllipsisIcon,
@@ -36,6 +37,7 @@ import {
 import { toastManager } from "~/components/ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useNowMinute } from "~/hooks/useNowMinute";
+import { m, type MessageResolver } from "~/i18n/messages";
 import { readLocalApi } from "~/localApi";
 import { useOrchestrationCommand } from "~/state/use-orchestration-command";
 import { watchEnvironment } from "~/state/watch";
@@ -50,8 +52,8 @@ import { WatchWidgetEmpty, WatchWidgetRows } from "./shared";
  * (or another health field changes), so the rendered age can overstate the
  * real one by that much — the "~" keeps it from reading as a live timestamp.
  */
-function lastFetchLabel(lastFetchAt: string): string {
-  const relative = formatRelativeTime(lastFetchAt);
+function lastFetchLabel(lastFetchAt: string, resolve: MessageResolver): string {
+  const relative = formatRelativeTime(lastFetchAt, undefined, resolve);
   if (relative === null) return "unknown";
   return relative.suffix === null ? relative.value : `~${relative.value} ${relative.suffix}`;
 }
@@ -60,10 +62,10 @@ const HEALTH_BADGE: Record<
   WatchConnectorInstance["health"]["status"],
   { readonly label: string; readonly variant: "success" | "error" | "warning" | "outline" }
 > = {
-  healthy: { label: "Healthy", variant: "success" },
+  healthy: { label: msg("Healthy", { $context: "connector status" }), variant: "success" },
   unhealthy: { label: "Down", variant: "error" },
-  authExpired: { label: "Auth expired", variant: "error" },
-  unknown: { label: "Unknown", variant: "outline" },
+  authExpired: { label: msg("Auth expired"), variant: "error" },
+  unknown: { label: msg("Unknown", { $context: "connector status" }), variant: "outline" },
 };
 
 /**
@@ -84,14 +86,18 @@ function PendingRequestRow(props: {
       </span>
       {request.localUrl ? (
         <Badge size="sm" variant="warning">
-          local URL
+          <T>local URL</T>
         </Badge>
       ) : null}
       <Badge size="sm" variant="outline">
-        {request.kind === "install" ? "Install" : "Upgrade"}
+        {request.kind === "install" ? (
+          <T context="noun, kind of pending connector request">Install</T>
+        ) : (
+          <T context="noun, kind of pending connector request">Upgrade</T>
+        )}
       </Badge>
       <Button variant="outline" size="xs" onClick={() => props.onReview(request)}>
-        Review
+        <T>Review</T>
       </Button>
     </div>
   );
@@ -104,6 +110,8 @@ function ConnectorRow(props: {
   readonly versions: ReadonlyArray<WatchConnectorPack>;
 }) {
   const { instance } = props;
+  const gt = useGT();
+  const messages = useMessages();
   const setInstanceConfig = useOrchestrationCommand(watchEnvironment.setConnectorInstanceConfig, {
     reportFailure: false,
   });
@@ -133,7 +141,8 @@ function ConnectorRow(props: {
   const missingSecrets = declaredSecrets.filter(
     (key) => !instance.configuredSecretKeys.includes(key),
   );
-  const lastFetch = health.lastFetchAt === null ? null : lastFetchLabel(health.lastFetchAt);
+  const lastFetch =
+    health.lastFetchAt === null ? null : lastFetchLabel(health.lastFetchAt, messages);
   const rollback = health.lastRollback;
 
   const reportFailure = (result: AtomCommandResult<unknown, unknown>, title: string) => {
@@ -142,7 +151,8 @@ function ConnectorRow(props: {
     toastManager.add({
       type: "error",
       title,
-      description: failure instanceof Error ? failure.message : "The connector request failed.",
+      description:
+        failure instanceof Error ? failure.message : m(msg("The connector request failed.")),
     });
   };
 
@@ -168,10 +178,10 @@ function ConnectorRow(props: {
     reportFailure(
       result,
       intent === "secrets"
-        ? "Could not update secrets"
+        ? m(msg("Could not update secrets"))
         : intent === "config"
-          ? "Could not save config"
-          : "Could not reconnect",
+          ? m(msg("Could not save config"))
+          : m(msg("Could not reconnect")),
     );
   };
 
@@ -180,7 +190,7 @@ function ConnectorRow(props: {
     void rollbackConnector({
       environmentId: props.environmentId,
       input: { instanceId: instance.id, schemaVersion },
-    }).then((result) => reportFailure(result, "Could not roll back"));
+    }).then((result) => reportFailure(result, m(msg("Could not roll back"))));
   };
 
   // Uninstall is pack-level and soft: it archives the pack and every instance
@@ -189,7 +199,12 @@ function ConnectorRow(props: {
   const runUninstall = () => {
     void readLocalApi()
       ?.dialogs.confirm(
-        `Uninstall "${instance.name ?? instance.packId}"?\nPolling stops and bound widgets degrade to placeholders. Config and secrets are retained.`,
+        [
+          gt('Uninstall "{name}"?', { name: instance.name ?? instance.packId }),
+          gt(
+            "Polling stops and bound widgets degrade to placeholders. Config and secrets are retained.",
+          ),
+        ].join("\n"),
         { variant: "destructive" },
       )
       .then((confirmed) => {
@@ -197,7 +212,7 @@ function ConnectorRow(props: {
         void uninstallConnector({
           environmentId: props.environmentId,
           input: { packId: instance.packId },
-        }).then((result) => reportFailure(result, "Could not uninstall"));
+        }).then((result) => reportFailure(result, m(msg("Could not uninstall"))));
       });
   };
 
@@ -208,7 +223,7 @@ function ConnectorRow(props: {
           {instance.name ?? instance.packId}
         </span>
         <Badge size="sm" variant={presentation.variant}>
-          {presentation.label}
+          {messages(presentation.label)}
         </Badge>
         {missingSecrets.length > 0 || declaredSecrets.length === 0 ? null : (
           <Badge size="sm" variant="outline">
@@ -219,7 +234,7 @@ function ConnectorRow(props: {
         {missingSecrets.length > 0 ? (
           <Badge size="sm" variant="warning">
             <KeyRoundIcon className="size-2.5" />
-            Missing secrets
+            <T>Missing secrets</T>
           </Badge>
         ) : null}
         {declaredSecrets.length > 0 ? (
@@ -229,14 +244,18 @@ function ConnectorRow(props: {
                 <Button
                   variant="ghost"
                   size="icon-tiny"
-                  aria-label={`Update secrets for ${instance.name ?? instance.packId}`}
+                  aria-label={gt("Update secrets for {name}", {
+                    name: instance.name ?? instance.packId,
+                  })}
                   onClick={() => setSecretsOpen(true)}
                 />
               }
             >
               <KeyRoundIcon />
             </TooltipTrigger>
-            <TooltipPopup>Update secrets</TooltipPopup>
+            <TooltipPopup>
+              <T>Update secrets</T>
+            </TooltipPopup>
           </Tooltip>
         ) : null}
         {error !== null ? (
@@ -247,14 +266,16 @@ function ConnectorRow(props: {
                   variant="ghost"
                   size="icon-tiny"
                   disabled={busy}
-                  aria-label={`Reconnect ${instance.name ?? instance.packId}`}
+                  aria-label={gt("Reconnect {name}", { name: instance.name ?? instance.packId })}
                   onClick={() => void run("reconnect")}
                 />
               }
             >
               <RefreshCwIcon />
             </TooltipTrigger>
-            <TooltipPopup>Reconnect. Restart the poll</TooltipPopup>
+            <TooltipPopup>
+              <T>Reconnect. Restart the poll</T>
+            </TooltipPopup>
           </Tooltip>
         ) : null}
         <Menu>
@@ -263,18 +284,20 @@ function ConnectorRow(props: {
               <Button
                 variant="ghost"
                 size="icon-tiny"
-                aria-label={`Actions for ${instance.name ?? instance.packId}`}
+                aria-label={gt("Actions for {name}", { name: instance.name ?? instance.packId })}
               />
             }
           >
             <EllipsisIcon />
           </MenuTrigger>
           <MenuPopup align="end">
-            <MenuItem onClick={() => setConfigOpen(true)}>Edit config</MenuItem>
+            <MenuItem onClick={() => setConfigOpen(true)}>
+              <T>Edit config</T>
+            </MenuItem>
             <MenuSub>
               <MenuSubTrigger disabled={rollbackTargets.length === 0}>
                 <RotateCcwIcon />
-                Roll back to
+                <T>Roll back to</T>
               </MenuSubTrigger>
               <MenuSubPopup>
                 {rollbackTargets.map((version) => (
@@ -282,14 +305,17 @@ function ConnectorRow(props: {
                     key={version.schemaVersion}
                     onClick={() => runRollback(version.schemaVersion)}
                   >
-                    v{version.schemaVersion}, approved {formatRelativeTimeLabel(version.approvedAt)}
+                    <T>
+                      v<Var>{version.schemaVersion}</Var>, approved{" "}
+                      <Var>{formatRelativeTimeLabel(version.approvedAt, undefined, messages)}</Var>
+                    </T>
                   </MenuItem>
                 ))}
               </MenuSubPopup>
             </MenuSub>
             <MenuSeparator />
             <MenuItem variant="destructive" onClick={runUninstall}>
-              Uninstall
+              <T>Uninstall</T>
             </MenuItem>
           </MenuPopup>
         </Menu>
@@ -300,7 +326,9 @@ function ConnectorRow(props: {
         <span className="shrink-0">v{instance.schemaVersion}</span>
         <span className="shrink-0">·</span>
         <span className="shrink-0">
-          {lastFetch === null ? "never fetched" : `last fetch ${lastFetch}`}
+          {lastFetch === null
+            ? gt("never fetched")
+            : gt("last fetch {label}", { label: lastFetch })}
         </span>
       </div>
       {health.lastError !== null ? (
@@ -309,8 +337,12 @@ function ConnectorRow(props: {
       {rollback !== undefined ? (
         <p className="flex items-center gap-1 text-2xs text-muted-foreground">
           <RotateCcwIcon className="size-3 shrink-0" />
-          Rolled back v{rollback.fromSchemaVersion} → v{rollback.toSchemaVersion},{" "}
-          {formatRelativeTimeLabel(rollback.at)}
+          <T>
+            Rolled back v<Var>{rollback.fromSchemaVersion}</Var> → v
+            <Var>{rollback.toSchemaVersion}</Var>
+            {", "}
+            <Var>{formatRelativeTimeLabel(rollback.at, undefined, messages)}</Var>
+          </T>
         </p>
       ) : null}
       {secretsOpen ? (
@@ -359,6 +391,7 @@ export function WatchConnectorStatusWidget(props: {
   /** Opens the install/upgrade confirm dialog for a pending request. */
   readonly onReviewInstallRequest: (request: WatchConnectorInstallRequest) => void;
 }) {
+  const gt = useGT();
   useNowMinute();
   const versionsByPackId = (() => {
     const map = new Map<string, Array<WatchConnectorPack>>();
@@ -376,11 +409,11 @@ export function WatchConnectorStatusWidget(props: {
   if (live.length === 0 && pending.length === 0) {
     // Pending is not "none installed" — the query has to settle before the
     // empty state is honest.
-    if (!props.connectorsReady) return <WatchWidgetEmpty text="Loading connectors…" />;
+    if (!props.connectorsReady) return <WatchWidgetEmpty text={gt("Loading connectors…")} />;
     if (props.connectorsError !== null) {
-      return <WatchWidgetEmpty text="Could not load connectors" />;
+      return <WatchWidgetEmpty text={gt("Could not load connectors")} />;
     }
-    return <WatchWidgetEmpty text="No connectors installed" />;
+    return <WatchWidgetEmpty text={gt("No connectors installed")} />;
   }
   return (
     <WatchWidgetRows>

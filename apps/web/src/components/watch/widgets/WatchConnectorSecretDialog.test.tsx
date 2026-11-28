@@ -12,6 +12,17 @@ const state = vi.hoisted(() => ({
   close: vi.fn(),
 }));
 
+vi.mock("gt-react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("gt-react")>()),
+  useGT:
+    () =>
+    (text: string, values: Record<string, unknown> = {}) =>
+      text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key])),
+  useMessages: () => (text: string) => text,
+  T: ({ children }: { children: ReactNode }) => children,
+  Var: ({ children }: { children: ReactNode }) => children,
+}));
+
 vi.mock("~/components/ui/dialog", () => ({
   Dialog: ({ open, children }: { open: boolean; children?: ReactNode }) => (open ? children : null),
   DialogPopup: ({ children }: { children?: ReactNode }) => children,

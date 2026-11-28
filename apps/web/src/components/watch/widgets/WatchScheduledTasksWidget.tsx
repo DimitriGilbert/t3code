@@ -6,6 +6,7 @@ import {
   watchWidgetSettingNumber,
 } from "@t3tools/client-runtime/state/watch-widgets";
 import type { EnvironmentId, ProjectId, ScheduledTask, WatchWidget } from "@t3tools/contracts";
+import { msg, useGT, useMessages } from "gt-react";
 
 import { Badge } from "~/components/ui/badge";
 import { useNowMinute } from "~/hooks/useNowMinute";
@@ -19,9 +20,9 @@ const STATUS_BADGE: Record<
   { readonly label: string; readonly variant: "success" | "error" | "info" | "outline" } | null
 > = {
   never: null,
-  running: { label: "Running", variant: "info" },
-  succeeded: { label: "Succeeded", variant: "success" },
-  failed: { label: "Failed", variant: "error" },
+  running: { label: msg("Running", { $context: "scheduled task run status" }), variant: "info" },
+  succeeded: { label: msg("Succeeded"), variant: "success" },
+  failed: { label: msg("Failed", { $context: "scheduled task run status" }), variant: "error" },
 };
 
 /**
@@ -37,6 +38,8 @@ export function WatchScheduledTasksWidget(props: {
   readonly showProjectBadge: boolean;
 }) {
   const router = useRouter();
+  const gt = useGT();
+  const messages = useMessages();
   const nowIso = useNowMinute();
   const maxItems = watchWidgetSettingNumber(props.widget, "maxItems", 8, { min: 1, max: 20 });
   const tasksQuery = useEnvironmentQuery(
@@ -47,7 +50,9 @@ export function WatchScheduledTasksWidget(props: {
     return (
       <WatchWidgetEmpty
         text={
-          tasksQuery.error !== null ? "Could not load scheduled tasks" : "Loading scheduled tasks…"
+          tasksQuery.error !== null
+            ? gt("Could not load scheduled tasks")
+            : gt("Loading scheduled tasks…")
         }
       />
     );
@@ -57,7 +62,7 @@ export function WatchScheduledTasksWidget(props: {
     maxItems,
   });
   if (items.length === 0) {
-    return <WatchWidgetEmpty text="No scheduled tasks" />;
+    return <WatchWidgetEmpty text={gt("No scheduled tasks")} />;
   }
   // Minute-granularity ticks keep the "In 5m" countdowns honest without polling.
   const nowMs = Date.parse(`${nowIso}:00.000Z`);
@@ -83,14 +88,14 @@ export function WatchScheduledTasksWidget(props: {
                   </span>
                 ) : null}
                 <span className="shrink-0 text-2xs text-muted-foreground">
-                  {watchScheduledTaskScheduleLabel(task.schedule)}
+                  {watchScheduledTaskScheduleLabel(task.schedule, messages)}
                 </span>
                 <span className="shrink-0 text-2xs text-muted-foreground">
-                  {watchScheduledTaskTimingLabel(task, nowMs)}
+                  {watchScheduledTaskTimingLabel(task, nowMs, messages)}
                 </span>
                 {status !== null && (
                   <Badge size="sm" variant={status.variant}>
-                    {status.label}
+                    {messages(status.label)}
                   </Badge>
                 )}
                 {task.lastRunError !== null && (

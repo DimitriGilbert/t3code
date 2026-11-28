@@ -10,6 +10,7 @@ import {
 } from "@t3tools/client-runtime/state/watch-widgets";
 import type { EnvironmentId, ProjectId, ScopedThreadRef, WatchWidget } from "@t3tools/contracts";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
+import { msg, T, useGT, useMessages } from "gt-react";
 import {
   CircleCheckIcon,
   ClockIcon,
@@ -45,12 +46,12 @@ const REASON_PRESENTATION: Record<
   WatchAttentionReason,
   { readonly label: string; readonly badge: "error" | "warning" | "info" }
 > = {
-  failed: { label: "Failed", badge: "error" },
-  approval: { label: "Needs approval", badge: "warning" },
-  input: { label: "Awaiting input", badge: "warning" },
-  plan: { label: "Plan ready", badge: "info" },
-  unread: { label: "Unread", badge: "info" },
-  stale: { label: "Stale", badge: "warning" },
+  failed: { label: msg("Failed", { $context: "thread status" }), badge: "error" },
+  approval: { label: msg("Needs approval"), badge: "warning" },
+  input: { label: msg("Awaiting input"), badge: "warning" },
+  plan: { label: msg("Plan ready"), badge: "info" },
+  unread: { label: msg("Unread", { $context: "thread status" }), badge: "info" },
+  stale: { label: msg("Stale", { $context: "thread status" }), badge: "warning" },
 };
 
 const REASON_ICON: Record<WatchAttentionReason, typeof TriangleAlertIcon> = {
@@ -67,6 +68,7 @@ function SnoozeMenu(props: {
   readonly timestampFormat: TimestampFormat;
   readonly onSnooze: (until: string) => void;
 }) {
+  const gt = useGT();
   const [open, setOpen] = useState(false);
   const [presets, setPresets] = useState<ReturnType<typeof resolveSnoozePresets>>([]);
   // Presets resolve at open time so "In 1 hour" is relative to the click.
@@ -88,7 +90,7 @@ function SnoozeMenu(props: {
                 <Button
                   variant="ghost"
                   size="icon-tiny"
-                  aria-label="Snooze thread"
+                  aria-label={gt("Snooze thread")}
                   onClick={(event) => event.stopPropagation()}
                 />
               }
@@ -97,7 +99,9 @@ function SnoozeMenu(props: {
         >
           <ClockIcon />
         </TooltipTrigger>
-        <TooltipPopup>Snooze thread</TooltipPopup>
+        <TooltipPopup>
+          <T>Snooze thread</T>
+        </TooltipPopup>
       </Tooltip>
       <MenuPopup side="bottom" align="end">
         {presets.map((preset) => (
@@ -120,7 +124,7 @@ function SnoozeMenu(props: {
             if (choice) props.onSnooze(choice.snoozedUntil);
           }}
         >
-          Custom…
+          <T>Custom…</T>
         </MenuItem>
       </MenuPopup>
     </Menu>
@@ -140,9 +144,11 @@ function AttentionRow(props: {
   readonly onUnsnooze: (ref: ScopedThreadRef) => void;
 }) {
   const { item } = props;
+  const gt = useGT();
+  const messages = useMessages();
   const thread = item.thread;
   const threadRef = scopeThreadRef(props.environmentId, thread.id);
-  const relative = formatRelativeTimeLabel(thread.updatedAt);
+  const relative = formatRelativeTimeLabel(thread.updatedAt, undefined, messages);
 
   return (
     <WatchWidgetRow
@@ -162,7 +168,7 @@ function AttentionRow(props: {
             return (
               <Badge key={reason} size="sm" variant={presentation.badge}>
                 <ReasonIcon className="size-2.5" />
-                {presentation.label}
+                {messages(presentation.label)}
               </Badge>
             );
           })}
@@ -179,7 +185,7 @@ function AttentionRow(props: {
                 <Button
                   variant="ghost"
                   size="icon-tiny"
-                  aria-label={`Unsnooze ${thread.title}`}
+                  aria-label={gt("Unsnooze {title}", { title: thread.title })}
                   onClick={(event) => {
                     event.stopPropagation();
                     props.onUnsnooze(threadRef);
@@ -189,7 +195,9 @@ function AttentionRow(props: {
             >
               <TimerOffIcon />
             </TooltipTrigger>
-            <TooltipPopup>Bring back to attention</TooltipPopup>
+            <TooltipPopup>
+              <T>Bring back to attention</T>
+            </TooltipPopup>
           </Tooltip>
         ) : props.snoozeSupported && props.canSnoozeThread ? (
           <SnoozeMenu
@@ -218,6 +226,7 @@ export function WatchNeedsAttentionWidget(props: {
   readonly showProjectBadge: boolean;
   readonly onOpenThread: (ref: ScopedThreadRef) => void;
 }) {
+  const gt = useGT();
   const nowIso = useNowMinute();
   const settings = useEnvironmentSettings(props.environmentId);
   const maxItems = watchWidgetSettingNumber(props.widget, "maxItems", 8, { min: 1, max: 20 });
@@ -238,7 +247,7 @@ export function WatchNeedsAttentionWidget(props: {
   const onUnsnooze = (ref: ScopedThreadRef) => void unsnoozeThread(ref);
 
   if (visible.length === 0) {
-    return <WatchWidgetEmpty text="Nothing needs attention" />;
+    return <WatchWidgetEmpty text={gt("Nothing needs attention")} />;
   }
   return (
     <WatchWidgetRows>

@@ -1,4 +1,5 @@
 import type { WatchConnectorInstance, WatchConnectorPackManifest } from "@t3tools/contracts";
+import { T, Var } from "gt-react";
 import { useState } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -159,14 +160,20 @@ export function WatchConnectorConfigDialog(props: {
     <Dialog open onOpenChange={(open) => (open ? undefined : props.onClose())}>
       <DialogPopup>
         <DialogHeader>
-          <DialogTitle>Edit config</DialogTitle>
+          <DialogTitle>
+            <T>Edit config</T>
+          </DialogTitle>
           <DialogDescription>
-            {instance.name ?? instance.packId}. Saving restarts the connector.
+            <T>
+              <Var>{instance.name ?? instance.packId}</Var>. Saving restarts the connector.
+            </T>
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
           {fields.length === 0 ? (
-            <p className="text-xs text-muted-foreground">This pack declares no config fields.</p>
+            <p className="text-xs text-muted-foreground">
+              <T>This pack declares no config fields.</T>
+            </p>
           ) : (
             fields.map((field) => {
               const id = `watch-connector-config-${instance.id}-${field.key}`;
@@ -206,10 +213,10 @@ export function WatchConnectorConfigDialog(props: {
         </DialogPanel>
         <DialogFooter>
           <Button variant="outline" size="sm" onClick={props.onClose}>
-            Cancel
+            <T>Cancel</T>
           </Button>
           <Button size="sm" disabled={!dirty || fields.length === 0} onClick={handleSubmit}>
-            Save
+            <T>Save</T>
           </Button>
         </DialogFooter>
       </DialogPopup>

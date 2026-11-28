@@ -1,4 +1,5 @@
 import type { WatchConnectorInstance } from "@t3tools/contracts";
+import { T, useGT, Var } from "gt-react";
 import { useState } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -28,6 +29,7 @@ export function WatchConnectorSecretDialog(props: {
   ) => void;
   readonly onClose: () => void;
 }) {
+  const gt = useGT();
   const [values, setValues] = useState<Record<string, string>>({});
   const [cleared, setCleared] = useState<ReadonlySet<string>>(new Set());
   const pending =
@@ -45,9 +47,14 @@ export function WatchConnectorSecretDialog(props: {
     <Dialog open onOpenChange={(open) => (open ? undefined : props.onClose())}>
       <DialogPopup>
         <DialogHeader>
-          <DialogTitle>Update secrets</DialogTitle>
+          <DialogTitle>
+            <T>Update secrets</T>
+          </DialogTitle>
           <DialogDescription>
-            {props.instance.name ?? props.instance.packId}, stored on the server, never shown here.
+            <T>
+              <Var>{props.instance.name ?? props.instance.packId}</Var>, stored on the server, never
+              shown here.
+            </T>
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
@@ -62,9 +69,11 @@ export function WatchConnectorSecretDialog(props: {
                     {configured ? (
                       <span className="text-muted-foreground">
                         {" "}
-                        {markedForClear
-                          ? "(set; will be removed)"
-                          : "(set; enter a new value to replace)"}
+                        {markedForClear ? (
+                          <T>(set; will be removed)</T>
+                        ) : (
+                          <T>(set; enter a new value to replace)</T>
+                        )}
                       </span>
                     ) : null}
                   </Label>
@@ -74,11 +83,17 @@ export function WatchConnectorSecretDialog(props: {
                       variant="ghost-muted"
                       size="xs"
                       aria-label={
-                        markedForClear ? `Keep stored secret ${key}` : `Clear stored secret ${key}`
+                        markedForClear
+                          ? gt("Keep stored secret {key}", { key })
+                          : gt("Clear stored secret {key}", { key })
                       }
                       onClick={() => toggleClear(key)}
                     >
-                      {markedForClear ? "Undo" : "Clear"}
+                      {markedForClear ? (
+                        <T>Undo</T>
+                      ) : (
+                        <T context="verb, removes the stored value">Clear</T>
+                      )}
                     </Button>
                   ) : null}
                 </div>
@@ -98,7 +113,7 @@ export function WatchConnectorSecretDialog(props: {
         </DialogPanel>
         <DialogFooter>
           <Button variant="outline" size="sm" onClick={props.onClose}>
-            Cancel
+            <T>Cancel</T>
           </Button>
           <Button
             size="sm"
@@ -118,7 +133,7 @@ export function WatchConnectorSecretDialog(props: {
               props.onSubmit(secrets, clearSecretKeys);
             }}
           >
-            Save secrets
+            <T>Save secrets</T>
           </Button>
         </DialogFooter>
       </DialogPopup>

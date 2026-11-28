@@ -8,6 +8,7 @@ import {
   type WatchSubagentRunStatus,
 } from "@t3tools/client-runtime/state/watch-widgets";
 import type { EnvironmentId, ProjectId, ScopedThreadRef, WatchWidget } from "@t3tools/contracts";
+import { msg, T, useGT, useMessages } from "gt-react";
 import { ArrowUpLeftIcon } from "lucide-react";
 
 import { Badge } from "~/components/ui/badge";
@@ -23,11 +24,11 @@ const STATUS_BADGE: Record<
   WatchSubagentRunStatus,
   { readonly label: string; readonly variant: "info" | "warning" | "success" | "error" | "outline" }
 > = {
-  running: { label: "Running", variant: "info" },
-  waiting: { label: "Waiting", variant: "warning" },
-  completed: { label: "Done", variant: "success" },
-  failed: { label: "Failed", variant: "error" },
-  stopped: { label: "Stopped", variant: "outline" },
+  running: { label: msg("Running", { $context: "subagent status" }), variant: "info" },
+  waiting: { label: msg("Waiting", { $context: "subagent status" }), variant: "warning" },
+  completed: { label: msg("Done", { $context: "subagent status" }), variant: "success" },
+  failed: { label: msg("Failed", { $context: "subagent status" }), variant: "error" },
+  stopped: { label: msg("Stopped", { $context: "subagent status" }), variant: "outline" },
 };
 
 /**
@@ -45,6 +46,8 @@ function SubagentRunRow(props: {
   readonly withDetail: boolean;
   readonly onOpen: (ref: ScopedThreadRef) => void;
 }) {
+  const gt = useGT();
+  const messages = useMessages();
   const { item } = props;
   const parentRef =
     item.parentThread === null ? null : scopeThreadRef(props.environmentId, item.parentThread.id);
@@ -69,7 +72,7 @@ function SubagentRunRow(props: {
 
   const target = item.thread ?? item.parentThread;
   const status = STATUS_BADGE[item.status];
-  const relative = formatRelativeTimeLabel(item.completedAt ?? item.updatedAt);
+  const relative = formatRelativeTimeLabel(item.completedAt ?? item.updatedAt, undefined, messages);
 
   return (
     <WatchWidgetRow
@@ -85,7 +88,7 @@ function SubagentRunRow(props: {
             </span>
           )}
           <Badge size="sm" variant={status.variant}>
-            {status.label}
+            {messages(status.label)}
           </Badge>
           {workflowLabel !== null && (
             <span className="shrink-0 truncate text-2xs text-muted-foreground">
@@ -114,7 +117,9 @@ function SubagentRunRow(props: {
                 <Button
                   variant="ghost"
                   size="icon-tiny"
-                  aria-label={`Open parent thread ${item.parentThread.title}`}
+                  aria-label={gt("Open parent thread {title}", {
+                    title: item.parentThread.title,
+                  })}
                   onClick={(event) => {
                     event.stopPropagation();
                     if (item.parentThread !== null) {
@@ -126,7 +131,9 @@ function SubagentRunRow(props: {
             >
               <ArrowUpLeftIcon />
             </TooltipTrigger>
-            <TooltipPopup>Open parent thread</TooltipPopup>
+            <TooltipPopup>
+              <T>Open parent thread</T>
+            </TooltipPopup>
           </Tooltip>
         ) : undefined
       }
@@ -149,15 +156,18 @@ export function WatchSubagentRunsWidget(props: {
   readonly showProjectBadge: boolean;
   readonly onOpenThread: (ref: ScopedThreadRef) => void;
 }) {
+  const gt = useGT();
+  const messages = useMessages();
   useNowMinute();
   const maxItems = watchWidgetSettingNumber(props.widget, "maxItems", 8, { min: 1, max: 20 });
-  const items = watchSubagentRunItems(props.threads, {
-    projectId: props.projectId,
-    maxItems,
-  });
+  const items = watchSubagentRunItems(
+    props.threads,
+    { projectId: props.projectId, maxItems },
+    messages,
+  );
 
   if (items.length === 0) {
-    return <WatchWidgetEmpty text="No subagent runs" />;
+    return <WatchWidgetEmpty text={gt("No subagent runs")} />;
   }
   return (
     <WatchWidgetRows>

@@ -9,6 +9,7 @@ import {
 } from "@t3tools/client-runtime/state/watch-widgets";
 import type { EnvironmentId, ProjectId, ScopedThreadRef, WatchWidget } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
+import { msg, T, useGT, useMessages } from "gt-react";
 import {
   CircleCheckIcon,
   MessageCircleQuestionIcon,
@@ -22,6 +23,7 @@ import { Button } from "~/components/ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { toastManager } from "~/components/ui/toast";
 import { useNowMinute } from "~/hooks/useNowMinute";
+import { m } from "~/i18n/messages";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useOrchestrationCommand } from "~/state/use-orchestration-command";
 import { threadEnvironment } from "~/state/threads";
@@ -32,10 +34,10 @@ const KIND_PRESENTATION: Record<
   WatchActiveWorkKind,
   { readonly label: string; readonly badge: "info" | "warning" | "success" | "error" }
 > = {
-  "awaiting-input": { label: "Awaiting input", badge: "warning" },
-  "awaiting-approval": { label: "Needs approval", badge: "warning" },
-  "plan-ready": { label: "Plan ready", badge: "info" },
-  running: { label: "Running", badge: "info" },
+  "awaiting-input": { label: msg("Awaiting input"), badge: "warning" },
+  "awaiting-approval": { label: msg("Needs approval"), badge: "warning" },
+  "plan-ready": { label: msg("Plan ready"), badge: "info" },
+  running: { label: msg("Running", { $context: "thread status" }), badge: "info" },
 };
 
 const KIND_ICON: Record<WatchActiveWorkKind, typeof SquareIcon> = {
@@ -55,6 +57,8 @@ function ActiveWorkRow(props: {
   readonly onOpen: (ref: ScopedThreadRef) => void;
 }) {
   const { thread } = props;
+  const gt = useGT();
+  const messages = useMessages();
   const interruptTurn = useOrchestrationCommand(threadEnvironment.interruptTurn, {
     reportFailure: false,
   });
@@ -71,8 +75,9 @@ function ActiveWorkRow(props: {
       const error = squashAtomCommandFailure(result);
       toastManager.add({
         type: "error",
-        title: "Could not stop the thread",
-        description: error instanceof Error ? error.message : "The interrupt request failed.",
+        title: m(msg("Could not stop the thread")),
+        description:
+          error instanceof Error ? error.message : m(msg("The interrupt request failed.")),
       });
     }
   };
@@ -90,7 +95,7 @@ function ActiveWorkRow(props: {
           )}
           <Badge size="sm" variant={presentation.badge}>
             <KindIcon className="size-2.5" />
-            {presentation.label}
+            {messages(presentation.label)}
           </Badge>
           <WatchElapsed startedAt={props.startedAt} />
         </>
@@ -103,7 +108,7 @@ function ActiveWorkRow(props: {
                 <Button
                   variant="ghost-destructive"
                   size="icon-tiny"
-                  aria-label={`Stop ${thread.title}`}
+                  aria-label={gt("Stop {title}", { title: thread.title })}
                   onClick={(event) => {
                     event.stopPropagation();
                     void onStop();
@@ -113,7 +118,9 @@ function ActiveWorkRow(props: {
             >
               <OctagonXIcon />
             </TooltipTrigger>
-            <TooltipPopup>Stop the active run</TooltipPopup>
+            <TooltipPopup>
+              <T>Stop the active run</T>
+            </TooltipPopup>
           </Tooltip>
         ) : undefined
       }
@@ -135,6 +142,7 @@ export function WatchActiveWorkWidget(props: {
   readonly showProjectBadge: boolean;
   readonly onOpenThread: (ref: ScopedThreadRef) => void;
 }) {
+  const gt = useGT();
   // Tick the minute clock so elapsed/wait labels stay honest without polling.
   useNowMinute();
   const maxItems = watchWidgetSettingNumber(props.widget, "maxItems", 8, { min: 1, max: 20 });
@@ -145,7 +153,7 @@ export function WatchActiveWorkWidget(props: {
   });
 
   if (items.length === 0) {
-    return <WatchWidgetEmpty text="No active work" />;
+    return <WatchWidgetEmpty text={gt("No active work")} />;
   }
   return (
     <WatchWidgetRows>

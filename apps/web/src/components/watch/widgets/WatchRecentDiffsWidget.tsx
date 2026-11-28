@@ -7,6 +7,7 @@ import {
 } from "@t3tools/client-runtime/state/watch-widgets";
 import type { EnvironmentId, ProjectId, ScopedThreadRef, WatchWidget } from "@t3tools/contracts";
 import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
+import { useGT, useMessages } from "gt-react";
 import { FileDiffIcon } from "lucide-react";
 
 import { useDiffPanelStore } from "~/diffPanelStore";
@@ -31,6 +32,7 @@ function RecentDiffRow(props: {
   readonly withDetail: boolean;
   readonly onOpen: (ref: ScopedThreadRef) => void;
 }) {
+  const messages = useMessages();
   const threadRef = scopeThreadRef(props.environmentId, props.thread.id);
   const detail = useThreadProjection(props.withDetail ? threadRef : null);
   const latestCheckpoint = (() => {
@@ -66,6 +68,8 @@ function RecentDiffRow(props: {
 
   const relative = formatRelativeTimeLabel(
     props.thread.latestRun?.completedAt ?? props.thread.updatedAt,
+    undefined,
+    messages,
   );
 
   return (
@@ -111,6 +115,7 @@ export function WatchRecentDiffsWidget(props: {
   readonly showProjectBadge: boolean;
   readonly onOpenThread: (ref: ScopedThreadRef) => void;
 }) {
+  const gt = useGT();
   useNowMinute();
   const maxItems = watchWidgetSettingNumber(props.widget, "maxItems", 8, { min: 1, max: 20 });
   const items = watchRecentActivityThreads(props.threads, {
@@ -119,7 +124,7 @@ export function WatchRecentDiffsWidget(props: {
   });
 
   if (items.length === 0) {
-    return <WatchWidgetEmpty text="No diffs yet" />;
+    return <WatchWidgetEmpty text={gt("No diffs yet")} />;
   }
   return (
     <WatchWidgetRows>

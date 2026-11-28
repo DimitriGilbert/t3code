@@ -20,6 +20,7 @@ import type {
 import { resolveNewThreadEnvMode, resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Schema from "effect/Schema";
 import { AsyncResult } from "effect/reactivity";
+import { msg, T, useGT } from "gt-react";
 import { ArrowUpIcon, CircleCheckIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -39,6 +40,7 @@ import {
   resolveSendEnvMode,
 } from "~/components/ChatView.logic";
 import { useEnvironmentSettings } from "~/hooks/useSettings";
+import { m } from "~/i18n/messages";
 import { readT3ProjectFile } from "~/lib/t3ProjectFileDefaults";
 import { newMessageId, newThreadId } from "~/lib/utils";
 import { useServerConfigs } from "~/state/entities";
@@ -68,6 +70,7 @@ export function WatchTaskStarterWidget(props: {
   readonly projectId: ProjectId | null;
   readonly onOpenThread: (ref: ScopedThreadRef) => void;
 }) {
+  const gt = useGT();
   const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, {
     reportFailure: false,
   });
@@ -190,8 +193,10 @@ export function WatchTaskStarterWidget(props: {
       if (isWorktree && baseBranch === null) {
         toastManager.add({
           type: "warning",
-          title: "Could not resolve a base branch",
-          description: "The project checkout has no current branch to start the worktree from.",
+          title: m(msg("Could not resolve a base branch")),
+          description: m(
+            msg("The project checkout has no current branch to start the worktree from."),
+          ),
         });
         return;
       }
@@ -245,8 +250,8 @@ export function WatchTaskStarterWidget(props: {
       const error = squashAtomCommandFailure(result);
       toastManager.add({
         type: "error",
-        title: "Could not start the task",
-        description: error instanceof Error ? error.message : "The start request failed.",
+        title: m(msg("Could not start the task")),
+        description: error instanceof Error ? error.message : m(msg("The start request failed.")),
       });
     };
     void run().finally(() => setStarting(false));
@@ -255,7 +260,9 @@ export function WatchTaskStarterWidget(props: {
   if (projects.length === 0) {
     return (
       <div className="flex h-full min-h-8 w-full items-center justify-center">
-        <p className="text-xs text-muted-foreground">No projects in this environment</p>
+        <p className="text-xs text-muted-foreground">
+          <T>No projects in this environment</T>
+        </p>
       </div>
     );
   }
@@ -268,7 +275,7 @@ export function WatchTaskStarterWidget(props: {
             value={project?.id ?? null}
             onValueChange={(value) => setSelectedProjectId(value)}
           >
-            <SelectTrigger size="sm" className="min-w-0 flex-1" aria-label="Project">
+            <SelectTrigger size="sm" className="min-w-0 flex-1" aria-label={gt("Project")}>
               <SelectValue />
             </SelectTrigger>
             <SelectPopup>
@@ -281,7 +288,7 @@ export function WatchTaskStarterWidget(props: {
           </Select>
         ) : (
           <span className="min-w-0 flex-1 truncate rounded-md border border-input bg-input/20 px-2 py-1 text-xs text-muted-foreground">
-            {project?.title ?? "Project"}
+            {project?.title ?? gt("Project")}
           </span>
         )}
         <Select
@@ -291,7 +298,7 @@ export function WatchTaskStarterWidget(props: {
             setSelectedModel(null);
           }}
         >
-          <SelectTrigger size="sm" className="min-w-0 flex-1" aria-label="Provider">
+          <SelectTrigger size="sm" className="min-w-0 flex-1" aria-label={gt("Provider")}>
             <SelectValue />
           </SelectTrigger>
           <SelectPopup>
@@ -307,7 +314,7 @@ export function WatchTaskStarterWidget(props: {
           onValueChange={(value) => setSelectedModel(value)}
           disabled={provider === null}
         >
-          <SelectTrigger size="sm" className="min-w-0 flex-1" aria-label="Model">
+          <SelectTrigger size="sm" className="min-w-0 flex-1" aria-label={gt("Model")}>
             <SelectValue />
           </SelectTrigger>
           <SelectPopup>
@@ -331,7 +338,7 @@ export function WatchTaskStarterWidget(props: {
             void onStart();
           }
         }}
-        placeholder="Describe the task…"
+        placeholder={gt("Describe the task…")}
         rows={2}
         className="min-h-10 flex-1 resize-none"
       />
@@ -360,7 +367,7 @@ export function WatchTaskStarterWidget(props: {
             className="ml-auto flex shrink-0 items-center gap-1 text-2xs text-success-foreground hover:underline"
           >
             <CircleCheckIcon className="size-3" />
-            Started. Open thread
+            <T>Started. Open thread</T>
           </button>
         ) : null}
         <Button
@@ -370,7 +377,7 @@ export function WatchTaskStarterWidget(props: {
           onClick={() => void onStart()}
         >
           <ArrowUpIcon />
-          {starting ? "Starting…" : "Start"}
+          {starting ? <T>Starting…</T> : <T context="verb, starts the task">Start</T>}
         </Button>
       </div>
     </div>

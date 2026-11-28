@@ -8,6 +8,7 @@ import {
 } from "@t3tools/client-runtime/state/watch-widgets";
 import type { EnvironmentId, ProjectId, ScopedThreadRef, WatchWidget } from "@t3tools/contracts";
 import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
+import { msg, T, useGT, useMessages } from "gt-react";
 import { FileDiffIcon } from "lucide-react";
 
 import { Badge } from "~/components/ui/badge";
@@ -25,13 +26,16 @@ const RUN_STATUS_BADGE: Record<
   string,
   { label: string; variant: "success" | "error" | "outline" }
 > = {
-  completed: { label: "Done", variant: "success" },
-  failed: { label: "Failed", variant: "error" },
-  interrupted: { label: "Stopped", variant: "outline" },
-  cancelled: { label: "Cancelled", variant: "outline" },
-  rolled_back: { label: "Rolled back", variant: "outline" },
+  completed: { label: msg("Done", { $context: "thread run status" }), variant: "success" },
+  failed: { label: msg("Failed", { $context: "thread run status" }), variant: "error" },
+  interrupted: { label: msg("Stopped", { $context: "thread run status" }), variant: "outline" },
+  cancelled: { label: msg("Cancelled", { $context: "thread run status" }), variant: "outline" },
+  rolled_back: { label: msg("Rolled back"), variant: "outline" },
 };
-const DEFAULT_RUN_STATUS_BADGE = { label: "Done", variant: "success" } as const;
+const DEFAULT_RUN_STATUS_BADGE = {
+  label: msg("Done", { $context: "thread run status" }),
+  variant: "success",
+} as const;
 
 /**
  * Detail streams are the widget's expensive part: each one subscribes a
@@ -48,6 +52,8 @@ function RecentActivityRow(props: {
   readonly withDetail: boolean;
   readonly onOpen: (ref: ScopedThreadRef) => void;
 }) {
+  const gt = useGT();
+  const messages = useMessages();
   const threadRef = scopeThreadRef(props.environmentId, props.thread.id);
   const detail = useThreadProjection(props.withDetail ? threadRef : null);
   // Checkpoint summaries give the last completed turn's diff totals and let
@@ -71,7 +77,7 @@ function RecentActivityRow(props: {
   const runStatus = props.thread.latestRun?.status ?? "completed";
   const status = RUN_STATUS_BADGE[runStatus] ?? DEFAULT_RUN_STATUS_BADGE;
   const completedAt = props.thread.latestRun?.completedAt ?? props.thread.updatedAt;
-  const relative = formatRelativeTimeLabel(completedAt);
+  const relative = formatRelativeTimeLabel(completedAt, undefined, messages);
 
   const openDiff = () => {
     if (latestCheckpoint === null) return;
@@ -92,7 +98,7 @@ function RecentActivityRow(props: {
             </span>
           )}
           <Badge size="sm" variant={status.variant}>
-            {status.label}
+            {messages(status.label)}
           </Badge>
           {diffTotals !== null && (
             <span className="shrink-0 text-2xs tabular-nums text-muted-foreground">
@@ -113,7 +119,7 @@ function RecentActivityRow(props: {
                 <Button
                   variant="ghost"
                   size="icon-tiny"
-                  aria-label={`Open diff for ${props.thread.title}`}
+                  aria-label={gt("Open diff for {title}", { title: props.thread.title })}
                   onClick={(event) => {
                     event.stopPropagation();
                     openDiff();
@@ -123,7 +129,9 @@ function RecentActivityRow(props: {
             >
               <FileDiffIcon />
             </TooltipTrigger>
-            <TooltipPopup>Open the turn's changes</TooltipPopup>
+            <TooltipPopup>
+              <T>Open the turn's changes</T>
+            </TooltipPopup>
           </Tooltip>
         ) : undefined
       }
@@ -146,6 +154,7 @@ export function WatchRecentActivityWidget(props: {
   readonly showProjectBadge: boolean;
   readonly onOpenThread: (ref: ScopedThreadRef) => void;
 }) {
+  const gt = useGT();
   useNowMinute();
   const maxItems = watchWidgetSettingNumber(props.widget, "maxItems", 8, { min: 1, max: 20 });
   const showDiffs = watchWidgetSettingBoolean(props.widget, "showDiffs", true);
@@ -155,7 +164,7 @@ export function WatchRecentActivityWidget(props: {
   });
 
   if (items.length === 0) {
-    return <WatchWidgetEmpty text="No completed runs yet" />;
+    return <WatchWidgetEmpty text={gt("No completed runs yet")} />;
   }
   return (
     <WatchWidgetRows>

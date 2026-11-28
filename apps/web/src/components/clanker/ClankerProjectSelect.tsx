@@ -1,4 +1,5 @@
 import type { EnvironmentId } from "@t3tools/contracts";
+import { useGT } from "gt-react";
 
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import type { ClankerProjectOption } from "./clankerView";
@@ -22,6 +23,7 @@ export function ClankerProjectSelect({
   readonly disabled?: boolean;
   readonly onSelectProject: (key: string) => void;
 }) {
+  const gt = useGT();
   if (options.length <= 1) {
     return selected === null ? null : (
       <span className="truncate text-sm text-muted-foreground">{selected.label}</span>
@@ -35,10 +37,10 @@ export function ClankerProjectSelect({
         if (key !== null) onSelectProject(key);
       }}
     >
-      <SelectTrigger size={size} aria-label="Project">
+      <SelectTrigger size={size} aria-label={gt("Project")}>
         <SelectValue>
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate">{selected?.label ?? "Project"}</span>
+            <span className="truncate">{selected?.label ?? gt("Project")}</span>
             {selected !== null && environmentLabel(selected.environmentId) !== null ? (
               <span className="truncate text-muted-foreground">
                 {environmentLabel(selected.environmentId)}

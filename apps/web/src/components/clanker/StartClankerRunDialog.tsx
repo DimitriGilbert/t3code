@@ -12,6 +12,7 @@ import type {
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
+import { T, useGT, Var } from "gt-react";
 import { PlayIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -74,6 +75,7 @@ export function StartClankerRunDialog({
     readonly path: ClankerWorkflowPath;
   } | null>(null);
   const [starting, setStarting] = useState(false);
+  const gt = useGT();
 
   // The workflow file belongs to the page project; switching projects unlocks
   // the workflow field for the new project instead of locking the picker.
@@ -147,7 +149,7 @@ export function StartClankerRunDialog({
         toastManager.add(
           stackedThreadToast({
             type: "error",
-            title: "Could not start run",
+            title: gt("Could not start run"),
             description: String(squashAtomCommandFailure(result)),
           }),
         );
@@ -169,14 +171,18 @@ export function StartClankerRunDialog({
     >
       <DialogPopup>
         <DialogHeader>
-          <DialogTitle>Run workflow</DialogTitle>
+          <DialogTitle>
+            <T>Run workflow</T>
+          </DialogTitle>
           <DialogDescription>
-            Each step runs in its own thread, in dependency wave order.
+            <T>Each step runs in its own thread, in dependency wave order.</T>
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
           <div className="space-y-1.5">
-            <Label>Project</Label>
+            <Label>
+              <T>Project</T>
+            </Label>
             {projects.length <= 1 ? (
               <p className="flex min-w-0 items-baseline gap-2 text-sm">
                 <span className="truncate font-medium">{project.label}</span>
@@ -197,12 +203,14 @@ export function StartClankerRunDialog({
               />
             )}
             <p className="text-xs text-muted-foreground">
-              Steps run as threads on this project's worktree.
+              <T>Steps run as threads on this project's worktree.</T>
             </p>
           </div>
 
           <div className="space-y-1.5">
-            <Label>Workflow</Label>
+            <Label>
+              <T>Workflow</T>
+            </Label>
             {effectiveWorkflowPath !== null ? (
               <p className="flex min-w-0 items-baseline gap-2 text-sm">
                 <span className="truncate font-medium">
@@ -213,11 +221,15 @@ export function StartClankerRunDialog({
                 </span>
               </p>
             ) : loadedWorkflows === null ? (
-              <p className="text-xs text-muted-foreground">Loading workflows…</p>
+              <p className="text-xs text-muted-foreground">
+                <T>Loading workflows…</T>
+              </p>
             ) : workflows.length === 0 ? (
               <p className="text-xs text-muted-foreground">
-                {project.label} has no workflows in{" "}
-                <span className="font-mono">.clanker/workflows</span> yet.
+                <T>
+                  <Var>{project.label}</Var> has no workflows in{" "}
+                  <span className="font-mono">.clanker/workflows</span> yet.
+                </T>
               </p>
             ) : (
               <Select
@@ -232,9 +244,9 @@ export function StartClankerRunDialog({
                   }
                 }}
               >
-                <SelectTrigger aria-label="Workflow">
+                <SelectTrigger aria-label={gt("Workflow")}>
                   <SelectValue>
-                    <span className="truncate">{target?.name ?? "Choose a workflow"}</span>
+                    <span className="truncate">{target?.name ?? gt("Choose a workflow")}</span>
                   </SelectValue>
                 </SelectTrigger>
                 <SelectPopup>
@@ -254,10 +266,12 @@ export function StartClankerRunDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label>Model</Label>
+            <Label>
+              <T>Model</T>
+            </Label>
             {activeInstanceId === null ? (
               <p className="text-xs text-muted-foreground">
-                No provider is set up on this environment yet.
+                <T>No provider is set up on this environment yet.</T>
               </p>
             ) : (
               <div className="flex">
@@ -277,13 +291,13 @@ export function StartClankerRunDialog({
               </div>
             )}
             <p className="text-xs text-muted-foreground">
-              Every step runs on this model unless the workflow names its own.
+              <T>Every step runs on this model unless the workflow names its own.</T>
             </p>
           </div>
         </DialogPanel>
         <DialogFooter>
           <DialogClose render={<Button variant="outline" size="sm" disabled={starting} />}>
-            Cancel
+            <T>Cancel</T>
           </DialogClose>
           <Button
             size="sm"
@@ -291,7 +305,7 @@ export function StartClankerRunDialog({
             onClick={() => void start()}
           >
             <PlayIcon />
-            {starting ? "Starting…" : "Start run"}
+            {starting ? gt("Starting…") : gt("Start run")}
           </Button>
         </DialogFooter>
       </DialogPopup>

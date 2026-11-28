@@ -15,6 +15,7 @@ import type {
 import { Link } from "@tanstack/react-router";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
+import { T, useGT, Var } from "gt-react";
 import {
   ArrowLeftIcon,
   ChevronDownIcon,
@@ -81,7 +82,7 @@ function OpenThreadLink({
       }
     >
       <ExternalLinkIcon />
-      Open thread
+      <T>Open thread</T>
     </Button>
   );
 }
@@ -92,7 +93,7 @@ function StepOutputs({ outputs }: { readonly outputs: Readonly<Record<string, st
   return (
     <section className="space-y-1.5">
       <h4 className="text-2xs font-medium uppercase tracking-wide text-muted-foreground">
-        Outputs
+        <T>Outputs</T>
       </h4>
       <dl className="space-y-1">
         {entries.map(([key, value]) => {
@@ -113,16 +114,21 @@ function StepOutputs({ outputs }: { readonly outputs: Readonly<Record<string, st
 }
 
 function StepResponse({ state }: { readonly state: ClankerStepState }) {
+  const gt = useGT();
   const last = state.responses.at(-1);
   if (last === undefined) return null;
   const clamped = clampClankerText(last.response);
   return (
     <section className="space-y-1.5">
       <h4 className="flex items-baseline gap-2 text-2xs font-medium uppercase tracking-wide text-muted-foreground">
-        Last response
+        <T>Last response</T>
         <span className="normal-case tracking-normal text-muted-foreground/80">
           {last.model_id}
-          {state.responses.length > 1 ? ` · ${state.responses.length} turns` : ""}
+          {state.responses.length > 1
+            ? gt(" · {count, plural, one {{count} turn} other {{count} turns}}", {
+                count: state.responses.length,
+              })
+            : ""}
         </span>
       </h4>
       <p className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-border/60 bg-muted/30 p-2.5 text-xs leading-5">
@@ -130,8 +136,10 @@ function StepResponse({ state }: { readonly state: ClankerStepState }) {
       </p>
       {clamped.hiddenChars > 0 ? (
         <p className="text-2xs text-muted-foreground">
-          {clamped.hiddenChars.toLocaleString()} more characters. Open the thread for the full
-          response.
+          <T>
+            <Var>{clamped.hiddenChars.toLocaleString()}</Var> more characters. Open the thread for
+            the full response.
+          </T>
         </p>
       ) : null}
     </section>
@@ -226,6 +234,7 @@ export function ClankerRunDetail({
   readonly onBack: () => void;
   readonly onOpenWorkflow: (path: ClankerWorkflowPath) => void;
 }) {
+  const gt = useGT();
   const detailQuery = useEnvironmentQuery(
     clankerEnvironment.run({ environmentId, input: { projectId, runId } }),
   );
@@ -279,7 +288,7 @@ export function ClankerRunDetail({
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: "Could not cancel run",
+          title: gt("Could not cancel run"),
           description: String(squashAtomCommandFailure(result)),
         }),
       );
@@ -299,7 +308,7 @@ export function ClankerRunDetail({
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: "Could not resume run",
+          title: gt("Could not resume run"),
           description: String(squashAtomCommandFailure(result)),
         }),
       );
@@ -331,13 +340,18 @@ export function ClankerRunDetail({
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden bg-background">
       <WorkspacePageHeader electron={isElectron} className="relative bg-background">
-        <Button size="icon-sm" variant="ghost" aria-label="Back to clanker runs" onClick={onBack}>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label={gt("Back to clanker runs")}
+          onClick={onBack}
+        >
           <ArrowLeftIcon className="size-4" />
         </Button>
-        <WorkspaceBreadcrumb ariaLabel="Clanker run breadcrumb">
+        <WorkspaceBreadcrumb ariaLabel={gt("Clanker run breadcrumb")}>
           <WorkspaceBreadcrumbItem>
             <button type="button" className="truncate" onClick={onBack}>
-              Runs
+              <T context="noun, the list of workflow runs">Runs</T>
             </button>
           </WorkspaceBreadcrumbItem>
           <WorkspaceBreadcrumbSeparator />
@@ -350,22 +364,26 @@ export function ClankerRunDetail({
         {status === "running" ? (
           <Button size="sm" variant="outline" disabled={!canOperate} onClick={() => void cancel()}>
             <SquareIcon />
-            Cancel
+            <T>Cancel</T>
           </Button>
         ) : null}
         {status !== null && clankerRunIsResumable(status) ? (
           <Menu>
             <MenuTrigger render={<Button size="sm" variant="outline" disabled={!canOperate} />}>
               <RotateCcwIcon />
-              Resume
+              <T context="verb, continue an interrupted run">Resume</T>
               <ChevronDownIcon />
             </MenuTrigger>
             <MenuPopup align="end">
-              <MenuItem onClick={() => void resume(null)}>Resume where it stopped</MenuItem>
+              <MenuItem onClick={() => void resume(null)}>
+                <T>Resume where it stopped</T>
+              </MenuItem>
               {rows.length > 0 ? <MenuSeparator /> : null}
               {rows.map((row) => (
                 <MenuItem key={row.stepName} onClick={() => void resume(row.stepName)}>
-                  Restart from {row.stepName}
+                  <T>
+                    Restart from <Var>{row.stepName}</Var>
+                  </T>
                 </MenuItem>
               ))}
             </MenuPopup>
@@ -422,7 +440,9 @@ export function ClankerRunDetail({
               </section>
 
               {groups.length === 0 ? (
-                <p className="text-sm text-muted-foreground">This run has no steps.</p>
+                <p className="text-sm text-muted-foreground">
+                  <T>This run has no steps.</T>
+                </p>
               ) : (
                 <div className="space-y-5">
                   {groups.map((group) => (
@@ -431,7 +451,13 @@ export function ClankerRunDetail({
                           name, so the steps render as one plain list. */}
                       {waves.length === 0 ? null : (
                         <h2 className="text-2xs font-medium tracking-wide text-muted-foreground/80 uppercase">
-                          {group.wave === null ? "No longer in the workflow" : `Wave ${group.wave}`}
+                          {group.wave === null ? (
+                            <T>No longer in the workflow</T>
+                          ) : (
+                            <T>
+                              Wave <Var>{group.wave}</Var>
+                            </T>
+                          )}
                         </h2>
                       )}
                       {group.rows.map((row) => (

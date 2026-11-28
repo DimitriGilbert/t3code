@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import type { ClankerRunId, ClankerRunSummary, ScopedProjectRef } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
+import { T, useGT, Var } from "gt-react";
 import { PlayIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -43,6 +44,7 @@ function RunListSkeleton() {
 }
 
 function RunRow({ run, onOpen }: { readonly run: ClankerRunSummary; readonly onOpen: () => void }) {
+  const gt = useGT();
   const progress = clankerRunProgress(run);
   const runningStep = run.runningStepNames[0];
 
@@ -76,7 +78,9 @@ function RunRow({ run, onOpen }: { readonly run: ClankerRunSummary; readonly onO
             <span aria-hidden>·</span>
             <span className="truncate text-info-foreground">
               {runningStep}
-              {run.runningStepNames.length > 1 ? ` +${run.runningStepNames.length - 1} more` : ""}
+              {run.runningStepNames.length > 1
+                ? gt(" +{count} more", { count: run.runningStepNames.length - 1 })
+                : ""}
             </span>
           </>
         ) : run.workflowPath !== undefined ? (
@@ -116,7 +120,9 @@ export function ClankerRunList({
   if (listResult._tag === "Failure" && runs === null) {
     return (
       <Alert variant="error">
-        <AlertDescription>Could not load clanker runs for this project.</AlertDescription>
+        <AlertDescription>
+          <T>Could not load clanker runs for this project.</T>
+        </AlertDescription>
       </Alert>
     );
   }
@@ -128,21 +134,27 @@ export function ClankerRunList({
           <EmptyMedia variant="icon">
             <PlayIcon aria-hidden />
           </EmptyMedia>
-          <EmptyTitle>No runs in {projectLabel}</EmptyTitle>
+          <EmptyTitle>
+            <T>
+              No runs in <Var>{projectLabel}</Var>
+            </T>
+          </EmptyTitle>
           <EmptyDescription>
-            Run a workflow and every step shows up here with its own thread.
+            <T>Run a workflow and every step shows up here with its own thread.</T>
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
           {projectSelect !== null ? (
             <div className="flex flex-col items-center gap-1.5">
-              <span className="text-xs text-muted-foreground">Or pick another project</span>
+              <span className="text-xs text-muted-foreground">
+                <T>Or pick another project</T>
+              </span>
               {projectSelect}
             </div>
           ) : null}
           <Button size="sm" disabled={!canStart} onClick={onStartRun}>
             <PlayIcon />
-            Run a workflow
+            <T>Run a workflow</T>
           </Button>
         </EmptyContent>
       </Empty>

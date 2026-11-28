@@ -7,6 +7,7 @@ import {
 import { ClankerRunId, ClankerWorkflowPath } from "@t3tools/contracts";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useNavigate, useSearch } from "@tanstack/react-router";
+import { T, useGT } from "gt-react";
 import { PlayIcon, PlusIcon, WorkflowIcon } from "lucide-react";
 import { Atom } from "effect/reactivity";
 import { useState } from "react";
@@ -71,6 +72,7 @@ export function ClankerPage() {
   // Non-null while the start dialog is open; the inner value is the workflow it
   // was opened for, or null when the dialog has to ask for one.
   const [runTarget, setRunTarget] = useState<{ path: ClankerWorkflowPath | null } | null>(null);
+  const gt = useGT();
 
   const requestedRef = search.project !== undefined ? parseScopedProjectKey(search.project) : null;
   const selectedOption =
@@ -173,9 +175,11 @@ export function ClankerPage() {
     <SidebarInset className="h-dvh min-h-0 overflow-hidden overscroll-y-none">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden bg-background">
         <WorkspacePageHeader electron={isElectron} className="relative bg-background">
-          <WorkspaceBreadcrumb ariaLabel="Clanker breadcrumb">
+          <WorkspaceBreadcrumb ariaLabel={gt("Clanker breadcrumb")}>
             <WorkspaceBreadcrumbItem current>
-              <h1 className="truncate">Clanker</h1>
+              <h1 className="truncate">
+                <T>Clanker</T>
+              </h1>
             </WorkspaceBreadcrumbItem>
             {selectedOption !== null || options.length > 1 ? (
               <>
@@ -193,7 +197,7 @@ export function ClankerPage() {
           </WorkspaceBreadcrumb>
           <div className="min-w-0 flex-1" />
           <ToggleGroup
-            aria-label="Clanker section"
+            aria-label={gt("Clanker section")}
             value={[tab]}
             onValueChange={(values) => {
               const next = values[0];
@@ -202,11 +206,11 @@ export function ClankerPage() {
           >
             <Toggle value="workflows">
               <WorkflowIcon />
-              Workflows
+              <T>Workflows</T>
             </Toggle>
             <Toggle value="runs">
               <PlayIcon />
-              Runs
+              <T context="noun, the list of workflow runs">Runs</T>
             </Toggle>
           </ToggleGroup>
           {selectedOption !== null ? (
@@ -218,7 +222,7 @@ export function ClankerPage() {
                 onClick={() => setRunTarget({ path: null })}
               >
                 <PlayIcon />
-                Run workflow
+                <T>Run workflow</T>
               </Button>
             ) : (
               <Button
@@ -228,7 +232,7 @@ export function ClankerPage() {
                 onClick={() => setNewWorkflowOpen(true)}
               >
                 <PlusIcon />
-                New workflow
+                <T>New workflow</T>
               </Button>
             )
           ) : null}
@@ -242,9 +246,11 @@ export function ClankerPage() {
                   <EmptyMedia variant="icon">
                     <WorkflowIcon aria-hidden />
                   </EmptyMedia>
-                  <EmptyTitle>No project selected</EmptyTitle>
+                  <EmptyTitle>
+                    <T>No project selected</T>
+                  </EmptyTitle>
                   <EmptyDescription>
-                    Add a project to manage its clanker workflows and runs.
+                    <T>Add a project to manage its clanker workflows and runs.</T>
                   </EmptyDescription>
                 </EmptyHeader>
               </Empty>

@@ -3,6 +3,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import { T, useGT, useMessages, Var } from "gt-react";
 import { useState } from "react";
 
 import { clankerEnvironment } from "~/state/clanker";
@@ -45,7 +46,10 @@ export function NewClankerWorkflowDialog({
     reportFailure: false,
   });
 
-  const nameError = clankerWorkflowNameError(name);
+  const gt = useGT();
+  const messages = useMessages();
+
+  const nameError = clankerWorkflowNameError(name, messages);
   const slug = clankerWorkflowSlug(name);
 
   const create = async () => {
@@ -59,7 +63,7 @@ export function NewClankerWorkflowDialog({
         toastManager.add(
           stackedThreadToast({
             type: "error",
-            title: "Could not create workflow",
+            title: gt("Could not create workflow"),
             description: String(squashAtomCommandFailure(result)),
           }),
         );
@@ -85,15 +89,21 @@ export function NewClankerWorkflowDialog({
     >
       <DialogPopup>
         <DialogHeader>
-          <DialogTitle>New clanker workflow</DialogTitle>
+          <DialogTitle>
+            <T>New clanker workflow</T>
+          </DialogTitle>
           <DialogDescription>
-            Creates a YAML file in <span className="font-mono">.clanker/workflows</span> on this
-            project.
+            <T>
+              Creates a YAML file in <span className="font-mono">.clanker/workflows</span> on this
+              project.
+            </T>
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
           <div className="space-y-1.5">
-            <Label htmlFor="clanker-workflow-name">Name</Label>
+            <Label htmlFor="clanker-workflow-name">
+              <T>Name</T>
+            </Label>
             <Input
               id="clanker-workflow-name"
               size="sm"
@@ -112,18 +122,27 @@ export function NewClankerWorkflowDialog({
               <p className="text-xs text-destructive">{nameError}</p>
             ) : slug.length > 0 ? (
               <p className="text-xs text-muted-foreground">
-                Saved as <span className="font-mono">{slug}.yaml</span> (or{" "}
-                <span className="font-mono">{slug}-N.yaml</span> if the name is taken)
+                <T>
+                  Saved as{" "}
+                  <span className="font-mono">
+                    <Var>{slug}</Var>.yaml
+                  </span>{" "}
+                  (or{" "}
+                  <span className="font-mono">
+                    <Var>{slug}</Var>-N.yaml
+                  </span>{" "}
+                  if the name is taken)
+                </T>
               </p>
             ) : null}
           </div>
         </DialogPanel>
         <DialogFooter>
           <DialogClose render={<Button variant="outline" size="sm" disabled={creating} />}>
-            Cancel
+            <T>Cancel</T>
           </DialogClose>
           <Button size="sm" disabled={creating || nameError !== null} onClick={() => void create()}>
-            {creating ? "Creating…" : "Create workflow"}
+            {creating ? gt("Creating…") : gt("Create workflow")}
           </Button>
         </DialogFooter>
       </DialogPopup>

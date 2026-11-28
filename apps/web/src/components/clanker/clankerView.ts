@@ -3,6 +3,9 @@ import type {
   EnvironmentId,
   ScopedProjectRef,
 } from "@t3tools/contracts";
+import { msg } from "gt-react";
+
+import { m, type MessageResolver } from "~/i18n/messages";
 
 export interface ClankerProjectOption {
   readonly key: string;
@@ -19,9 +22,14 @@ export function clankerWorkflowSlug(name: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
-export function clankerWorkflowNameError(name: string): string | null {
-  if (name.trim().length === 0) return "Name the workflow.";
-  if (clankerWorkflowSlug(name).length === 0) return "The name needs at least one letter or digit.";
+export function clankerWorkflowNameError(
+  name: string,
+  resolve: MessageResolver = m,
+): string | null {
+  if (name.trim().length === 0) return resolve(msg("Name the workflow."));
+  if (clankerWorkflowSlug(name).length === 0) {
+    return resolve(msg("The name needs at least one letter or digit."));
+  }
   return null;
 }
 

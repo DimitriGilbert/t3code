@@ -12,6 +12,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
+import { T, useGT, useMessages, Var } from "gt-react";
 import {
   ArrowLeftIcon,
   CircleAlertIcon,
@@ -28,6 +29,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { isElectron } from "~/env";
 import { useStableCallback } from "~/hooks/useStableCallback";
+import type { MessageResolver } from "~/i18n/messages";
 import { clankerEnvironment } from "~/state/clanker";
 import { useEnvironmentQuery } from "~/state/query";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -66,8 +68,8 @@ type ClankerEditorView =
   | { readonly mode: "form"; readonly draft: ClankerWorkflowDraft; readonly text: string }
   | { readonly mode: "yaml"; readonly text: string };
 
-function initialEditorView(text: string): ClankerEditorView {
-  const parsed = parseClankerWorkflowDraft(text);
+function initialEditorView(text: string, resolve: MessageResolver): ClankerEditorView {
+  const parsed = parseClankerWorkflowDraft(text, resolve);
   return parsed.ok ? { mode: "form", draft: parsed.draft, text } : { mode: "yaml", text };
 }
 
@@ -85,13 +87,15 @@ function DiagnosticsSection({ diagnostics }: { diagnostics: ReadonlyArray<Clanke
     <section className="space-y-2">
       <h3 className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
         <ListChecksIcon aria-hidden className="size-3.5" />
-        Problems
+        <T>Problems</T>
         {diagnostics.length > 0 ? (
           <span className="text-muted-foreground/70">({diagnostics.length})</span>
         ) : null}
       </h3>
       {diagnostics.length === 0 ? (
-        <p className="text-xs text-muted-foreground/80">No problems found.</p>
+        <p className="text-xs text-muted-foreground/80">
+          <T>No problems found.</T>
+        </p>
       ) : (
         <ul className="space-y-1.5">
           {diagnostics.map((diagnostic) => (
@@ -121,16 +125,20 @@ function WavesSection({ waves }: { waves: ReadonlyArray<ReadonlyArray<string>> }
     <section className="space-y-2">
       <h3 className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
         <LayersIcon aria-hidden className="size-3.5" />
-        Execution waves
+        <T>Execution waves</T>
       </h3>
       {waves.length === 0 ? (
-        <p className="text-xs text-muted-foreground/80">No runnable steps yet.</p>
+        <p className="text-xs text-muted-foreground/80">
+          <T>No runnable steps yet.</T>
+        </p>
       ) : (
         <ol className="space-y-2">
           {waves.map((wave, index) => (
             <li key={wave.join("\0")} className="space-y-1">
               <p className="text-2xs font-medium uppercase tracking-wide text-muted-foreground/80">
-                Wave {index + 1}
+                <T>
+                  Wave <Var>{index + 1}</Var>
+                </T>
               </p>
               <div className="flex flex-wrap gap-1">
                 {wave.map((step) => (
@@ -187,11 +195,13 @@ export function ClankerWorkflowEditor({
     readonly diagnostics: ReadonlyArray<ClankerDiagnostic>;
   } | null>(null);
   const requestedValidationRef = useRef("");
+  const gt = useGT();
+  const messages = useMessages();
 
   const loadedDocument = savedDocument ?? documentQuery.data;
   const documentText = loadedDocument?.content ?? "";
   // The React Compiler memoizes this, so it does not re-parse every render.
-  const activeView = view ?? initialEditorView(documentText);
+  const activeView = view ?? initialEditorView(documentText, messages);
   const text = activeView.text;
   const dirty = loadedDocument !== null && text !== loadedDocument.content;
   // Only a validation that still matches the editor text wins over the saved
@@ -232,7 +242,7 @@ export function ClankerWorkflowEditor({
       setView({ mode: "yaml", text });
       return;
     }
-    const parsed = parseClankerWorkflowDraft(text);
+    const parsed = parseClankerWorkflowDraft(text, messages);
     // Invalid YAML keeps the user in YAML mode rather than losing their edits.
     if (!parsed.ok) {
       setFormError(parsed.error);
@@ -245,10 +255,10 @@ export function ClankerWorkflowEditor({
   // An unparsable JSON field keeps the last good YAML, so the edit in progress
   // is never written as something the file cannot represent.
   const jsonIssues: ReadonlyArray<ClankerDraftIssue> =
-    activeView.mode === "form" ? clankerDraftJsonIssues(activeView.draft) : [];
+    activeView.mode === "form" ? clankerDraftJsonIssues(activeView.draft, messages) : [];
 
   const changeDraft = (draft: ClankerWorkflowDraft) => {
-    const blocked = clankerDraftJsonIssues(draft).length > 0;
+    const blocked = clankerDraftJsonIssues(draft, messages).length > 0;
     setView({ mode: "form", draft, text: blocked ? text : writeClankerWorkflowDraft(draft, text) });
   };
 
@@ -265,7 +275,7 @@ export function ClankerWorkflowEditor({
         toastManager.add(
           stackedThreadToast({
             type: "error",
-            title: "Could not save workflow",
+            title: gt("Could not save workflow"),
             description: String(squashAtomCommandFailure(result)),
           }),
         );
@@ -282,15 +292,15 @@ export function ClankerWorkflowEditor({
         <Button
           size="icon-sm"
           variant="ghost"
-          aria-label="Back to clanker workflows"
+          aria-label={gt("Back to clanker workflows")}
           onClick={onBack}
         >
           <ArrowLeftIcon className="size-4" />
         </Button>
-        <WorkspaceBreadcrumb ariaLabel="Clanker workflow breadcrumb">
+        <WorkspaceBreadcrumb ariaLabel={gt("Clanker workflow breadcrumb")}>
           <WorkspaceBreadcrumbItem>
             <button type="button" className="truncate" onClick={onBack}>
-              Clanker
+              <T>Clanker</T>
             </button>
           </WorkspaceBreadcrumbItem>
           <WorkspaceBreadcrumbSeparator />
@@ -315,7 +325,7 @@ export function ClankerWorkflowEditor({
           </span>
         ) : null}
         <ToggleGroup
-          aria-label="Workflow editor mode"
+          aria-label={gt("Workflow editor mode")}
           value={[activeView.mode]}
           onValueChange={(values) => {
             const next = values[0];
@@ -324,7 +334,7 @@ export function ClankerWorkflowEditor({
         >
           <Toggle value="form">
             <SlidersHorizontalIcon />
-            Form
+            <T context="noun, the structured editor view of a workflow">Form</T>
           </Toggle>
           <Toggle value="yaml">
             <CodeIcon />
@@ -335,20 +345,22 @@ export function ClankerWorkflowEditor({
           size="sm"
           variant="outline"
           disabled={!canRun || dirty}
-          title={dirty ? "Save the workflow before running it" : undefined}
+          title={dirty ? gt("Save the workflow before running it") : undefined}
           onClick={onRun}
         >
           <PlayIcon />
-          Run
+          <T context="verb, starts a workflow run">Run</T>
         </Button>
         <Button
           size="sm"
           disabled={!dirty || saving || !canWrite || jsonIssues.length > 0}
-          title={jsonIssues.length > 0 ? "Fix the invalid JSON fields before saving" : undefined}
+          title={
+            jsonIssues.length > 0 ? gt("Fix the invalid JSON fields before saving") : undefined
+          }
           onClick={() => void save()}
         >
           <SaveIcon />
-          {saving ? "Saving…" : "Save"}
+          {saving ? gt("Saving…") : gt("Save")}
         </Button>
       </WorkspacePageHeader>
 
@@ -370,7 +382,7 @@ export function ClankerWorkflowEditor({
               <div className="shrink-0 px-4 pt-4">
                 <Alert variant="error">
                   <AlertDescription>
-                    This YAML cannot be shown as a form yet: {formError}
+                    <T>This YAML cannot be shown as a form yet:</T> {formError}
                   </AlertDescription>
                 </Alert>
               </div>
@@ -379,7 +391,9 @@ export function ClankerWorkflowEditor({
               <div className="shrink-0 px-4 pt-4">
                 <Alert variant="error">
                   <AlertDescription>
-                    <span>These JSON fields are not valid yet, so the YAML is not updated:</span>
+                    <span>
+                      <T>These JSON fields are not valid yet, so the YAML is not updated:</T>
+                    </span>
                     <ul className="mt-1 space-y-0.5">
                       {jsonIssues.map((issue) => (
                         <li key={issue.path} className="text-xs">
@@ -410,7 +424,7 @@ export function ClankerWorkflowEditor({
                 spellCheck={false}
                 autoCapitalize="off"
                 autoCorrect="off"
-                aria-label={`Editing ${fileName}`}
+                aria-label={gt("Editing {fileName}", { fileName })}
                 className="min-h-0 flex-1 resize-none bg-transparent p-4 font-mono text-sm leading-6 text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-64"
               />
             )}
@@ -421,7 +435,9 @@ export function ClankerWorkflowEditor({
               {dirty ? (
                 <>
                   <span aria-hidden>·</span>
-                  <span className="text-warning">Unsaved changes</span>
+                  <span className="text-warning">
+                    <T>Unsaved changes</T>
+                  </span>
                 </>
               ) : null}
             </div>

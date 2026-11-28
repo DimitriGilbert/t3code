@@ -12,6 +12,7 @@ import type {
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
+import { T, useGT } from "gt-react";
 import {
   FileCode2Icon,
   MoreHorizontalIcon,
@@ -81,6 +82,7 @@ function WorkflowRow({
   readonly onRun: () => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const gt = useGT();
   const deleteWorkflow = useAtomCommand(clankerEnvironment.deleteWorkflow, {
     label: "clanker workflow delete",
     reportFailure: false,
@@ -103,7 +105,7 @@ function WorkflowRow({
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: "Could not delete workflow",
+          title: gt("Could not delete workflow"),
           description: String(squashAtomCommandFailure(result)),
         }),
       );
@@ -156,7 +158,7 @@ function WorkflowRow({
               size="icon-sm"
               variant="ghost"
               disabled={busy}
-              aria-label={`Actions for ${workflow.name}`}
+              aria-label={gt("Actions for {name}", { name: workflow.name })}
             />
           }
         >
@@ -165,11 +167,11 @@ function WorkflowRow({
         <MenuPopup align="end">
           <MenuItem disabled={!canRun} onClick={onRun}>
             <PlayIcon />
-            Run
+            <T context="verb, starts a workflow run">Run</T>
           </MenuItem>
           <MenuItem onClick={onEdit}>
             <PencilIcon />
-            Edit
+            <T context="verb, opens the workflow in the editor">Edit</T>
           </MenuItem>
           <MenuSeparator />
           <MenuItem disabled={!canWrite} onClick={() => void remove()}>
@@ -208,7 +210,9 @@ export function ClankerWorkflowList({
   if (listResult._tag === "Failure" && workflows === null) {
     return (
       <Alert variant="error">
-        <AlertDescription>Could not load clanker workflows for this project.</AlertDescription>
+        <AlertDescription>
+          <T>Could not load clanker workflows for this project.</T>
+        </AlertDescription>
       </Alert>
     );
   }
@@ -220,16 +224,20 @@ export function ClankerWorkflowList({
           <EmptyMedia variant="icon">
             <WorkflowIcon aria-hidden />
           </EmptyMedia>
-          <EmptyTitle>No clanker workflows yet</EmptyTitle>
+          <EmptyTitle>
+            <T>No clanker workflows yet</T>
+          </EmptyTitle>
           <EmptyDescription>
-            Workflows live in <span className="font-mono">.clanker/workflows</span> and run steps as
-            parallel DAG waves.
+            <T>
+              Workflows live in <span className="font-mono">.clanker/workflows</span> and run steps
+              as parallel DAG waves.
+            </T>
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
           <Button size="sm" disabled={!canWrite} onClick={onNewWorkflow}>
             <PlusIcon />
-            New workflow
+            <T>New workflow</T>
           </Button>
         </EmptyContent>
       </Empty>

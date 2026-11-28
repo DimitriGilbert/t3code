@@ -130,11 +130,12 @@ import Migration0115 from "./Migrations/115_WorkflowRunTags.ts";
 import Migration0116 from "./Migrations/116_ForkHistoryMembership.ts";
 import Migration0117 from "./Migrations/117_WorkflowMailSender.ts";
 import Migration0118 from "./Migrations/118_WorkflowPools.ts";
+import Migration0119 from "./Migrations/119_WorkflowRunSubject.ts";
 // Fork migrations sit above upstream's last: the migrator only runs ids above the highest recorded.
-import Migration0119 from "./Migrations/119_WatchScreen.ts";
-import Migration0120 from "./Migrations/120_WatchNotifications.ts";
-import Migration0121 from "./Migrations/121_WatchConnectors.ts";
-import Migration0122 from "./Migrations/122_WatchConnectorVersioning.ts";
+import Migration0120 from "./Migrations/120_WatchScreen.ts";
+import Migration0121 from "./Migrations/121_WatchNotifications.ts";
+import Migration0122 from "./Migrations/122_WatchConnectors.ts";
+import Migration0123 from "./Migrations/123_WatchConnectorVersioning.ts";
 
 const migrationEntries = [
   [1, "OrchestrationEvents", Migration0001],
@@ -256,10 +257,11 @@ const migrationEntries = [
   [116, "ForkHistoryMembership", Migration0116],
   [117, "WorkflowMailSender", Migration0117],
   [118, "WorkflowPools", Migration0118],
-  [119, "WatchScreen", Migration0119],
-  [120, "WatchNotifications", Migration0120],
-  [121, "WatchConnectors", Migration0121],
-  [122, "WatchConnectorVersioning", Migration0122],
+  [119, "WorkflowRunSubject", Migration0119],
+  [120, "WatchScreen", Migration0120],
+  [121, "WatchNotifications", Migration0121],
+  [122, "WatchConnectors", Migration0122],
+  [123, "WatchConnectorVersioning", Migration0123],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
@@ -354,7 +356,7 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
     toMigrationInclusive === undefined || toMigrationInclusive >= FIRST_V2_MIGRATION_ID;
   // The reconcile takes the write lock; CLI startup must not contend with the server for a no-op.
   const previewMigrations = includesV2 && hasPending ? yield* reconcileV2PreviewMigration() : [];
-  if (includesV2 && hasPending) yield* reconcileForkWatchLedger();
+  if (includesV2 && hasPending) yield* reconcileForkWatchLedger(migrationManifest);
   if (includesV2) {
     yield* assertV2MigrationsCanRun(toMigrationInclusive);
   }

@@ -19,10 +19,10 @@ import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
 
 import { migrationManifest, runMigrations } from "./Migrations.ts";
 import ThreadMessageSearch from "./Migrations/069_ThreadMessageSearch.ts";
-import WatchScreen from "./Migrations/119_WatchScreen.ts";
-import WatchNotifications from "./Migrations/120_WatchNotifications.ts";
-import WatchConnectors from "./Migrations/121_WatchConnectors.ts";
-import WatchConnectorVersioning from "./Migrations/122_WatchConnectorVersioning.ts";
+import WatchScreen from "./Migrations/120_WatchScreen.ts";
+import WatchNotifications from "./Migrations/121_WatchNotifications.ts";
+import WatchConnectors from "./Migrations/122_WatchConnectors.ts";
+import WatchConnectorVersioning from "./Migrations/123_WatchConnectorVersioning.ts";
 
 const v2Migrations = migrationManifest.filter(([id]) => id >= 55);
 const newerMigrationId = Math.max(...migrationManifest.map(([id]) => id)) + 1;
@@ -293,6 +293,8 @@ describe("runMigrations", () => {
     { upstreamLast: 98, watchLast: 100 },
     { upstreamLast: 110, watchLast: 114 },
     { upstreamLast: 110, watchLast: 112 },
+    { upstreamLast: 118, watchLast: 122 },
+    { upstreamLast: 118, watchLast: 120 },
   ])(
     "upgrades a watch ledger recorded above $upstreamLast whose watch rows end at $watchLast",
     ({ upstreamLast, watchLast }) =>
@@ -339,6 +341,19 @@ describe("runMigrations", () => {
           { page_id: "page-1", revision: 3 },
         ]);
       }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
+  // One new upstream migration moves watch on by a single id, so this ledger already holds watch
+  // rows on ids an earlier build used.
+  it.effect("keeps watch rows a ledger already holds at this build's numbering", () =>
+    Effect.gen(function* () {
+      const [lastId] = migrationManifest.at(-1)!;
+      // A startup killed between the last two migrations.
+      yield* runMigrations({ toMigrationInclusive: lastId - 1 });
+
+      assert.deepStrictEqual(yield* runMigrations(), migrationManifest.slice(-1));
+      assert.deepStrictEqual(yield* history, migrationManifest);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
   it.effect("still starts after a newer build recorded a later V2 migration", () =>

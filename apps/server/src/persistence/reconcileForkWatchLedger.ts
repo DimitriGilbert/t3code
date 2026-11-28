@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
 type MigrationRow = { readonly id: number; readonly name: string };
+type MigrationManifest = ReadonlyArray<readonly [id: number, name: string]>;
 
 const WATCH_MIGRATION_NAMES = new Set([
   "WatchScreen",
@@ -12,8 +13,8 @@ const WATCH_MIGRATION_NAMES = new Set([
 
 // Fork upgrade shim: the fork numbers its watch migrations directly above upstream's last, so
 // every upstream merge that adds migrations moves them. Ledgers recorded watch at 69-72 (legacy,
-// with ThreadMessageSearch at 73), at 99-102 and at 111-114, ids upstream's migrations now hold.
-// Merged numbering is ThreadMessageSearch 69, upstream 99-118, watch 119-122.
+// with ThreadMessageSearch at 73), 99-102, 111-114 and 119-122, ids upstream's migrations now
+// hold. Merged numbering is ThreadMessageSearch 69, upstream 99-119, watch 120-123.
 const isForkLegacyWatchHistory = (history: ReadonlyArray<MigrationRow>): boolean => {
   const tail = new Map(
     history.flatMap((row) => (row.id >= 69 ? [[row.id, row.name] as const] : [])),
@@ -28,28 +29,35 @@ const isForkLegacyWatchHistory = (history: ReadonlyArray<MigrationRow>): boolean
   );
 };
 
-const supersededWatchIds = (history: ReadonlyArray<MigrationRow>) =>
-  history.flatMap((row) =>
-    ((row.id >= 99 && row.id <= 102) || (row.id >= 111 && row.id <= 114)) &&
-    WATCH_MIGRATION_NAMES.has(row.name)
+// A watch row is stale when this build's manifest puts another name at its id. The position alone
+// cannot tell: one new upstream migration moves watch on by a single id, onto ids its old rows
+// hold. The legacy numbering is left alone, because only a whole legacy ledger can be renumbered.
+const staleWatchIds = (history: ReadonlyArray<MigrationRow>, manifest: MigrationManifest) => {
+  const names = new Map(manifest);
+  return history.flatMap((row) =>
+    row.id > 73 && WATCH_MIGRATION_NAMES.has(row.name) && names.get(row.id) !== row.name
       ? [row.id]
       : [],
   );
+};
 
 /** The history as startup's fork-watch reconciliation leaves it. */
 export function reconciledForkWatchHistory(
   history: ReadonlyArray<MigrationRow>,
+  manifest: MigrationManifest,
 ): ReadonlyArray<MigrationRow> {
   if (isForkLegacyWatchHistory(history)) {
     return [...history.filter((row) => row.id < 69), { id: 69, name: "ThreadMessageSearch" }];
   }
-  const superseded = new Set(supersededWatchIds(history));
-  return superseded.size === 0 ? history : history.filter((row) => !superseded.has(row.id));
+  const stale = new Set(staleWatchIds(history, manifest));
+  return stale.size === 0 ? history : history.filter((row) => !stale.has(row.id));
 }
 
-// Watch migrations are IF NOT EXISTS, so the migrator re-applies them as no-ops at 119-122
+// Watch migrations are IF NOT EXISTS, so the migrator re-applies them as no-ops at 120-123
 // after running the upstream migrations that hold their old ids.
-export const reconcileForkWatchLedger = Effect.fn("reconcileForkWatchLedger")(function* () {
+export const reconcileForkWatchLedger = Effect.fn("reconcileForkWatchLedger")(function* (
+  manifest: MigrationManifest,
+) {
   const sql = yield* SqlClient.SqlClient;
   return yield* sql.withTransaction(
     Effect.gen(function* () {
@@ -66,15 +74,15 @@ export const reconcileForkWatchLedger = Effect.fn("reconcileForkWatchLedger")(fu
         yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id BETWEEN 69 AND 72`;
         yield* sql`UPDATE effect_sql_migrations SET migration_id = 69 WHERE migration_id = 73`;
         yield* Effect.log("Rewrote fork-legacy migration ledger to merged numbering").pipe(
-          Effect.annotateLogs({ threadMessageSearch: "73 -> 69", watch: "re-records at 119-122" }),
+          Effect.annotateLogs({ threadMessageSearch: "73 -> 69", watch: "re-records at 120-123" }),
         );
         return;
       }
-      const superseded = supersededWatchIds(history);
-      if (superseded.length === 0) return;
-      yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id IN ${sql.in(superseded)}`;
+      const stale = staleWatchIds(history, manifest);
+      if (stale.length === 0) return;
+      yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id IN ${sql.in(stale)}`;
       yield* Effect.log("Rewrote fork migration ledger to merged numbering").pipe(
-        Effect.annotateLogs({ watch: `${superseded.join(", ")} re-record at 119-122` }),
+        Effect.annotateLogs({ watch: `${stale.join(", ")} re-record at 120-123` }),
       );
     }),
   );

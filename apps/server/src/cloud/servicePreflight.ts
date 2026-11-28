@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 
 import packageJson from "../../package.json" with { type: "json" };
 import { BUILD_MIGRATION_HEAD, recordedMigrations } from "../persistence/databaseMigrationHead.ts";
-import { skippedV2Migrations } from "../persistence/Migrations.ts";
+import { migrationManifest, skippedV2Migrations } from "../persistence/Migrations.ts";
 import { reconciledV2PreviewHistory } from "../persistence/reconcileV2PreviewMigration.ts";
 import { reconciledForkWatchHistory } from "../persistence/reconcileForkWatchLedger.ts";
 import type * as ProcessRunner from "../processRunner.ts";
@@ -84,7 +84,7 @@ export function runServicePreflight(input: {
   const incompatible =
     reconciled === null
       ? ["an unexpected V2 preview history"]
-      : skippedV2Migrations(reconciledForkWatchHistory(reconciled));
+      : skippedV2Migrations(reconciledForkWatchHistory(reconciled, migrationManifest));
   if (incompatible.length > 0) {
     return {
       status: "blocked",

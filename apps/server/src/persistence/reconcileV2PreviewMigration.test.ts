@@ -98,10 +98,11 @@ describe("V2 preview upgrade", () => {
         [116, "ForkHistoryMembership"],
         [117, "WorkflowMailSender"],
         [118, "WorkflowPools"],
-        [119, "WatchScreen"],
-        [120, "WatchNotifications"],
-        [121, "WatchConnectors"],
-        [122, "WatchConnectorVersioning"],
+        [119, "WorkflowRunSubject"],
+        [120, "WatchScreen"],
+        [121, "WatchNotifications"],
+        [122, "WatchConnectors"],
+        [123, "WatchConnectorVersioning"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
       assert.deepStrictEqual(yield* sql`SELECT * FROM orchestration_v2_legacy_imports`, imports);
@@ -243,10 +244,11 @@ describe("V2 preview upgrade", () => {
         [116, "ForkHistoryMembership"],
         [117, "WorkflowMailSender"],
         [118, "WorkflowPools"],
-        [119, "WatchScreen"],
-        [120, "WatchNotifications"],
-        [121, "WatchConnectors"],
-        [122, "WatchConnectorVersioning"],
+        [119, "WorkflowRunSubject"],
+        [120, "WatchScreen"],
+        [121, "WatchNotifications"],
+        [122, "WatchConnectors"],
+        [123, "WatchConnectorVersioning"],
       ]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );

@@ -8,6 +8,8 @@ import {
   type WatchNotificationPrefs,
 } from "@t3tools/contracts";
 import type { Atom } from "effect/reactivity";
+import { mFallback, msg } from "gt-i18n";
+import type { MFunctionType } from "gt-i18n/types";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import {
@@ -177,59 +179,62 @@ export interface WatchNotificationPresentation {
  * status signal. `threadTitle`/`instanceLabel` are caller-resolved lookups;
  * without them the body falls back to the error or the short id.
  */
-export function watchNotificationPresentation(input: {
-  readonly notification: WatchNotificationEvent;
-  readonly threadTitle?: string | undefined;
-  readonly instanceLabel?: string | undefined;
-}): WatchNotificationPresentation | null {
+export function watchNotificationPresentation(
+  input: {
+    readonly notification: WatchNotificationEvent;
+    readonly threadTitle?: string | undefined;
+    readonly instanceLabel?: string | undefined;
+  },
+  resolve: MFunctionType = mFallback,
+): WatchNotificationPresentation | null {
   const { notification } = input;
   if (isUnknownUnionMember(notification)) return null;
   switch (notification.type) {
     case "thread.completed":
       return {
-        title: "Thread completed",
+        title: resolve(msg("Thread completed")),
         body: input.threadTitle,
         icon: "completed",
         toastType: "success",
       };
     case "thread.failed":
       return {
-        title: "Thread failed",
+        title: resolve(msg("Thread failed")),
         body: notification.error ?? input.threadTitle,
         icon: "failed",
         toastType: "error",
       };
     case "thread.awaitingInput":
       return {
-        title: "Input needed",
+        title: resolve(msg("Input needed")),
         body: input.threadTitle,
         icon: "input",
         toastType: "warning",
       };
     case "connector.unhealthy":
       return {
-        title: "Connector down",
+        title: resolve(msg("Connector down")),
         body: input.instanceLabel,
         icon: "connector",
         toastType: "warning",
       };
     case "connector.authExpired":
       return {
-        title: "Connector credentials expired",
+        title: resolve(msg("Connector credentials expired")),
         body: input.instanceLabel,
         icon: "connector",
         toastType: "error",
       };
     case "connector.rolledBack":
       return {
-        title: "Connector rolled back",
+        title: resolve(msg("Connector rolled back")),
         body: `v${notification.fromSchemaVersion} → v${notification.toSchemaVersion}`,
         icon: "rollback",
         toastType: "info",
       };
     case "widget.threshold":
       return {
-        title: notification.summary ?? "Widget threshold crossed",
+        title: notification.summary ?? resolve(msg("Widget threshold crossed")),
         body: input.instanceLabel,
         icon: "threshold",
         toastType: "warning",

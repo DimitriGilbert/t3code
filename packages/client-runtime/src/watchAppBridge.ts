@@ -6,6 +6,8 @@ import type {
 } from "@t3tools/contracts";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
+import { mFallback, msg } from "gt-i18n";
+import type { MFunctionType } from "gt-i18n/types";
 
 /**
  * The host side of the agent-authored watch-widget bridge: JSON-RPC 2.0 over
@@ -166,7 +168,10 @@ function isId(value: unknown): value is JsonRpcId {
 const errorMessage = (error: unknown) =>
   error instanceof Error && error.message.trim() !== "" ? error.message : "Request failed.";
 
-export function makeWatchAppHost(options: WatchAppHostOptions): WatchAppHost {
+export function makeWatchAppHost(
+  options: WatchAppHostOptions,
+  resolve: MFunctionType = mFallback,
+): WatchAppHost {
   let disposed = false;
   let pending = 0;
   /** Names whose platform open is in flight. */
@@ -273,7 +278,9 @@ export function makeWatchAppHost(options: WatchAppHostOptions): WatchAppHost {
       options.closeSubscription({ name });
       notify(WATCH_APP_NOTIFICATIONS.dataError, {
         name,
-        error: { message: "The widget's connector binding changed; this feed was closed." },
+        error: {
+          message: resolve(msg("The widget's connector binding changed; this feed was closed.")),
+        },
       });
     }
   };
@@ -292,8 +299,21 @@ export function makeWatchAppHost(options: WatchAppHostOptions): WatchAppHost {
       name,
       message:
         bound === undefined
-          ? `The widget asked for connector instance "${String(requested)}" but has no connector binding.`
-          : `The widget asked for connector instance "${String(requested)}"; its binding is "${bound}".`,
+          ? resolve(
+              msg(
+                'The widget asked for connector instance "{requested}" but has no connector binding.',
+                { requested: String(requested) },
+              ),
+            )
+          : resolve(
+              msg(
+                'The widget asked for connector instance "{requested}"; its binding is "{bound}".',
+                {
+                  requested: String(requested),
+                  bound,
+                },
+              ),
+            ),
     });
     fail(id, -32000, "The requested connector instance is not this widget's binding.");
     return true;
@@ -309,7 +329,9 @@ export function makeWatchAppHost(options: WatchAppHostOptions): WatchAppHost {
       violate({
         code: "undeclaredSubscription",
         name,
-        message: `The widget bridge manifest does not declare a "${name}" subscription.`,
+        message: resolve(
+          msg('The widget bridge manifest does not declare a "{name}" subscription.', { name }),
+        ),
       });
       fail(id, -32000, `The "${name}" subscription is not declared by this widget.`);
       return;
@@ -324,7 +346,11 @@ export function makeWatchAppHost(options: WatchAppHostOptions): WatchAppHost {
       violate({
         code: "subscriptionLimit",
         name,
-        message: `The widget already holds ${MAX_OPEN_SUBSCRIPTIONS} open subscriptions.`,
+        message: resolve(
+          msg("The widget already holds {count} open subscriptions.", {
+            count: MAX_OPEN_SUBSCRIPTIONS,
+          }),
+        ),
       });
       fail(id, -32000, "Too many open subscriptions.");
       return;
@@ -409,7 +435,9 @@ export function makeWatchAppHost(options: WatchAppHostOptions): WatchAppHost {
           violate({
             code: "undeclaredAction",
             name,
-            message: `The widget bridge manifest does not declare a "${name}" action.`,
+            message: resolve(
+              msg('The widget bridge manifest does not declare a "{name}" action.', { name }),
+            ),
           });
           fail(id, -32000, `The "${name}" action is not declared by this widget.`);
           return;

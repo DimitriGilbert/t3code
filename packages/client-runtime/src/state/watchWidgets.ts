@@ -13,6 +13,8 @@ import {
   WatchConnectorInstanceId,
   type UnknownUnionMember,
 } from "@t3tools/contracts";
+import { mFallback, msg } from "gt-i18n";
+import type { MFunctionType } from "gt-i18n/types";
 
 import {
   resolveThreadWorkingStartedAt,
@@ -137,6 +139,7 @@ export type KnownWatchWidgetErrorState = Exclude<WatchWidgetErrorState, UnknownU
  */
 export function watchWidgetErrorPresentation(
   error: WatchWidgetErrorState,
+  resolve: MFunctionType = mFallback,
 ): WatchWidgetErrorPresentation {
   // A cause a newer server adds decodes as an unknown member; it gets the
   // generic warning — there is no copy or recovery action tabled for it.
@@ -148,14 +151,18 @@ export function watchWidgetErrorPresentation(
       return {
         line: "Connector unreachable",
         variant: "warning",
-        action: { id: "reconnect", label: "Reconnect", button: "secondary" },
-        secondaryAction: { id: "configure", label: "Connector settings" },
+        action: { id: "reconnect", label: resolve(msg("Reconnect")), button: "secondary" },
+        secondaryAction: { id: "configure", label: resolve(msg("Connector settings")) },
       };
     case "credentialsInvalid":
       return {
         line: "Credentials rejected",
         variant: "error",
-        action: { id: "update-secret", label: "Update secret", button: "warning-outline" },
+        action: {
+          id: "update-secret",
+          label: resolve(msg("Update secret")),
+          button: "warning-outline",
+        },
       };
     case "configMismatch":
       return {
@@ -164,32 +171,42 @@ export function watchWidgetErrorPresentation(
             ? "Config needs attention"
             : `Config needs attention: ${error.field}`,
         variant: "warning",
-        action: { id: "configure", label: "Fix configuration", button: "secondary" },
+        action: { id: "configure", label: resolve(msg("Fix configuration")), button: "secondary" },
       };
     case "connectorMissing":
       // Placeholder, not an alarm — the widget's config stays editable.
       return {
         line: "Connector pack not installed",
         variant: "default",
-        action: { id: "configure", label: "Repoint source", button: "outline" },
+        action: { id: "configure", label: resolve(msg("Repoint source")), button: "outline" },
       };
     case "connectorSnapshotTooLarge":
       return {
         line: "Data too large to show",
         variant: "warning",
-        action: { id: "configure", label: "Open connector settings", button: "secondary" },
+        action: {
+          id: "configure",
+          label: resolve(msg("Open connector settings")),
+          button: "secondary",
+        },
       };
     case "projectMissing":
       return {
         line: "Project was removed",
         variant: "default",
-        action: { id: "repoint", label: "Repoint source", button: "outline" },
+        action: { id: "repoint", label: resolve(msg("Repoint source")), button: "outline" },
       };
     case "transpileFailed":
       return {
         line: "Widget failed to build",
         variant: "error",
-        action: { id: "view-source", label: "View source", button: "outline" },
+        action: {
+          id: "view-source",
+          label: resolve(
+            msg("View source", { $context: "verb, opens the widget's published source" }),
+          ),
+          button: "outline",
+        },
       };
   }
 }
@@ -517,6 +534,7 @@ function watchSubagentRunStatusOf(thread: EnvironmentThreadShell): WatchSubagent
 export function watchSubagentRunItems(
   threads: ReadonlyArray<EnvironmentThreadShell>,
   options: { readonly projectId: string | null; readonly maxItems?: number },
+  resolve: MFunctionType = mFallback,
 ): ReadonlyArray<WatchSubagentRunItem> {
   const byId = new Map(threads.map((thread) => [thread.id, thread]));
   const inScope = (thread: EnvironmentThreadShell) =>
@@ -551,7 +569,7 @@ export function watchSubagentRunItems(
       if (task.childThreadId !== undefined && rendered.has(task.childThreadId)) continue;
       items.push({
         id: `${parent.id}:${task.taskId}`,
-        title: task.description ?? "Subagent",
+        title: task.description ?? resolve(msg("Subagent")),
         status: "running",
         thread: null,
         parentThread: parent,
@@ -582,14 +600,19 @@ const ONCE_FORMATTER = new Intl.DateTimeFormat(undefined, {
 });
 
 /** Short trigger description shared by the web and mobile widget bodies. */
-export function watchScheduledTaskScheduleLabel(schedule: ScheduledTaskSchedule): string {
-  if (schedule.type === "webhook") return "On webhook";
-  if (schedule.type === "once") return `Once, ${ONCE_FORMATTER.format(new Date(schedule.runAt))}`;
+export function watchScheduledTaskScheduleLabel(
+  schedule: ScheduledTaskSchedule,
+  resolve: MFunctionType = mFallback,
+): string {
+  if (schedule.type === "webhook") return resolve(msg("On webhook"));
+  if (schedule.type === "once") {
+    return resolve(msg("Once, {time}", { time: ONCE_FORMATTER.format(new Date(schedule.runAt)) }));
+  }
   if (schedule.type === "interval") {
     const minutes = schedule.everyMs / 60_000;
     return Number.isInteger(minutes)
-      ? `Every ${minutes} min`
-      : `Every ${Math.round(schedule.everyMs / 1000)} sec`;
+      ? resolve(msg("Every {minutes} min", { minutes }))
+      : resolve(msg("Every {seconds} sec", { seconds: Math.round(schedule.everyMs / 1000) }));
   }
   const weekdays = schedule.weekdays ?? [];
   const days =
@@ -608,19 +631,20 @@ export function watchScheduledTaskScheduleLabel(schedule: ScheduledTaskSchedule)
 export function watchScheduledTaskTimingLabel(
   task: Pick<ScheduledTask, "enabled" | "schedule" | "nextRunAt">,
   nowMs: number,
+  resolve: MFunctionType = mFallback,
 ): string {
-  if (!task.enabled) return "Paused";
-  if (task.schedule.type === "webhook") return "Listening";
+  if (!task.enabled) return resolve(msg("Paused"));
+  if (task.schedule.type === "webhook") return resolve(msg("Listening"));
   const nextMs = task.nextRunAt === null ? NaN : Date.parse(task.nextRunAt);
-  if (Number.isNaN(nextMs)) return "Not scheduled";
+  if (Number.isNaN(nextMs)) return resolve(msg("Not scheduled"));
   const diffMs = nextMs - nowMs;
-  if (diffMs <= 0) return "Due now";
+  if (diffMs <= 0) return resolve(msg("Due now"));
   const minutes = Math.ceil(diffMs / 60_000);
-  if (minutes < 2) return "In under a minute";
-  if (minutes < 60) return `In ${minutes}m`;
+  if (minutes < 2) return resolve(msg("In under a minute"));
+  if (minutes < 60) return resolve(msg("In {minutes}m", { minutes }));
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `In ${hours}h`;
-  return `In ${Math.round(hours / 24)}d`;
+  if (hours < 24) return resolve(msg("In {hours}h", { hours }));
+  return resolve(msg("In {days}d", { days: Math.round(hours / 24) }));
 }
 
 /**

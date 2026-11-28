@@ -18,6 +18,8 @@ import type {
   WatchWidgetSetLayoutInput,
   WatchWidgetSetMobileProjectionInput,
 } from "@t3tools/contracts";
+import { mFallback, msg } from "gt-i18n";
+import type { MFunctionType } from "gt-i18n/types";
 
 import { watchAgentSourceId } from "./watchMounts.ts";
 
@@ -482,7 +484,7 @@ export interface WatchFirstPartyWidgetSpec {
 }
 
 /** Shared "rows shown" number descriptor used by the list widgets. */
-const maxItemsField = (label = "Maximum items"): WatchWidgetSettingsField => ({
+const maxItemsField = (label: string = msg("Maximum items")): WatchWidgetSettingsField => ({
   key: "maxItems",
   control: "number",
   label,
@@ -495,8 +497,8 @@ const maxItemsField = (label = "Maximum items"): WatchWidgetSettingsField => ({
 export const WATCH_FIRST_PARTY_WIDGETS: ReadonlyArray<WatchFirstPartyWidgetSpec> = [
   {
     kind: "active-work",
-    title: "Active work",
-    description: "Running threads across this page's projects.",
+    title: msg("Active work"),
+    description: msg("Running threads across this page's projects."),
     section: "threads",
     defaultSize: { w: 7, h: 4 },
     settingsFields: [
@@ -504,8 +506,8 @@ export const WATCH_FIRST_PARTY_WIDGETS: ReadonlyArray<WatchFirstPartyWidgetSpec>
       {
         key: "showStop",
         control: "switch",
-        label: "Show stop button",
-        description: "Offer an inline interrupt on running threads.",
+        label: msg("Show stop button"),
+        description: msg("Offer an inline interrupt on running threads."),
         defaultValue: true,
         clearWhenEmpty: "persist",
       },
@@ -513,8 +515,8 @@ export const WATCH_FIRST_PARTY_WIDGETS: ReadonlyArray<WatchFirstPartyWidgetSpec>
   },
   {
     kind: "needs-attention",
-    title: "Needs attention",
-    description: "Threads waiting on an answer or approval.",
+    title: msg("Needs attention"),
+    description: msg("Threads waiting on an answer or approval."),
     section: "threads",
     defaultSize: { w: 5, h: 4 },
     settingsFields: [
@@ -522,8 +524,8 @@ export const WATCH_FIRST_PARTY_WIDGETS: ReadonlyArray<WatchFirstPartyWidgetSpec>
       {
         key: "staleAfterHours",
         control: "number",
-        label: "Stale after (hours)",
-        description: "Flag working threads with no update for this long.",
+        label: msg("Stale after (hours)"),
+        description: msg("Flag working threads with no update for this long."),
         min: 1,
         max: 24 * 30,
         defaultValue: 24,
@@ -531,8 +533,8 @@ export const WATCH_FIRST_PARTY_WIDGETS: ReadonlyArray<WatchFirstPartyWidgetSpec>
       {
         key: "showSnoozed",
         control: "switch",
-        label: "Show snoozed threads",
-        description: "List snoozed threads dimmed after the attention rows.",
+        label: msg("Show snoozed threads"),
+        description: msg("List snoozed threads dimmed after the attention rows."),
         defaultValue: true,
         clearWhenEmpty: "persist",
       },
@@ -540,27 +542,27 @@ export const WATCH_FIRST_PARTY_WIDGETS: ReadonlyArray<WatchFirstPartyWidgetSpec>
   },
   {
     kind: "task-starter",
-    title: "Task starter",
-    description: "Start a new thread from this page.",
+    title: msg("Task starter"),
+    description: msg("Start a new thread from this page."),
     section: "threads",
     defaultSize: { w: 4, h: 3 },
     settingsFields: [
       {
         key: "templates",
         control: "stringList",
-        label: "Prompt templates",
-        description: "One template per line; they render as quick-start chips.",
-        placeholder: "e.g. Review the latest diff for regressions",
+        label: msg("Prompt templates"),
+        description: msg("One template per line; they render as quick-start chips."),
+        placeholder: msg("e.g. Review the latest diff for regressions"),
       },
       {
         key: "runtimeMode",
         control: "select",
-        label: "Runtime mode",
+        label: msg("Runtime mode"),
         options: [
-          { value: "full-access", label: "Full access" },
-          { value: "auto-accept-edits", label: "Auto-accept edits" },
-          { value: "auto", label: "Auto" },
-          { value: "approval-required", label: "Approval required" },
+          { value: "full-access", label: msg("Full access") },
+          { value: "auto-accept-edits", label: msg("Auto-accept edits") },
+          { value: "auto", label: msg("Auto") },
+          { value: "approval-required", label: msg("Approval required") },
         ],
         defaultValue: "full-access",
       },
@@ -568,17 +570,17 @@ export const WATCH_FIRST_PARTY_WIDGETS: ReadonlyArray<WatchFirstPartyWidgetSpec>
   },
   {
     kind: "recent-activity",
-    title: "Recent activity",
-    description: "Finished turns and checkpoints.",
+    title: msg("Recent activity"),
+    description: msg("Finished turns and checkpoints."),
     section: "threads",
     defaultSize: { w: 8, h: 3 },
     settingsFields: [
-      maxItemsField("Maximum threads"),
+      maxItemsField(msg("Maximum threads")),
       {
         key: "showDiffs",
         control: "switch",
-        label: "Show diff stats",
-        description: "Load turn checkpoints for file counts and +/- lines.",
+        label: msg("Show diff stats"),
+        description: msg("Load turn checkpoints for file counts and +/- lines."),
         defaultValue: true,
         clearWhenEmpty: "persist",
       },
@@ -586,32 +588,32 @@ export const WATCH_FIRST_PARTY_WIDGETS: ReadonlyArray<WatchFirstPartyWidgetSpec>
   },
   {
     kind: "subagent-runs",
-    title: "Subagent runs",
-    description: "Running and recent subagents, linked to their parent thread.",
+    title: msg("Subagent runs"),
+    description: msg("Running and recent subagents, linked to their parent thread."),
     section: "threads",
     defaultSize: { w: 5, h: 4 },
     settingsFields: [maxItemsField()],
   },
   {
     kind: "recent-diffs",
-    title: "Recent diffs",
-    description: "Latest turn diffs with file counts and +/- lines.",
+    title: msg("Recent diffs"),
+    description: msg("Latest turn diffs with file counts and +/- lines."),
     section: "threads",
     defaultSize: { w: 7, h: 4 },
-    settingsFields: [maxItemsField("Maximum diffs")],
+    settingsFields: [maxItemsField(msg("Maximum diffs"))],
   },
   {
     kind: "scheduled-tasks",
-    title: "Scheduled tasks",
-    description: "Upcoming automation runs, last status, and failures.",
+    title: msg("Scheduled tasks"),
+    description: msg("Upcoming automation runs, last status, and failures."),
     section: "threads",
     defaultSize: { w: 5, h: 4 },
     settingsFields: [maxItemsField()],
   },
   {
     kind: "connector-status",
-    title: "Connector status",
-    description: "Connector instances, health, and last fetch.",
+    title: msg("Connector status"),
+    description: msg("Connector instances, health, and last fetch."),
     section: "connectors",
     defaultSize: { w: 12, h: 2 },
     settingsFields: [],
@@ -642,10 +644,13 @@ export function watchWidgetIsConfigurable(widget: Pick<WatchWidget, "kind" | "co
 }
 
 /** Header title for a shell: the registry title, a generic agent label, or the kind itself. */
-export function watchWidgetDisplayTitle(widget: Pick<WatchWidget, "kind">): string {
+export function watchWidgetDisplayTitle(
+  widget: Pick<WatchWidget, "kind">,
+  resolve: MFunctionType = mFallback,
+): string {
   const spec = watchFirstPartyWidgetSpec(widget.kind);
-  if (spec !== undefined) return spec.title;
-  return widget.kind.startsWith("agent:") ? "Agent widget" : widget.kind;
+  if (spec !== undefined) return resolve(spec.title);
+  return widget.kind.startsWith("agent:") ? resolve(msg("Agent widget")) : widget.kind;
 }
 
 /**

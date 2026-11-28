@@ -7,6 +7,8 @@ import {
   type WatchConnectorPack,
   type WatchPackWidgetSource,
 } from "@t3tools/contracts";
+import { mFallback, msg } from "gt-i18n";
+import type { MFunctionType } from "gt-i18n/types";
 
 import { watchAgentSourceId } from "./watchMounts.ts";
 import { watchFirstPartyWidgetSpec } from "./watchPages.ts";
@@ -32,9 +34,17 @@ const formatByteSize = (bytes: number): string =>
 const decodeExportDocument = Schema.decodeUnknownSync(WatchWidgetExportDocument);
 
 /** The error to show for a file too large to be a widget export, else null. */
-export function describeOversizedWidgetFile(bytes: number): string | null {
+export function describeOversizedWidgetFile(
+  bytes: number,
+  resolve: MFunctionType = mFallback,
+): string | null {
   if (bytes <= WATCH_WIDGET_FILE_MAX_BYTES) return null;
-  return `That file is ${formatByteSize(bytes)}. Widget exports carry one widget's config and optional source, so this one was not read (limit ${formatByteSize(WATCH_WIDGET_FILE_MAX_BYTES)}).`;
+  return resolve(
+    msg(
+      "That file is {size}. Widget exports carry one widget's config and optional source, so this one was not read (limit {limit}).",
+      { size: formatByteSize(bytes), limit: formatByteSize(WATCH_WIDGET_FILE_MAX_BYTES) },
+    ),
+  );
 }
 
 /**
@@ -43,9 +53,12 @@ export function describeOversizedWidgetFile(bytes: number): string | null {
  * Runs the schema decode after cheap structural checks so a wrong file says
  * "not a widget export" instead of a decode dump.
  */
-export function parseWatchWidgetExportText(text: string): WatchWidgetExportDocument {
+export function parseWatchWidgetExportText(
+  text: string,
+  resolve: MFunctionType = mFallback,
+): WatchWidgetExportDocument {
   // Byte size, not UTF-16 units — `text.length` undercounts multibyte input.
-  const oversized = describeOversizedWidgetFile(encoder.encode(text).byteLength);
+  const oversized = describeOversizedWidgetFile(encoder.encode(text).byteLength, resolve);
   if (oversized !== null) throw new Error(oversized);
   let value: unknown;
   try {

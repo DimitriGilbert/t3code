@@ -21,6 +21,7 @@ import {
   type WatchWidgetExportDocument,
 } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
+import { msg, T, useGT, useMessages } from "gt-react";
 import { DownloadIcon, FileJsonIcon, PlusIcon } from "lucide-react";
 import type { ChangeEvent, DragEvent } from "react";
 import { useRef, useState } from "react";
@@ -35,6 +36,7 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import { toastManager } from "~/components/ui/toast";
+import { m } from "~/i18n/messages";
 import { cn } from "~/lib/utils";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { watchEnvironment } from "~/state/watch";
@@ -76,6 +78,8 @@ export function WatchWidgetImportDialog(props: WatchWidgetImportDialogProps) {
 }
 
 function WatchWidgetImportForm(props: WatchWidgetImportDialogProps) {
+  const gt = useGT();
+  const messages = useMessages();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
   const [document, setDocument] = useState<WatchWidgetExportDocument | null>(null);
@@ -94,16 +98,18 @@ function WatchWidgetImportForm(props: WatchWidgetImportDialogProps) {
       return;
     }
     try {
-      setDocument(parseWatchWidgetExportText(value));
+      setDocument(parseWatchWidgetExportText(value, m));
       setError(null);
     } catch (cause) {
       setDocument(null);
-      setError(cause instanceof Error ? cause.message : "That file is not a widget export.");
+      setError(
+        cause instanceof Error ? cause.message : m(msg("That file is not a widget export.")),
+      );
     }
   };
 
   const readWidgetFile = async (file: ImportableWidgetFile) => {
-    const oversized = describeOversizedWidgetFile(file.size);
+    const oversized = describeOversizedWidgetFile(file.size, m);
     if (oversized) {
       setError(oversized);
       return;
@@ -118,7 +124,7 @@ function WatchWidgetImportForm(props: WatchWidgetImportDialogProps) {
       });
     if (requestId !== importRequestRef.current) return;
     if (fileText === null) {
-      setError("Could not read that file. Paste the JSON below instead.");
+      setError(m(msg("Could not read that file. Paste the JSON below instead.")));
       return;
     }
     applyText(fileText);
@@ -177,11 +183,11 @@ function WatchWidgetImportForm(props: WatchWidgetImportDialogProps) {
           source !== null && source.status === "failed"
             ? {
                 type: "warning",
-                title: "Widget imported, but its code failed to compile.",
+                title: m(msg("Widget imported, but its code failed to compile.")),
                 description: source.failure?.detail,
                 timeout: 6000,
               }
-            : { type: "success", title: "Widget added to the page.", timeout: 3000 },
+            : { type: "success", title: m(msg("Widget added to the page.")), timeout: 3000 },
         );
         return;
       }
@@ -195,7 +201,7 @@ function WatchWidgetImportForm(props: WatchWidgetImportDialogProps) {
       setError(
         failure instanceof Error && failure.message !== ""
           ? failure.message
-          : "The import was rejected.",
+          : m(msg("The import was rejected.")),
       );
     });
   };
@@ -203,7 +209,9 @@ function WatchWidgetImportForm(props: WatchWidgetImportDialogProps) {
   return (
     <DialogPopup className="max-w-lg">
       <DialogHeader>
-        <DialogTitle>Import a widget</DialogTitle>
+        <DialogTitle>
+          <T>Import a widget</T>
+        </DialogTitle>
       </DialogHeader>
       <DialogPanel>
         <div className="flex flex-col gap-4">
@@ -227,9 +235,11 @@ function WatchWidgetImportForm(props: WatchWidgetImportDialogProps) {
             onDrop={handleDrop}
           >
             <div className="min-w-0">
-              <p className="text-sm font-medium">Widget file</p>
+              <p className="text-sm font-medium">
+                <T>Widget file</T>
+              </p>
               <p className="truncate text-xs text-muted-foreground">
-                Drop a t3-widget .json export
+                <T>Drop a t3-widget .json export</T>
               </p>
             </div>
             <Button
@@ -239,7 +249,7 @@ function WatchWidgetImportForm(props: WatchWidgetImportDialogProps) {
               onClick={() => fileInputRef.current?.click()}
             >
               <DownloadIcon />
-              {isReading ? "Reading…" : "Choose file"}
+              {isReading ? <T>Reading…</T> : <T>Choose file</T>}
             </Button>
             <input
               ref={fileInputRef}
@@ -251,14 +261,15 @@ function WatchWidgetImportForm(props: WatchWidgetImportDialogProps) {
           </div>
           <div className="space-y-2">
             <label className="text-sm font-medium" htmlFor="watch-widget-json">
-              Widget JSON
+              <T>Widget JSON</T>
             </label>
             <textarea
-              aria-label="Widget JSON"
+              aria-label={gt("Widget JSON")}
               className="block min-h-28 w-full resize-y rounded-xl border border-input bg-background p-3 font-mono text-xs leading-5 caret-foreground shadow-xs/5 outline-none placeholder:text-muted-foreground focus:border-ring focus:ring-3 focus:ring-inset focus:ring-ring/24"
               id="watch-widget-json"
               onChange={(event) => applyText(event.currentTarget.value)}
               placeholder={
+                // oxlint-disable-next-line t3code/no-untranslated-copy -- example widget export JSON
                 '{\n  "format": "t3.watch-widget",\n  "formatVersion": 1,\n  "kind": "…",\n  "config": { … }\n}'
               }
               spellCheck={false}
@@ -270,7 +281,7 @@ function WatchWidgetImportForm(props: WatchWidgetImportDialogProps) {
               <div className="flex items-center gap-2">
                 <FileJsonIcon className="size-4 text-muted-foreground" />
                 <p className="text-sm font-medium">
-                  {watchWidgetDisplayTitle({ kind: document.kind })}
+                  {watchWidgetDisplayTitle({ kind: document.kind }, messages)}
                 </p>
                 {provenanceMarker === null ? null : (
                   <span className="rounded-md border border-border/70 px-1.5 py-0.5 text-2xs text-muted-foreground">
@@ -279,8 +290,11 @@ function WatchWidgetImportForm(props: WatchWidgetImportDialogProps) {
                 )}
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
-                {document.kind}
-                {document.source === undefined ? "" : " · embeds its source, recompiled on import"}
+                {document.source === undefined
+                  ? document.kind
+                  : gt("{kind} · embeds its source, recompiled on import", {
+                      kind: document.kind,
+                    })}
               </p>
               {warnings.length === 0 ? null : (
                 <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-muted-foreground">
@@ -293,11 +307,11 @@ function WatchWidgetImportForm(props: WatchWidgetImportDialogProps) {
           )}
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button variant="ghost" onClick={() => props.onOpenChange(false)}>
-              Cancel
+              <T>Cancel</T>
             </Button>
             <Button disabled={document === null || isImporting} onClick={handleSubmit}>
               <PlusIcon />
-              {isImporting ? "Importing…" : "Add to page"}
+              {isImporting ? <T>Importing…</T> : <T>Add to page</T>}
             </Button>
           </div>
           {error ? (

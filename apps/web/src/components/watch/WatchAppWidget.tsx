@@ -18,6 +18,7 @@ import type {
 import { WatchConnectorInstanceId as WatchConnectorInstanceIdSchema } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { useAtomValue } from "@effect/atom-react";
+import { T, useGT } from "gt-react";
 import { TriangleAlertIcon, UnplugIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -95,6 +96,7 @@ export function WatchAppWidget(props: {
   readonly className?: string;
 }) {
   const { widget } = props;
+  const gt = useGT();
   const sourceId = watchAgentSourceId(widget.kind);
   const [violation, setViolation] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -137,7 +139,7 @@ export function WatchAppWidget(props: {
     }
     if (sourceId === undefined) {
       // Not an agent kind — this body only hosts published artifacts.
-      return <WatchAppEmptyState title="Unknown widget" />;
+      return <WatchAppEmptyState title={gt("Unknown widget")} />;
     }
     if (
       isMissingPackWidgetKind({
@@ -146,7 +148,7 @@ export function WatchAppWidget(props: {
         widgetSources: props.packWidgetSources,
       })
     ) {
-      return <WatchAppEmptyState title="Connector missing" icon={UnplugIcon} />;
+      return <WatchAppEmptyState title={gt("Connector missing")} icon={UnplugIcon} />;
     }
     return (
       <WatchAppArtifactBody
@@ -173,7 +175,9 @@ export function WatchAppWidget(props: {
             render={
               <span className="absolute top-1 right-1 z-10 inline-flex items-center gap-1 rounded-sm bg-card/90 px-1.5 py-0.5 text-destructive shadow-xs/5">
                 <TriangleAlertIcon className="size-3" />
-                <span className="text-2xs">Widget error</span>
+                <span className="text-2xs">
+                  <T>Widget error</T>
+                </span>
               </span>
             }
           />
@@ -198,6 +202,7 @@ function WatchAppArtifactBody(props: {
   readonly actions?: Readonly<Record<string, WatchAppActionHandler>>;
   readonly hostContext?: () => Record<string, unknown>;
 }) {
+  const gt = useGT();
   const recordResult = useAtomValue(
     watchEnvironment.widgetSourceLive({
       environmentId: props.environmentId,
@@ -281,12 +286,12 @@ function WatchAppArtifactBody(props: {
     return <Skeleton className="m-2 h-[calc(100%-1rem)]" />;
   }
   if (state._tag === "missing") {
-    return <WatchAppEmptyState title="Widget unpublished" />;
+    return <WatchAppEmptyState title={gt("Widget unpublished")} />;
   }
   if (state._tag === "failed") {
     return (
       <WatchAppEmptyState
-        title="Widget failed to build"
+        title={gt("Widget failed to build")}
         {...(failureDescription === undefined ? {} : { description: failureDescription })}
       />
     );

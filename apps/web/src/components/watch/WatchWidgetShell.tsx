@@ -8,6 +8,7 @@ import {
   type WatchResizeEdge,
 } from "@t3tools/client-runtime/state/watch-pages";
 import type { WatchWidget, WatchWidgetId } from "@t3tools/contracts";
+import { T, useGT, useMessages } from "gt-react";
 import { CheckIcon, EllipsisIcon, GripVerticalIcon, Settings2Icon } from "lucide-react";
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import { useRef } from "react";
@@ -85,6 +86,8 @@ export function WatchWidgetShell(props: {
   readonly children?: ReactNode;
 }) {
   const spec = watchFirstPartyWidgetSpec(props.widget.kind);
+  const gt = useGT();
+  const messages = useMessages();
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
   const editing = props.editing === true;
   // A stale configuring flag on a widget with nothing to edit collapses back
@@ -122,7 +125,7 @@ export function WatchWidgetShell(props: {
         // itself so the card tracks the pointer.
         transition: isDragging ? undefined : "transform 150ms ease-out",
       }}
-      aria-label={watchWidgetDisplayTitle(props.widget)}
+      aria-label={watchWidgetDisplayTitle(props.widget, messages)}
       onContextMenu={(event) => {
         if (props.onMenu === undefined) return;
         event.preventDefault();
@@ -137,7 +140,7 @@ export function WatchWidgetShell(props: {
       >
         <WatchProvenanceMarker provenance={props.widget.provenance} />
         <span className="min-w-0 flex-1 truncate text-xs font-medium">
-          {configuring ? "Configure" : watchWidgetDisplayTitle(props.widget)}
+          {configuring ? <T>Configure</T> : watchWidgetDisplayTitle(props.widget, messages)}
         </span>
         {props.headerAlert}
         {configuring ? (
@@ -149,13 +152,15 @@ export function WatchWidgetShell(props: {
                   size="icon-micro"
                   type="submit"
                   form={watchWidgetConfigFormId(props.widget.id)}
-                  aria-label="Done configuring"
+                  aria-label={gt("Done configuring")}
                 >
                   <CheckIcon />
                 </Button>
               }
             />
-            <TooltipPopup>Done</TooltipPopup>
+            <TooltipPopup>
+              <T>Done</T>
+            </TooltipPopup>
           </Tooltip>
         ) : editing ? (
           <>
@@ -166,14 +171,16 @@ export function WatchWidgetShell(props: {
                     <Button
                       variant="ghost-muted"
                       size="icon-micro"
-                      aria-label="Configure widget"
+                      aria-label={gt("Configure widget")}
                       onClick={props.onConfigure}
                     >
                       <Settings2Icon />
                     </Button>
                   }
                 />
-                <TooltipPopup>Configure</TooltipPopup>
+                <TooltipPopup>
+                  <T>Configure</T>
+                </TooltipPopup>
               </Tooltip>
             ) : null}
             <Tooltip>
@@ -182,10 +189,10 @@ export function WatchWidgetShell(props: {
                   <Button
                     variant="ghost-muted"
                     size="icon-micro"
-                    aria-label="Move widget"
+                    aria-label={gt("Move widget")}
                     {...attributes}
                     {...listeners}
-                    aria-roledescription="drag handle"
+                    aria-roledescription={gt("drag handle")}
                     aria-grabbed={isDragging}
                     onKeyDown={handleGripKeyDown}
                     className={cn(
@@ -197,13 +204,15 @@ export function WatchWidgetShell(props: {
                   </Button>
                 }
               />
-              <TooltipPopup>Drag to move. Arrow keys move, Shift+arrows resize.</TooltipPopup>
+              <TooltipPopup>
+                <T>Drag to move. Arrow keys move, Shift+arrows resize.</T>
+              </TooltipPopup>
             </Tooltip>
             <Button
               ref={menuButtonRef}
               variant="ghost-muted"
               size="icon-micro"
-              aria-label="Widget actions"
+              aria-label={gt("Widget actions")}
               onClick={() => {
                 const rect = menuButtonRef.current?.getBoundingClientRect();
                 props.onMenu?.(
@@ -224,7 +233,7 @@ export function WatchWidgetShell(props: {
       >
         {props.children ?? (
           <p className="truncate text-xs text-muted-foreground">
-            {spec?.description ?? "Runs in a sandboxed frame."}
+            {spec === undefined ? <T>Runs in a sandboxed frame.</T> : messages(spec.description)}
           </p>
         )}
       </div>

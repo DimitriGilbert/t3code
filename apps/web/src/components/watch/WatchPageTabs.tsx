@@ -16,6 +16,7 @@ import {
   watchPageShowsProjectBadge,
 } from "@t3tools/client-runtime/state/watch-pages";
 import type { ProjectId, WatchPage, WatchPageId, WatchPageScope } from "@t3tools/contracts";
+import { msg, T, useGT } from "gt-react";
 import { CheckIcon, ChevronDownIcon, FolderIcon, PlusIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
@@ -36,6 +37,7 @@ import {
   MenuTrigger,
 } from "~/components/ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+import { m } from "~/i18n/messages";
 import { readLocalApi } from "~/localApi";
 import { cn } from "~/lib/utils";
 
@@ -66,31 +68,35 @@ async function showPageContextMenu(
   const moveRight = watchPageReorderBefore(orderedPages, page.id, "right");
   return api.contextMenu.show<PageMenuAction>(
     [
-      { id: "rename", label: "Rename", icon: "pencil" },
-      { id: "edit-layout", label: "Edit layout", icon: "settings" },
+      { id: "rename", label: m(msg("Rename")), icon: "pencil" },
+      { id: "edit-layout", label: m(msg("Edit layout")), icon: "settings" },
       {
         id: "move-left",
-        label: "Move left",
+        label: m(msg("Move left")),
         disabled: moveLeft === undefined,
       },
       {
         id: "move-right",
-        label: "Move right",
+        label: m(msg("Move right")),
         disabled: moveRight === undefined,
       },
-      { id: "duplicate", label: "Duplicate", icon: "copy" },
+      {
+        id: "duplicate",
+        label: m(msg("Duplicate", { $context: "verb, duplicates the page" })),
+        icon: "copy",
+      },
       // The scope toggle also serves a page bound to a project the list no
       // longer knows (a scratch project, say): "Global page" is its way back.
       ...(projects.length > 0 || page.scope === "project"
         ? [
             {
               id: "move-to" as const,
-              label: "Move to project…",
+              label: m(msg("Move to project…")),
               icon: "folder",
               children: [
                 {
                   id: "move-to:global" as const,
-                  label: "Global page",
+                  label: m(msg("Global page")),
                   checked: page.scope === "global",
                   disabled: page.scope === "global",
                 },
@@ -108,7 +114,7 @@ async function showPageContextMenu(
         ? [
             {
               id: "new-project" as const,
-              label: "New project page",
+              label: m(msg("New project page")),
               icon: "folder",
               children: projects.map((project) => ({
                 id: `new-project:${project.id}` as const,
@@ -118,7 +124,7 @@ async function showPageContextMenu(
             },
           ]
         : []),
-      { id: "open-gallery", label: "Open gallery", separatorBefore: true },
+      { id: "open-gallery", label: m(msg("Open gallery")), separatorBefore: true },
       {
         id: "delete",
         label: "Delete",
@@ -143,6 +149,7 @@ function WatchPageRenameInput(props: {
 }) {
   const [draftName, setDraftName] = useState(props.name);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const gt = useGT();
 
   const commit = () => {
     const name = draftName.trim();
@@ -173,7 +180,7 @@ function WatchPageRenameInput(props: {
           props.onCancel();
         }
       }}
-      aria-label="Page name"
+      aria-label={gt("Page name")}
     />
   );
 }
@@ -276,6 +283,7 @@ export function WatchPageTabs(props: {
   readonly onToggleEdit: (pageId: WatchPageId) => void;
   readonly onOpenGallery: () => void;
 }) {
+  const gt = useGT();
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const projectTitleById = new Map(props.projects.map((project) => [project.id, project.title]));
 
@@ -359,26 +367,30 @@ export function WatchPageTabs(props: {
             <Button
               variant="ghost"
               size="icon-xs"
-              aria-label="New page"
+              aria-label={gt("New page")}
               onClick={() => props.onCreatePage()}
             >
               <PlusIcon />
             </Button>
           }
         />
-        <TooltipPopup>New page</TooltipPopup>
+        <TooltipPopup>
+          <T>New page</T>
+        </TooltipPopup>
       </Tooltip>
       <Menu open={props.pagesMenuOpen} onOpenChange={props.onPagesMenuOpenChange}>
         <MenuTrigger
           render={
-            <Button variant="ghost" size="icon-xs" aria-label="All pages">
+            <Button variant="ghost" size="icon-xs" aria-label={gt("All pages")}>
               <ChevronDownIcon />
             </Button>
           }
         />
         <MenuPopup align="end" className="min-w-48">
           <MenuGroup>
-            <MenuGroupLabel>Pages</MenuGroupLabel>
+            <MenuGroupLabel>
+              <T>Pages</T>
+            </MenuGroupLabel>
             {props.pages.map((page) => (
               <MenuItem key={page.id} onClick={() => props.onSelectPage(page.id)}>
                 {page.id === props.selectedPageId ? (
@@ -393,7 +405,9 @@ export function WatchPageTabs(props: {
           {props.archivedPages.length > 0 ? (
             <MenuSub>
               <MenuSubTrigger>
-                <MenuItemLabel>Archived pages</MenuItemLabel>
+                <MenuItemLabel>
+                  <T>Archived pages</T>
+                </MenuItemLabel>
               </MenuSubTrigger>
               <MenuSubPopup>
                 {props.archivedPages.map((page) => (
@@ -403,10 +417,14 @@ export function WatchPageTabs(props: {
                     </MenuSubTrigger>
                     <MenuSubPopup>
                       <MenuItem onClick={() => props.onSelectPage(page.id)}>
-                        <MenuItemLabel>Open</MenuItemLabel>
+                        <MenuItemLabel>
+                          <T context="verb, opens an archived page">Open</T>
+                        </MenuItemLabel>
                       </MenuItem>
                       <MenuItem onClick={() => props.onRestorePage(page.id)}>
-                        <MenuItemLabel>Restore</MenuItemLabel>
+                        <MenuItemLabel>
+                          <T>Restore</T>
+                        </MenuItemLabel>
                       </MenuItem>
                     </MenuSubPopup>
                   </MenuSub>
@@ -416,12 +434,16 @@ export function WatchPageTabs(props: {
           ) : null}
           <MenuSeparator />
           <MenuItem onClick={() => props.onCreatePage()}>
-            <MenuItemLabel>New page</MenuItemLabel>
+            <MenuItemLabel>
+              <T>New page</T>
+            </MenuItemLabel>
           </MenuItem>
           {props.projects.length > 0 ? (
             <MenuSub>
               <MenuSubTrigger>
-                <MenuItemLabel>New project page</MenuItemLabel>
+                <MenuItemLabel>
+                  <T>New project page</T>
+                </MenuItemLabel>
               </MenuSubTrigger>
               <MenuSubPopup>
                 {props.projects.map((project) => (
@@ -435,7 +457,9 @@ export function WatchPageTabs(props: {
           ) : null}
           <MenuSeparator />
           <MenuItem onClick={props.onOpenGallery}>
-            <MenuItemLabel>Start from a template</MenuItemLabel>
+            <MenuItemLabel>
+              <T>Start from a template</T>
+            </MenuItemLabel>
           </MenuItem>
         </MenuPopup>
       </Menu>

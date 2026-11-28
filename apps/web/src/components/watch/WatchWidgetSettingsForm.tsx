@@ -10,6 +10,7 @@ import type {
   WatchWidgetConfig,
   WatchWidgetId,
 } from "@t3tools/contracts";
+import { msg, T, useGT, useMessages } from "gt-react";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -136,6 +137,8 @@ export function WatchWidgetSettingsForm(props: {
   readonly onCancel: () => void;
 }) {
   const { widget } = props;
+  const gt = useGT();
+  const messages = useMessages();
   const source = widget.config.source;
   const spec = watchFirstPartyWidgetSpec(widget.kind);
   const fields = spec?.settingsFields ?? [];
@@ -209,7 +212,11 @@ export function WatchWidgetSettingsForm(props: {
       const api = readLocalApi();
       const confirmed =
         api === undefined ||
-        (await api.dialogs.confirm(`Discard changes to "${watchWidgetDisplayTitle(widget)}"?`));
+        (await api.dialogs.confirm(
+          gt('Discard changes to "{title}"?', {
+            title: watchWidgetDisplayTitle(widget, messages),
+          }),
+        ));
       if (!confirmed) return;
     }
     props.onCancel();
@@ -221,13 +228,17 @@ export function WatchWidgetSettingsForm(props: {
       <div className="grid gap-1" key={field.key}>
         <div className="flex items-baseline gap-2">
           <Label htmlFor={`${watchWidgetConfigFormId(widget.id)}-${field.key}`}>
-            {field.label}
+            {messages(field.label)}
           </Label>
-          {invalid ? <span className="text-2xs text-destructive">needs attention</span> : null}
+          {invalid ? (
+            <span className="text-2xs text-destructive">
+              <T>needs attention</T>
+            </span>
+          ) : null}
         </div>
         {control}
         {field.description === undefined ? null : (
-          <p className="text-2xs text-muted-foreground">{field.description}</p>
+          <p className="text-2xs text-muted-foreground">{messages(field.description)}</p>
         )}
       </div>
     );
@@ -255,7 +266,7 @@ export function WatchWidgetSettingsForm(props: {
               {
                 key: "__binding",
                 control: "select",
-                label: "Project",
+                label: msg("Project"),
               },
               <Select
                 value={draftBinding}
@@ -265,14 +276,18 @@ export function WatchWidgetSettingsForm(props: {
               >
                 <SelectTrigger
                   size="sm"
-                  aria-label="Project binding"
+                  aria-label={gt("Project binding")}
                   aria-invalid={props.invalidField === "source" ? true : undefined}
                 >
                   <SelectValue>{bindingLabel}</SelectValue>
                 </SelectTrigger>
                 <SelectPopup align="start" alignItemWithTrigger={false}>
-                  <SelectItem value={PAGE_DEFAULT_BINDING}>Page default</SelectItem>
-                  <SelectItem value={ALL_PROJECTS_BINDING}>All projects</SelectItem>
+                  <SelectItem value={PAGE_DEFAULT_BINDING}>
+                    <T>Page default</T>
+                  </SelectItem>
+                  <SelectItem value={ALL_PROJECTS_BINDING}>
+                    <T>All projects</T>
+                  </SelectItem>
                   {props.projects.map((project) => (
                     <SelectItem key={project.id} value={project.id}>
                       {project.title}
@@ -284,7 +299,7 @@ export function WatchWidgetSettingsForm(props: {
           : null}
         {source?.kind === "connector"
           ? fieldRow(
-              { key: "__binding", control: "select", label: "Connector" },
+              { key: "__binding", control: "select", label: msg("Connector") },
               <Select
                 value={draftBinding}
                 onValueChange={(next) => {
@@ -293,13 +308,15 @@ export function WatchWidgetSettingsForm(props: {
               >
                 <SelectTrigger
                   size="sm"
-                  aria-label="Connector binding"
+                  aria-label={gt("Connector binding")}
                   aria-invalid={props.invalidField === "source" ? true : undefined}
                 >
                   <SelectValue>{bindingLabel}</SelectValue>
                 </SelectTrigger>
                 <SelectPopup align="start" alignItemWithTrigger={false}>
-                  <SelectItem value={NO_CONNECTOR_BINDING}>No connector</SelectItem>
+                  <SelectItem value={NO_CONNECTOR_BINDING}>
+                    <T>No connector</T>
+                  </SelectItem>
                   {props.connectorInstances.map((instance) => (
                     <SelectItem key={instance.id} value={instance.id}>
                       {instance.name ?? instance.packId}
@@ -334,7 +351,9 @@ export function WatchWidgetSettingsForm(props: {
                 <Textarea
                   id={id}
                   value={String(draft[field.key] ?? "")}
-                  placeholder={field.placeholder}
+                  placeholder={
+                    field.placeholder === undefined ? undefined : messages(field.placeholder)
+                  }
                   aria-invalid={invalid || undefined}
                   autoFocus={invalid}
                   onChange={(event) => setDraftValue(field.key, event.target.value)}
@@ -346,7 +365,9 @@ export function WatchWidgetSettingsForm(props: {
                 <Textarea
                   id={id}
                   value={String(draft[field.key] ?? "")}
-                  placeholder={field.placeholder}
+                  placeholder={
+                    field.placeholder === undefined ? undefined : messages(field.placeholder)
+                  }
                   aria-invalid={invalid || undefined}
                   autoFocus={invalid}
                   rows={3}
@@ -368,7 +389,7 @@ export function WatchWidgetSettingsForm(props: {
                   <SelectPopup align="start" alignItemWithTrigger={false}>
                     {(field.options ?? []).map((option) => (
                       <SelectItem key={option.value} value={option.value}>
-                        {option.label}
+                        {messages(option.label)}
                       </SelectItem>
                     ))}
                   </SelectPopup>
@@ -391,7 +412,9 @@ export function WatchWidgetSettingsForm(props: {
                 <Input
                   id={id}
                   value={String(draft[field.key] ?? "")}
-                  placeholder={field.placeholder}
+                  placeholder={
+                    field.placeholder === undefined ? undefined : messages(field.placeholder)
+                  }
                   aria-invalid={invalid || undefined}
                   autoFocus={invalid}
                   onChange={(event) => setDraftValue(field.key, event.target.value)}
@@ -402,10 +425,10 @@ export function WatchWidgetSettingsForm(props: {
       </div>
       <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border/60 pt-2">
         <Button type="button" variant="ghost" size="sm" onClick={() => void requestClose()}>
-          Cancel
+          <T>Cancel</T>
         </Button>
         <Button type="submit" size="sm" disabled={!dirty}>
-          Save
+          <T>Save</T>
         </Button>
       </div>
     </form>

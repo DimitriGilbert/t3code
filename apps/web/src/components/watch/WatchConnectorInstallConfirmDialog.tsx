@@ -15,6 +15,7 @@ import type {
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
+import { msg, T, useGT } from "gt-react";
 import {
   CheckIcon,
   CopyIcon,
@@ -47,6 +48,7 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { toastManager } from "~/components/ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
+import { m } from "~/i18n/messages";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { watchEnvironment } from "~/state/watch";
 
@@ -66,7 +68,9 @@ function PermissionGroup(props: {
     <div className="flex flex-col gap-1.5">
       <span className="text-xs font-medium text-muted-foreground">{props.label}</span>
       {props.entries.length === 0 ? (
-        <span className="text-xs text-muted-foreground">None declared</span>
+        <span className="text-xs text-muted-foreground">
+          <T>None declared</T>
+        </span>
       ) : (
         <div className="flex flex-wrap gap-1.5">
           {props.entries.map((entry) => (
@@ -85,12 +89,14 @@ function ManifestDiffRows(props: {
   readonly diffBase: WatchConnectorPack;
   readonly manifest: WatchConnectorPackManifest;
 }) {
+  const gt = useGT();
   const diff = diffWatchConnectorManifests(props.diffBase.manifest, props.manifest);
   const rows: Array<{ key: string; added: boolean; text: string }> = [];
   if (diff.schemaVersion !== null) {
     rows.push({
       key: "schema",
       added: true,
+      // oxlint-disable-next-line t3code/no-untranslated-copy -- manifest field name and two version numbers; no words to translate
       text: `schemaVersion ${diff.schemaVersion.from} → ${diff.schemaVersion.to}`,
     });
   }
@@ -98,6 +104,7 @@ function ManifestDiffRows(props: {
     rows.push({
       key: "transport",
       added: true,
+      // oxlint-disable-next-line t3code/no-untranslated-copy -- manifest field name and two transport ids; no words to translate
       text: `transport ${diff.transport.from} → ${diff.transport.to}`,
     });
   }
@@ -122,7 +129,11 @@ function ManifestDiffRows(props: {
     rows.push({
       key: `operation-description:~:${change.name}`,
       added: true,
-      text: `operation ${change.name} description: ${change.from ?? "none"} → ${change.to ?? "none"}`,
+      text: gt("operation {name} description: {from} → {to}", {
+        name: change.name,
+        from: change.from ?? gt("none", { $context: "a missing operation description" }),
+        to: change.to ?? gt("none", { $context: "a missing operation description" }),
+      }),
     });
   }
   for (const widget of diff.widgets.changed) {
@@ -130,7 +141,11 @@ function ManifestDiffRows(props: {
       rows.push({
         key: `widget-file:~:${widget.name}`,
         added: true,
-        text: `widget ${widget.name} file ${widget.file.from} → ${widget.file.to}`,
+        text: gt("widget {name} file {from} → {to}", {
+          name: widget.name,
+          from: widget.file.from,
+          to: widget.file.to,
+        }),
       });
     }
     for (const group of [
@@ -154,16 +169,20 @@ function ManifestDiffRows(props: {
     }
   }
   if (diff.authSchemaChanged) {
-    rows.push({ key: "auth-schema", added: true, text: "authSchema changed" });
+    rows.push({ key: "auth-schema", added: true, text: gt("authSchema changed") });
   }
   // Catch-all for anything the itemized groups miss (today: the pack id;
   // later: any new manifest field) so a real surface move can never render as
   // a bare `schemaVersion N → M`.
   if (diff.surfaceChanged) {
-    rows.push({ key: "surface", added: true, text: "manifest surface changed" });
+    rows.push({ key: "surface", added: true, text: gt("manifest surface changed") });
   }
   if (rows.length === 0) {
-    return <span className="text-xs text-muted-foreground">No manifest changes.</span>;
+    return (
+      <span className="text-xs text-muted-foreground">
+        <T>No manifest changes.</T>
+      </span>
+    );
   }
   return (
     <div className="flex flex-col gap-1">
@@ -203,6 +222,7 @@ function ConfirmBody(props: {
   readonly diffBase: WatchConnectorPack | null;
 }) {
   const { request } = props;
+  const gt = useGT();
   const manifest = request.manifest;
   const hashCopyRef = useRef<HTMLButtonElement | null>(null);
   const { copyToClipboard, isCopied } = useCopyToClipboard<void>({
@@ -223,19 +243,20 @@ function ConfirmBody(props: {
           <MiddleTruncate value={watchConnectorOriginLabel(request.origin)} />
           {request.localUrl ? (
             <Badge size="sm" variant="warning">
-              local URL
+              <T>local URL</T>
             </Badge>
           ) : null}
         </span>
         {request.contentHash === null ? null : (
           <span className="flex min-w-0 items-center gap-1 font-mono text-xs text-muted-foreground">
+            {/* oxlint-disable-next-line t3code/no-untranslated-copy -- hash algorithm name */}
             <span className="shrink-0 font-sans">SHA-256</span>
             <MiddleTruncate value={request.contentHash} />
             <Button
               ref={hashCopyRef}
               variant="ghost"
               size="icon-micro"
-              aria-label="Copy content hash"
+              aria-label={gt("Copy content hash")}
               onClick={() => copyToClipboard(request.contentHash ?? "")}
             >
               {isCopied ? <CheckIcon /> : <CopyIcon />}
@@ -247,24 +268,26 @@ function ConfirmBody(props: {
         <>
           {request.kind === "upgrade" && props.diffBase !== null ? (
             <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-muted-foreground">Changes</span>
+              <span className="text-xs font-medium text-muted-foreground">
+                <T context="heading above the list of manifest changes">Changes</T>
+              </span>
               <ManifestDiffRows diffBase={props.diffBase} manifest={manifest} />
             </div>
           ) : null}
           <PermissionGroup
-            label={manifest.transport === "file" ? "Can read" : "Can reach"}
+            label={manifest.transport === "file" ? gt("Can read") : gt("Can reach")}
             entries={manifest.egressHosts}
             icon={manifest.transport === "file" ? FolderOpenIcon : GlobeIcon}
           />
           <PermissionGroup
-            label="Can use secrets"
+            label={gt("Can use secrets")}
             entries={manifest.secretKeys}
             icon={KeyRoundIcon}
           />
           {manifest.operations.length === 0 ? null : (
             <div className="flex flex-col gap-1.5">
               <span className="text-xs font-medium text-muted-foreground">
-                Operations it exposes
+                <T>Operations it exposes</T>
               </span>
               <div className="flex flex-col gap-1.5">
                 {manifest.operations.map((operation) => (
@@ -280,7 +303,9 @@ function ConfirmBody(props: {
           )}
           {(manifest.widgets ?? []).length === 0 ? null : (
             <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-muted-foreground">Bundled widgets</span>
+              <span className="text-xs font-medium text-muted-foreground">
+                <T>Bundled widgets</T>
+              </span>
               <div className="flex flex-col gap-1.5">
                 {(manifest.widgets ?? []).map((widget) => (
                   <div key={widget.name} className="flex flex-col gap-0.5">
@@ -296,8 +321,12 @@ function ConfirmBody(props: {
           {manifest.secretKeys.length > 0 ? (
             <Alert variant="info">
               <AlertDescription>
-                You will add credentials after {request.kind === "install" ? "install" : "upgrade"}.
-                They are stored in this environment's secret store, not the pack.
+                {request.kind === "install" ? (
+                  <T>You will add credentials after install.</T>
+                ) : (
+                  <T>You will add credentials after upgrade.</T>
+                )}{" "}
+                <T>They are stored in this environment's secret store, not the pack.</T>
               </AlertDescription>
             </Alert>
           ) : null}
@@ -419,7 +448,7 @@ export function WatchConnectorInstallConfirmDialog(props: {
       setPrepareError(
         failure instanceof Error && failure.message !== ""
           ? failure.message
-          : "Could not prepare this request.",
+          : m(msg("Could not prepare this request.")),
       );
     });
     return () => {
@@ -447,7 +476,7 @@ export function WatchConnectorInstallConfirmDialog(props: {
       setPrepareError(
         failure instanceof Error && failure.message !== ""
           ? failure.message
-          : "Could not fetch this pack.",
+          : m(msg("Could not fetch this pack.")),
       );
     });
   };
@@ -465,7 +494,7 @@ export function WatchConnectorInstallConfirmDialog(props: {
       if (AsyncResult.isSuccess(result)) {
         toastManager.add({
           type: "success",
-          title: isUpgrade ? "Connector pack upgraded" : "Connector pack installed",
+          title: isUpgrade ? m(msg("Connector pack upgraded")) : m(msg("Connector pack installed")),
           timeout: 4000,
         });
         props.onClose();
@@ -475,7 +504,7 @@ export function WatchConnectorInstallConfirmDialog(props: {
       setConfirmError(
         failure instanceof Error && failure.message !== ""
           ? failure.message
-          : "Confirmation failed.",
+          : m(msg("Confirmation failed.")),
       );
     });
   };
@@ -491,7 +520,7 @@ export function WatchConnectorInstallConfirmDialog(props: {
       <DialogPopup className="max-w-lg">
         <DialogHeader>
           <DialogTitle>
-            {isUpgrade ? "Upgrade connector pack" : "Install connector pack"}
+            {isUpgrade ? <T>Upgrade connector pack</T> : <T>Install connector pack</T>}
           </DialogTitle>
         </DialogHeader>
         <DialogPanel>
@@ -501,9 +530,11 @@ export function WatchConnectorInstallConfirmDialog(props: {
               {needsLocalFetchAck && prepared === null ? (
                 <Alert variant="warning">
                   <TriangleAlertIcon className="size-4" />
-                  <AlertTitle>This URL may point at a local or private address.</AlertTitle>
+                  <AlertTitle>
+                    <T>This URL may point at a local or private address.</T>
+                  </AlertTitle>
                   <AlertDescription>
-                    Nothing has been fetched yet. Review the link below before continuing.
+                    <T>Nothing has been fetched yet. Review the link below before continuing.</T>
                   </AlertDescription>
                 </Alert>
               ) : null}
@@ -514,9 +545,11 @@ export function WatchConnectorInstallConfirmDialog(props: {
                     onCheckedChange={(checked) => setReviewed(checked === true)}
                   />
                   <span>
-                    {needsLocalFetchAck && prepared === null
-                      ? "I reviewed this URL and allow fetching it."
-                      : "I reviewed what this pack can reach."}
+                    {needsLocalFetchAck && prepared === null ? (
+                      <T>I reviewed this URL and allow fetching it.</T>
+                    ) : (
+                      <T>I reviewed what this pack can reach.</T>
+                    )}
                   </span>
                 </label>
               ) : null}
@@ -552,27 +585,35 @@ export function WatchConnectorInstallConfirmDialog(props: {
                 props.onClose();
               }}
             >
-              Decline
+              <T>Decline</T>
             </Button>
           )}
           <Button variant="ghost" onClick={props.onClose}>
-            Cancel
+            <T>Cancel</T>
           </Button>
           {needsLocalFetchAck && prepared === null ? (
             <Button disabled={!reviewed || preparing} onClick={runPrepareWithAck}>
-              {preparing ? "Fetching…" : "Fetch and review"}
+              {preparing ? <T>Fetching…</T> : <T>Fetch and review</T>}
             </Button>
           ) : (
             <Tooltip>
               <TooltipTrigger
                 render={
                   <Button disabled={confirmDisabled} onClick={handleConfirm}>
-                    {confirming ? "Confirming…" : isUpgrade ? "Confirm upgrade" : "Confirm install"}
+                    {confirming ? (
+                      <T>Confirming…</T>
+                    ) : isUpgrade ? (
+                      <T>Confirm upgrade</T>
+                    ) : (
+                      <T>Confirm install</T>
+                    )}
                   </Button>
                 }
               />
               {!canConfirm ? (
-                <TooltipPopup>This connection cannot approve connector changes.</TooltipPopup>
+                <TooltipPopup>
+                  <T>This connection cannot approve connector changes.</T>
+                </TooltipPopup>
               ) : null}
             </Tooltip>
           )}

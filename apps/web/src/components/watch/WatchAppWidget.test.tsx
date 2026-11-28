@@ -1,7 +1,19 @@
 import { EnvironmentId, WatchPageId, WatchWidgetId, type WatchWidget } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
+import type { ReactNode } from "react";
 import { create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+
+vi.mock("gt-react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("gt-react")>()),
+  useGT:
+    () =>
+    (text: string, values: Record<string, unknown> = {}) =>
+      text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key])),
+  useMessages: () => (text: string) => text,
+  T: ({ children }: { children: ReactNode }) => children,
+  Var: ({ children }: { children: ReactNode }) => children,
+}));
 
 // The artifact body subscribes through environment atoms; with
 // mountState="unmounted" it never renders, so the state module is mocked away.

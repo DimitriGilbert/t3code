@@ -9,6 +9,7 @@ import {
 } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { AsyncResult } from "effect/reactivity";
+import { T, useGT, useMessages } from "gt-react";
 import { BellIcon, EllipsisIcon, MoonIcon, VolumeOffIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -75,6 +76,8 @@ function snoozeUntilLabel(iso: string, nowMs: number): string {
 export function WatchNotificationBell(props: { readonly environmentId: EnvironmentId }) {
   const { environmentId } = props;
   const navigate = useNavigate();
+  const gt = useGT();
+  const messages = useMessages();
   const unread = useWatchUnreadCount(environmentId);
   const storedPrefs = useWatchNotificationPrefs(environmentId);
   // Prefs are a server-global singleton the stream echoes; until the first
@@ -150,14 +153,22 @@ export function WatchNotificationBell(props: { readonly environmentId: Environme
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         render={
-          <Button size="icon-sm" variant="ghost" aria-label="Notifications" className="relative">
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label={gt("Notifications")}
+            className="relative"
+          >
             <BellIcon />
             {unread === 0 ? null : (
               <Badge
                 size="sm"
                 variant="default"
                 className="absolute -top-1 -right-1"
-                aria-label={`${unread} unread notifications`}
+                aria-label={gt(
+                  "{count, plural, one {{count} unread notification} other {{count} unread notifications}}",
+                  { count: unread },
+                )}
               >
                 {unread > 9 ? "9+" : unread}
               </Badge>
@@ -168,26 +179,34 @@ export function WatchNotificationBell(props: { readonly environmentId: Environme
       <PopoverPopup width="md" align="end" padding="none" className="overflow-hidden">
         <div className="flex flex-col">
           <div className="flex items-center justify-between gap-2 px-3 py-2.5">
-            <PopoverTitle>Notifications</PopoverTitle>
+            <PopoverTitle>
+              <T>Notifications</T>
+            </PopoverTitle>
             <ToggleGroup
-              aria-label="Notification view"
+              aria-label={gt("Notification view")}
               value={[view]}
               onValueChange={(next) => {
                 if (next[0] === "history" || next[0] === "prefs") setView(next[0]);
               }}
             >
-              <Toggle value="history">History</Toggle>
-              <Toggle value="prefs">Prefs</Toggle>
+              <Toggle value="history">
+                <T>History</T>
+              </Toggle>
+              <Toggle value="prefs">
+                <T>Prefs</T>
+              </Toggle>
             </ToggleGroup>
           </div>
           {view === "history" ? (
             <div className="border-t border-border/60">
               <ScrollArea className="max-h-80">
                 {history.isPending ? (
-                  <p className="px-3 py-6 text-center text-xs text-muted-foreground">Loading…</p>
+                  <p className="px-3 py-6 text-center text-xs text-muted-foreground">
+                    <T>Loading…</T>
+                  </p>
                 ) : (history.data?.entries.length ?? 0) === 0 ? (
                   <p className="px-3 py-6 text-center text-xs text-muted-foreground">
-                    No notifications yet.
+                    <T>No notifications yet.</T>
                   </p>
                 ) : (
                   <ul className="flex flex-col py-1">
@@ -196,11 +215,14 @@ export function WatchNotificationBell(props: { readonly environmentId: Environme
                       if (isUnknownUnionMember(notification)) return null;
                       const threadId =
                         "threadId" in notification ? notification.threadId : undefined;
-                      const presentation = watchNotificationPresentation({
-                        notification,
-                        threadTitle:
-                          threadId === undefined ? undefined : threadTitles.get(threadId),
-                      });
+                      const presentation = watchNotificationPresentation(
+                        {
+                          notification,
+                          threadTitle:
+                            threadId === undefined ? undefined : threadTitles.get(threadId),
+                        },
+                        messages,
+                      );
                       if (presentation === null) return null;
                       const typeMuted = prefs.mutedEventTypes.some(
                         (type) => type === notification.type,
@@ -247,7 +269,7 @@ export function WatchNotificationBell(props: { readonly environmentId: Environme
                                   <Button
                                     size="icon-xs"
                                     variant="ghost"
-                                    aria-label="Notification actions"
+                                    aria-label={gt("Notification actions")}
                                   >
                                     <EllipsisIcon />
                                   </Button>
@@ -265,7 +287,7 @@ export function WatchNotificationBell(props: { readonly environmentId: Environme
                                     });
                                   }}
                                 >
-                                  Open thread
+                                  <T>Open thread</T>
                                 </MenuItem>
                               )}
                               <MenuItem
@@ -273,11 +295,15 @@ export function WatchNotificationBell(props: { readonly environmentId: Environme
                                 onClick={() => toggleMutedType(notification.type)}
                               >
                                 {typeMuted
-                                  ? `Unmute ${WATCH_NOTIFICATION_TYPE_LABELS[notification.type]}`
-                                  : `Mute ${WATCH_NOTIFICATION_TYPE_LABELS[notification.type]}`}
+                                  ? gt("Unmute {type}", {
+                                      type: WATCH_NOTIFICATION_TYPE_LABELS[notification.type],
+                                    })
+                                  : gt("Mute {type}", {
+                                      type: WATCH_NOTIFICATION_TYPE_LABELS[notification.type],
+                                    })}
                               </MenuItem>
                               <MenuItem disabled={!prefsLoaded} onClick={snoozeOneHour}>
-                                Snooze for an hour
+                                <T>Snooze for an hour</T>
                               </MenuItem>
                             </MenuPopup>
                           </Menu>
@@ -293,7 +319,7 @@ export function WatchNotificationBell(props: { readonly environmentId: Environme
               <ScrollArea className="max-h-80">
                 <div className="flex flex-col gap-1 px-3 py-2">
                   <span className="text-2xs font-medium tracking-wide text-muted-foreground uppercase">
-                    Types
+                    <T>Types</T>
                   </span>
                   {EVENT_TYPES.map((type) => {
                     const muted = prefs.mutedEventTypes.includes(type);
@@ -321,7 +347,7 @@ export function WatchNotificationBell(props: { readonly environmentId: Environme
                   {(pages.data?.pages.length ?? 0) === 0 ? null : (
                     <>
                       <span className="mt-2 text-2xs font-medium tracking-wide text-muted-foreground uppercase">
-                        Pages
+                        <T>Pages</T>
                       </span>
                       {pages.data?.pages.map((page) => {
                         const muted = prefs.mutedPageIds.includes(page.id);
@@ -356,8 +382,10 @@ export function WatchNotificationBell(props: { readonly environmentId: Environme
                     <span className="flex items-center gap-1.5 text-xs">
                       <MoonIcon className="size-3 text-muted-foreground" aria-hidden />
                       {snoozed && prefs.snoozedUntil !== null
-                        ? `Snoozed ${snoozeUntilLabel(prefs.snoozedUntil, nowMs)}`
-                        : "Snooze all"}
+                        ? gt("Snoozed {span}", {
+                            span: snoozeUntilLabel(prefs.snoozedUntil, nowMs),
+                          })
+                        : gt("Snooze all")}
                     </span>
                     {snoozed ? (
                       <Button
@@ -366,7 +394,7 @@ export function WatchNotificationBell(props: { readonly environmentId: Environme
                         disabled={!prefsLoaded}
                         onClick={() => updatePrefs({ ...prefs, snoozedUntil: null })}
                       >
-                        Resume
+                        <T>Resume</T>
                       </Button>
                     ) : (
                       <Button
@@ -380,7 +408,7 @@ export function WatchNotificationBell(props: { readonly environmentId: Environme
                           });
                         }}
                       >
-                        Snooze…
+                        <T>Snooze…</T>
                       </Button>
                     )}
                   </div>

@@ -18,6 +18,7 @@ import type {
 } from "@t3tools/contracts";
 import { WatchConnectorInstanceId as WatchConnectorInstanceIdSchema } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
+import { T, useGT, useMessages } from "gt-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 
@@ -85,6 +86,7 @@ export function WatchAppWidget(props: {
   readonly onRequestLoad: () => void;
 }) {
   const { widget } = props;
+  const gt = useGT();
   const sourceId = watchAgentSourceId(widget.kind);
   const [violation, setViolation] = useState<string | null>(null);
 
@@ -109,17 +111,19 @@ export function WatchAppWidget(props: {
       return (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Load widget"
+          accessibilityLabel={gt("Load widget")}
           onPress={props.onRequestLoad}
           className="items-center justify-center px-4 py-6"
         >
-          <Text className="text-sm font-t3-medium text-primary">Tap to load widget</Text>
+          <Text className="text-sm font-t3-medium text-primary">
+            <T>Tap to load widget</T>
+          </Text>
         </Pressable>
       );
     }
     if (sourceId === undefined) {
       // Not an agent kind — this body only hosts published artifacts.
-      return <WatchAppEmptyState title="Unknown widget" />;
+      return <WatchAppEmptyState title={gt("Unknown widget")} />;
     }
     if (
       isMissingPackWidgetKind({
@@ -128,7 +132,7 @@ export function WatchAppWidget(props: {
         widgetSources: props.packWidgetSources,
       })
     ) {
-      return <WatchAppEmptyState title="Connector missing" icon="wifi.slash" />;
+      return <WatchAppEmptyState title={gt("Connector missing")} icon="wifi.slash" />;
     }
     return (
       <WatchAppArtifactBody
@@ -150,7 +154,9 @@ export function WatchAppWidget(props: {
             size={12}
             tintColorClassName="accent-danger-foreground"
           />
-          <Text className="text-2xs text-danger-foreground">Widget error</Text>
+          <Text className="text-2xs text-danger-foreground">
+            <T>Widget error</T>
+          </Text>
         </View>
       )}
     </View>
@@ -168,6 +174,8 @@ function WatchAppArtifactBody(props: {
   readonly sourceId: NonNullable<ReturnType<typeof watchAgentSourceId>>;
   readonly onViolation: (message: string) => void;
 }) {
+  const gt = useGT();
+  const messages = useMessages();
   const recordResult = useAtomValue(
     watchEnvironment.widgetSourceLive({
       environmentId: props.environmentId,
@@ -237,13 +245,13 @@ function WatchAppArtifactBody(props: {
     );
   }
   if (state._tag === "missing") {
-    return <WatchAppEmptyState title="Widget unpublished" />;
+    return <WatchAppEmptyState title={gt("Widget unpublished")} />;
   }
   if (state._tag === "failed") {
     const description = state.record.failure?.detail ?? failureDetail ?? undefined;
     return (
       <WatchAppEmptyState
-        title="Widget failed to build"
+        title={gt("Widget failed to build")}
         {...(description === undefined ? {} : { description })}
       />
     );
@@ -263,7 +271,7 @@ function WatchAppArtifactBody(props: {
           ? {}
           : { refreshPolicy: props.widget.config.source.refreshPolicy })}
         onViolation={onViolation}
-        title={watchWidgetDisplayTitle(props.widget)}
+        title={watchWidgetDisplayTitle(props.widget, messages)}
       />
     </View>
   );

@@ -5,6 +5,7 @@ import {
   type WatchWidgetErrorActionId,
 } from "@t3tools/client-runtime/state/watch-widgets";
 import type { WatchWidget, WatchWidgetErrorState } from "@t3tools/contracts";
+import { useGT, useMessages } from "gt-react-native";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
@@ -28,6 +29,8 @@ export function WatchWidgetSection(props: {
   readonly onHide: () => void;
   readonly children: ReactNode;
 }) {
+  const gt = useGT();
+  const messages = useMessages();
   const marker = watchWidgetProvenanceMarker(props.widget.provenance);
   const editButton = (input: {
     readonly icon: AppSymbolName;
@@ -55,7 +58,7 @@ export function WatchWidgetSection(props: {
     <View className="overflow-hidden rounded-2xl border border-border bg-card">
       <View className="flex-row items-center gap-2 border-b border-border px-3 py-2">
         <Text className="min-w-0 flex-1 font-t3-medium text-sm text-foreground" numberOfLines={1}>
-          {watchWidgetDisplayTitle(props.widget)}
+          {watchWidgetDisplayTitle(props.widget, messages)}
         </Text>
         {marker === null ? null : (
           <View className="rounded-full border border-border px-1.5 py-0.5">
@@ -68,19 +71,25 @@ export function WatchWidgetSection(props: {
           <View className="flex-row items-center gap-0.5">
             {editButton({
               icon: "chevron.up",
-              label: `Move ${watchWidgetDisplayTitle(props.widget)} up`,
+              label: gt("Move {title} up", {
+                title: watchWidgetDisplayTitle(props.widget, messages),
+              }),
               onPress: () => props.onMove("up"),
               disabled: !props.canMoveUp,
             })}
             {editButton({
               icon: "chevron.down",
-              label: `Move ${watchWidgetDisplayTitle(props.widget)} down`,
+              label: gt("Move {title} down", {
+                title: watchWidgetDisplayTitle(props.widget, messages),
+              }),
               onPress: () => props.onMove("down"),
               disabled: !props.canMoveDown,
             })}
             {editButton({
               icon: "eye.slash",
-              label: `Hide ${watchWidgetDisplayTitle(props.widget)} on mobile`,
+              label: gt("Hide {title} on mobile", {
+                title: watchWidgetDisplayTitle(props.widget, messages),
+              }),
               onPress: props.onHide,
             })}
           </View>
@@ -101,7 +110,8 @@ export function WatchWidgetErrorBody(props: {
   /** Present only when a bound connector instance can be reconnected here. */
   readonly onReconnect?: () => void;
 }) {
-  const presentation = watchWidgetErrorPresentation(props.error);
+  const messages = useMessages();
+  const presentation = watchWidgetErrorPresentation(props.error, messages);
   const hiddenActions: ReadonlyArray<WatchWidgetErrorActionId> = [
     "configure",
     "repoint",

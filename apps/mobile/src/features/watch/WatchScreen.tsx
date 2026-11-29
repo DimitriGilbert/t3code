@@ -26,6 +26,7 @@ import type {
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
+import { T, msg, useGT, useMessages } from "gt-react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, View } from "react-native";
 
@@ -37,6 +38,7 @@ import type { AppBarAction, AppBarMenu, AppBarMenuItem } from "../../components/
 import { Button } from "../../components/ui/Button";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { RefreshControl } from "../../components/ui/RefreshControl";
+import { m } from "../../i18n/messages";
 import { uuidv4 } from "../../lib/uuid";
 import { openSettings } from "../settings/settings-navigation";
 import { appAtomRegistry } from "../../state/atom-registry";
@@ -82,8 +84,8 @@ function reportWatchWriteConflict(result: AtomCommandResult<unknown, unknown>): 
   if (!AsyncResult.isFailure(result)) return;
   if (!isWatchPageRevisionConflict(squashAtomCommandFailure(result))) return;
   Alert.alert(
-    "Page changed",
-    "This watch page changed on another client. Reload to pick up the latest layout.",
+    m(msg("Page changed")),
+    m(msg("This watch page changed on another client. Reload to pick up the latest layout.")),
   );
 }
 
@@ -103,6 +105,8 @@ function WatchPageColumn(props: {
 }) {
   const { widgets, page } = props;
   const navigation = useNavigation();
+  const gt = useGT();
+  const messages = useMessages();
   const threads = useThreadShells().filter(
     (thread) => thread.environmentId === props.environmentId,
   );
@@ -249,7 +253,7 @@ function WatchPageColumn(props: {
       {props.editing && hiddenWidgets.length > 0 ? (
         <View className="gap-1.5">
           <Text className="px-1 text-2xs font-t3-medium uppercase tracking-wide text-foreground-muted">
-            Hidden on mobile
+            <T>Hidden on mobile</T>
           </Text>
           {hiddenWidgets.map((widget) => (
             <View
@@ -257,11 +261,13 @@ function WatchPageColumn(props: {
               className="flex-row items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 opacity-70"
             >
               <Text className="min-w-0 flex-1 text-sm text-foreground-muted" numberOfLines={1}>
-                {watchWidgetDisplayTitle(widget)}
+                {watchWidgetDisplayTitle(widget, messages)}
               </Text>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Show ${watchWidgetDisplayTitle(widget)} on mobile`}
+                accessibilityLabel={gt("Show {title} on mobile", {
+                  title: watchWidgetDisplayTitle(widget, messages),
+                })}
                 onPress={() =>
                   props.onProjectionEdit({
                     type: "setHidden",
@@ -287,6 +293,7 @@ type WatchRouteScreenProps = StaticScreenProps<{
 
 export function WatchRouteScreen({ route }: WatchRouteScreenProps) {
   const navigation = useNavigation();
+  const gt = useGT();
   const environments = useWorkspaceEnvironments();
   const serverConfigs = useServerConfigs();
   const requestedEnvironmentId = useMemo(() => {
@@ -309,11 +316,14 @@ export function WatchRouteScreen({ route }: WatchRouteScreenProps) {
   if (!supported || environmentId === null || serverConfig === null) {
     return (
       <View className="flex-1 bg-screen">
-        <AppBar title="Watch" onBack={() => navigation.goBack()} />
+        <AppBar
+          title={gt("Watch", { $context: "noun, page title for the watch screen" })}
+          onBack={() => navigation.goBack()}
+        />
         <EmptyState
           variant="plain"
-          title="Watch is not available"
-          detail="This environment does not support the watch screen."
+          title={gt("Watch is not available")}
+          detail={gt("This environment does not support the watch screen.")}
         />
       </View>
     );
@@ -327,6 +337,7 @@ function WatchScreen(props: {
   readonly serverConfig: ServerConfig;
 }) {
   const navigation = useNavigation();
+  const gt = useGT();
   const { environmentId } = props;
   const pagesQuery = useEnvironmentQuery(
     watchEnvironment.pagesLive({ environmentId, input: { includeArchived: true } }),
@@ -404,7 +415,9 @@ function WatchScreen(props: {
         : ([
             {
               id: "archived-pages",
-              title: "Archived",
+              title: gt("Archived", {
+                $context: "noun, menu section listing archived watch pages",
+              }),
               items: archived.map((page): AppBarMenuItem => ({
                 id: `page:${page.id}`,
                 title: page.name,
@@ -414,7 +427,7 @@ function WatchScreen(props: {
             },
           ] satisfies AppBarMenuItem[])),
     ],
-    [active, archived, selectedPage?.id],
+    [active, archived, gt, selectedPage?.id],
   );
 
   const body = (() => {
@@ -429,9 +442,9 @@ function WatchScreen(props: {
       return (
         <EmptyState
           variant="plain"
-          title="Could not load pages"
+          title={gt("Could not load pages")}
           detail={pagesQuery.error}
-          actionLabel="Try again"
+          actionLabel={gt("Try again")}
           onAction={pagesQuery.refresh}
         />
       );
@@ -440,8 +453,8 @@ function WatchScreen(props: {
       return (
         <EmptyState
           variant="plain"
-          title="No watch pages"
-          detail="Watch pages are composed on desktop. Create one there and it shows up here."
+          title={gt("No watch pages")}
+          detail={gt("Watch pages are composed on desktop. Create one there and it shows up here.")}
         />
       );
     }
@@ -451,15 +464,15 @@ function WatchScreen(props: {
         {selectedPage.archivedAt !== null ? (
           <View className="rounded-2xl border border-warning-border bg-warning px-3.5 py-3">
             <Text className="font-t3-medium text-sm text-warning-foreground">
-              This page is archived. Its widgets are read-only.
+              <T>This page is archived. Its widgets are read-only.</T>
             </Text>
           </View>
         ) : null}
         {selectedWidgets.length === 0 ? (
           <EmptyState
             variant="plain"
-            title="This page is empty"
-            detail="Add widgets on desktop to see them here."
+            title={gt("This page is empty")}
+            detail={gt("Add widgets on desktop to see them here.")}
           />
         ) : (
           <WatchPageColumn
@@ -480,7 +493,7 @@ function WatchScreen(props: {
     allPages.length > 1
       ? [
           {
-            title: "Pages",
+            title: gt("Pages"),
             icon: "square.grid.2x2",
             status: selectedPage?.name,
             items: pageMenuItems,
@@ -491,7 +504,7 @@ function WatchScreen(props: {
     selectedPage !== null && selectedPage.archivedAt === null && selectedWidgets.length > 0
       ? [
           {
-            accessibilityLabel: editingActive ? "Done editing" : "Edit widgets",
+            accessibilityLabel: editingActive ? gt("Done editing") : gt("Edit widgets"),
             icon: editingActive ? "checkmark" : "pencil",
             selected: editingActive,
             onPress: () => setEditing((current) => !current),
@@ -502,7 +515,7 @@ function WatchScreen(props: {
   return (
     <View className="flex-1 bg-screen">
       <AppBar
-        title="Watch"
+        title={gt("Watch", { $context: "noun, page title for the watch screen" })}
         subtitle={selectedPage?.name}
         onBack={() => navigation.goBack()}
         menus={menus}
@@ -520,12 +533,12 @@ function WatchScreen(props: {
         {needsReload && selectedPage !== null ? (
           <View className="gap-2 rounded-2xl border border-warning-border bg-warning px-3.5 py-3">
             <Text className="font-t3-medium text-sm text-warning-foreground">
-              This page changed on another client.
+              <T>This page changed on another client.</T>
             </Text>
             <Text className="text-xs text-warning-foreground">
-              Reload to pick up the latest layout.
+              <T>Reload to pick up the latest layout.</T>
             </Text>
-            <Button label="Reload" tone="secondary" onPress={dismissReloadPrompt} />
+            <Button label={gt("Reload")} tone="secondary" onPress={dismissReloadPrompt} />
           </View>
         ) : null}
         {body}

@@ -16,11 +16,13 @@ import {
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useAtomValue } from "@effect/atom-react";
 import * as Predicate from "effect/Predicate";
+import { msg, useGT } from "gt-react-native";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Platform, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 
 import { AppText as Text } from "../../components/ui/AppText";
+import { m } from "../../i18n/messages";
 import { mobileHtmlRenderTheme } from "../../lib/htmlRenderTheme";
 import { watchEnvironment } from "../../state/watch";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
@@ -108,6 +110,7 @@ export function WatchAppWebView(props: {
   const [loaded, setLoaded] = useState(false);
   const [crashed, setCrashed] = useState(false);
   const [navigatedAway, setNavigatedAway] = useState(false);
+  const gt = useGT();
   const { themeId, themeAppearance, themeVariables, systemColorsActive } =
     useAppearancePreferences();
   const theme = useMemo(
@@ -147,45 +150,48 @@ export function WatchAppWebView(props: {
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- creates and disposes the webview's message host, a resource held while mounted
   useEffect(() => {
-    const next = makeWatchAppHost({
-      manifest: latest.current.props.manifest,
-      connectorInstanceId: () => latest.current.props.connectorInstanceId,
-      // The document's receive hook lives in the prelude; gate on typeof so a
-      // reply queued before the bundle ran is dropped rather than throwing.
-      post: (message) => {
-        const script = `window.__t3WatchAppReceive&&window.__t3WatchAppReceive(${JSON.stringify(message)});true;`;
-        webView.current?.injectJavaScript(script);
+    const next = makeWatchAppHost(
+      {
+        manifest: latest.current.props.manifest,
+        connectorInstanceId: () => latest.current.props.connectorInstanceId,
+        // The document's receive hook lives in the prelude; gate on typeof so a
+        // reply queued before the bundle ran is dropped rather than throwing.
+        post: (message) => {
+          const script = `window.__t3WatchAppReceive&&window.__t3WatchAppReceive(${JSON.stringify(message)});true;`;
+          webView.current?.injectJavaScript(script);
+        },
+        openSubscription: async ({ name, instanceId }) => {
+          if (instanceId === undefined) {
+            throw new WatchAppHostRefusal({
+              message: "This widget has no connector instance bound.",
+            });
+          }
+          const feed = { name, instanceId };
+          setSubscriptions((current) =>
+            current.some((entry) => entry.name === name) ? current : [...current, feed],
+          );
+        },
+        closeSubscription: ({ name }) => {
+          setSubscriptions((current) => current.filter((entry) => entry.name !== name));
+        },
+        invokeAction: async ({ name, arguments: args }) => {
+          const handler = latest.current.props.actions?.[name];
+          if (handler === undefined) {
+            throw new WatchAppHostRefusal({ message: "This action is not available here." });
+          }
+          return handler(args);
+        },
+        onViolation: (violation) => latest.current.props.onViolation?.(violation),
+        // The frame always contributes the live theme; the caller's hostContext
+        // extends or overrides it.
+        hostContext: () => ({
+          theme: latest.current.theme.appearance,
+          styles: { variables: latest.current.theme.variables },
+          ...latest.current.props.hostContext?.(),
+        }),
       },
-      openSubscription: async ({ name, instanceId }) => {
-        if (instanceId === undefined) {
-          throw new WatchAppHostRefusal({
-            message: "This widget has no connector instance bound.",
-          });
-        }
-        const feed = { name, instanceId };
-        setSubscriptions((current) =>
-          current.some((entry) => entry.name === name) ? current : [...current, feed],
-        );
-      },
-      closeSubscription: ({ name }) => {
-        setSubscriptions((current) => current.filter((entry) => entry.name !== name));
-      },
-      invokeAction: async ({ name, arguments: args }) => {
-        const handler = latest.current.props.actions?.[name];
-        if (handler === undefined) {
-          throw new WatchAppHostRefusal({ message: "This action is not available here." });
-        }
-        return handler(args);
-      },
-      onViolation: (violation) => latest.current.props.onViolation?.(violation),
-      // The frame always contributes the live theme; the caller's hostContext
-      // extends or overrides it.
-      hostContext: () => ({
-        theme: latest.current.theme.appearance,
-        styles: { variables: latest.current.theme.variables },
-        ...latest.current.props.hostContext?.(),
-      }),
-    });
+      m,
+    );
     hostRef.current = next;
     setHost(next);
     return () => {
@@ -226,7 +232,7 @@ export function WatchAppWebView(props: {
   const reportNavigatedAway = () =>
     latest.current.props.onViolation?.({
       code: "navigatedAway",
-      message: "The widget document navigated away and was stopped.",
+      message: m(msg("The widget document navigated away and was stopped.")),
     });
 
   const onMainFrameLoadStart = () => {
@@ -263,8 +269,8 @@ export function WatchAppWebView(props: {
         <View className="flex-1 items-center justify-center">
           <Text className="text-sm text-foreground-muted">
             {navigatedAway
-              ? "The widget left its page and was stopped"
-              : "Unable to load the widget"}
+              ? gt("The widget left its page and was stopped")
+              : gt("Unable to load the widget")}
           </Text>
         </View>
       ) : (
@@ -272,7 +278,7 @@ export function WatchAppWebView(props: {
           key={props.scriptHash}
           ref={webView}
           source={{ html }}
-          accessibilityLabel={props.title ?? "Widget"}
+          accessibilityLabel={props.title ?? gt("Widget")}
           style={{ flex: 1, backgroundColor: "transparent" }}
           // A wildcard on purpose: originWhitelist's *rejection* path hands
           // the URL to `Linking.openURL` on Android — an OS-browser exfil

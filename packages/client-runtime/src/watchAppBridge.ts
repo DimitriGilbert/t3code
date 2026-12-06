@@ -6,8 +6,7 @@ import type {
 } from "@t3tools/contracts";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
-import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import { mFallback, msg, type M } from "gt-i18n";
 
 /**
  * The host side of the agent-authored watch-widget bridge: JSON-RPC 2.0 over
@@ -170,7 +169,7 @@ const errorMessage = (error: unknown) =>
 
 export function makeWatchAppHost(
   options: WatchAppHostOptions,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): WatchAppHost {
   let disposed = false;
   let pending = 0;
@@ -300,19 +299,10 @@ export function makeWatchAppHost(
       message:
         bound === undefined
           ? resolve(
-              msg(
-                'The widget asked for connector instance "{requested}" but has no connector binding.',
-                { requested: String(requested) },
-              ),
+              msg`The widget asked for connector instance "${{ requested: String(requested) }}" but has no connector binding.`,
             )
           : resolve(
-              msg(
-                'The widget asked for connector instance "{requested}"; its binding is "{bound}".',
-                {
-                  requested: String(requested),
-                  bound,
-                },
-              ),
+              msg`The widget asked for connector instance "${{ requested: String(requested) }}"; its binding is "${{ bound }}".`,
             ),
     });
     fail(id, -32000, "The requested connector instance is not this widget's binding.");
@@ -330,7 +320,7 @@ export function makeWatchAppHost(
         code: "undeclaredSubscription",
         name,
         message: resolve(
-          msg('The widget bridge manifest does not declare a "{name}" subscription.', { name }),
+          msg`The widget bridge manifest does not declare a "${{ name }}" subscription.`,
         ),
       });
       fail(id, -32000, `The "${name}" subscription is not declared by this widget.`);
@@ -347,9 +337,7 @@ export function makeWatchAppHost(
         code: "subscriptionLimit",
         name,
         message: resolve(
-          msg("The widget already holds {count} open subscriptions.", {
-            count: MAX_OPEN_SUBSCRIPTIONS,
-          }),
+          msg`The widget already holds ${{ count: MAX_OPEN_SUBSCRIPTIONS }} open subscriptions.`,
         ),
       });
       fail(id, -32000, "Too many open subscriptions.");
@@ -436,7 +424,7 @@ export function makeWatchAppHost(
             code: "undeclaredAction",
             name,
             message: resolve(
-              msg('The widget bridge manifest does not declare a "{name}" action.', { name }),
+              msg`The widget bridge manifest does not declare a "${{ name }}" action.`,
             ),
           });
           fail(id, -32000, `The "${name}" action is not declared by this widget.`);

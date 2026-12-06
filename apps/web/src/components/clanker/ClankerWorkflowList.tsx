@@ -105,7 +105,7 @@ function WorkflowRow({
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: gt("Could not delete workflow"),
+          title: gt`Could not delete workflow`,
           description: String(squashAtomCommandFailure(result)),
         }),
       );
@@ -158,7 +158,7 @@ function WorkflowRow({
               size="icon-sm"
               variant="ghost"
               disabled={busy}
-              aria-label={gt("Actions for {name}", { name: workflow.name })}
+              aria-label={gt`Actions for ${{ name: workflow.name }}`}
             />
           }
         >

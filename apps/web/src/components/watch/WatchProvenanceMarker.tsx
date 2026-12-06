@@ -28,10 +28,8 @@ export function WatchProvenanceMarker(props: { readonly provenance: WatchWidgetP
       />
       <TooltipPopup>
         {isAgentAuthored
-          ? gt("Authored by an agent. Sandboxed, no network.")
-          : gt("Installed by connector pack {packId}.", {
-              packId: provenance.slice(PACK_PROVENANCE_PREFIX.length),
-            })}
+          ? gt`Authored by an agent. Sandboxed, no network.`
+          : gt`Installed by connector pack ${{ packId: provenance.slice(PACK_PROVENANCE_PREFIX.length) }}.`}
       </TooltipPopup>
     </Tooltip>
   );

@@ -149,7 +149,7 @@ export function StartClankerRunDialog({
         toastManager.add(
           stackedThreadToast({
             type: "error",
-            title: gt("Could not start run"),
+            title: gt`Could not start run`,
             description: String(squashAtomCommandFailure(result)),
           }),
         );
@@ -244,9 +244,9 @@ export function StartClankerRunDialog({
                   }
                 }}
               >
-                <SelectTrigger aria-label={gt("Workflow")}>
+                <SelectTrigger aria-label={gt`Workflow`}>
                   <SelectValue>
-                    <span className="truncate">{target?.name ?? gt("Choose a workflow")}</span>
+                    <span className="truncate">{target?.name ?? gt`Choose a workflow`}</span>
                   </SelectValue>
                 </SelectTrigger>
                 <SelectPopup>
@@ -305,7 +305,7 @@ export function StartClankerRunDialog({
             onClick={() => void start()}
           >
             <PlayIcon />
-            {starting ? gt("Starting…") : gt("Start run")}
+            {starting ? gt`Starting…` : gt`Start run`}
           </Button>
         </DialogFooter>
       </DialogPopup>

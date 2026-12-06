@@ -12,7 +12,7 @@ import type {
   WatchWidget,
 } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
-import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react";
 import {
   CircleAlertIcon,
   EllipsisIcon,
@@ -60,12 +60,12 @@ function lastFetchLabel(lastFetchAt: string, resolve: MessageResolver): string {
 
 const HEALTH_BADGE: Record<
   WatchConnectorInstance["health"]["status"],
-  { readonly label: string; readonly variant: "success" | "error" | "warning" | "outline" }
+  { readonly label: string | Msg; readonly variant: "success" | "error" | "warning" | "outline" }
 > = {
-  healthy: { label: msg("Healthy", { $context: "connector status" }), variant: "success" },
+  healthy: { label: msg({ context: "connector status" })`Healthy`, variant: "success" },
   unhealthy: { label: "Down", variant: "error" },
   authExpired: { label: msg("Auth expired"), variant: "error" },
-  unknown: { label: msg("Unknown", { $context: "connector status" }), variant: "outline" },
+  unknown: { label: msg({ context: "connector status" })`Unknown`, variant: "outline" },
 };
 
 /**
@@ -200,10 +200,8 @@ function ConnectorRow(props: {
     void readLocalApi()
       ?.dialogs.confirm(
         [
-          gt('Uninstall "{name}"?', { name: instance.name ?? instance.packId }),
-          gt(
-            "Polling stops and bound widgets degrade to placeholders. Config and secrets are retained.",
-          ),
+          gt`Uninstall "${{ name: instance.name ?? instance.packId }}"?`,
+          gt`Polling stops and bound widgets degrade to placeholders. Config and secrets are retained.`,
         ].join("\n"),
         { variant: "destructive" },
       )
@@ -244,9 +242,7 @@ function ConnectorRow(props: {
                 <Button
                   variant="ghost"
                   size="icon-tiny"
-                  aria-label={gt("Update secrets for {name}", {
-                    name: instance.name ?? instance.packId,
-                  })}
+                  aria-label={gt`Update secrets for ${{ name: instance.name ?? instance.packId }}`}
                   onClick={() => setSecretsOpen(true)}
                 />
               }
@@ -266,7 +262,7 @@ function ConnectorRow(props: {
                   variant="ghost"
                   size="icon-tiny"
                   disabled={busy}
-                  aria-label={gt("Reconnect {name}", { name: instance.name ?? instance.packId })}
+                  aria-label={gt`Reconnect ${{ name: instance.name ?? instance.packId }}`}
                   onClick={() => void run("reconnect")}
                 />
               }
@@ -284,7 +280,7 @@ function ConnectorRow(props: {
               <Button
                 variant="ghost"
                 size="icon-tiny"
-                aria-label={gt("Actions for {name}", { name: instance.name ?? instance.packId })}
+                aria-label={gt`Actions for ${{ name: instance.name ?? instance.packId }}`}
               />
             }
           >
@@ -326,9 +322,7 @@ function ConnectorRow(props: {
         <span className="shrink-0">v{instance.schemaVersion}</span>
         <span className="shrink-0">·</span>
         <span className="shrink-0">
-          {lastFetch === null
-            ? gt("never fetched")
-            : gt("last fetch {label}", { label: lastFetch })}
+          {lastFetch === null ? gt`never fetched` : gt`last fetch ${{ label: lastFetch }}`}
         </span>
       </div>
       {health.lastError !== null ? (
@@ -409,11 +403,11 @@ export function WatchConnectorStatusWidget(props: {
   if (live.length === 0 && pending.length === 0) {
     // Pending is not "none installed" — the query has to settle before the
     // empty state is honest.
-    if (!props.connectorsReady) return <WatchWidgetEmpty text={gt("Loading connectors…")} />;
+    if (!props.connectorsReady) return <WatchWidgetEmpty text={gt`Loading connectors…`} />;
     if (props.connectorsError !== null) {
-      return <WatchWidgetEmpty text={gt("Could not load connectors")} />;
+      return <WatchWidgetEmpty text={gt`Could not load connectors`} />;
     }
-    return <WatchWidgetEmpty text={gt("No connectors installed")} />;
+    return <WatchWidgetEmpty text={gt`No connectors installed`} />;
   }
   return (
     <WatchWidgetRows>

@@ -79,7 +79,7 @@ function RunRow({ run, onOpen }: { readonly run: ClankerRunSummary; readonly onO
             <span className="truncate text-info-foreground">
               {runningStep}
               {run.runningStepNames.length > 1
-                ? gt(" +{count} more", { count: run.runningStepNames.length - 1 })
+                ? gt` +${{ count: run.runningStepNames.length - 1 }} more`
                 : ""}
             </span>
           </>

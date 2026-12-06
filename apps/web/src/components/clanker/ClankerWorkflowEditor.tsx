@@ -275,7 +275,7 @@ export function ClankerWorkflowEditor({
         toastManager.add(
           stackedThreadToast({
             type: "error",
-            title: gt("Could not save workflow"),
+            title: gt`Could not save workflow`,
             description: String(squashAtomCommandFailure(result)),
           }),
         );
@@ -292,12 +292,12 @@ export function ClankerWorkflowEditor({
         <Button
           size="icon-sm"
           variant="ghost"
-          aria-label={gt("Back to clanker workflows")}
+          aria-label={gt`Back to clanker workflows`}
           onClick={onBack}
         >
           <ArrowLeftIcon className="size-4" />
         </Button>
-        <WorkspaceBreadcrumb ariaLabel={gt("Clanker workflow breadcrumb")}>
+        <WorkspaceBreadcrumb ariaLabel={gt`Clanker workflow breadcrumb`}>
           <WorkspaceBreadcrumbItem>
             <button type="button" className="truncate" onClick={onBack}>
               <T>Clanker</T>
@@ -325,7 +325,7 @@ export function ClankerWorkflowEditor({
           </span>
         ) : null}
         <ToggleGroup
-          aria-label={gt("Workflow editor mode")}
+          aria-label={gt`Workflow editor mode`}
           value={[activeView.mode]}
           onValueChange={(values) => {
             const next = values[0];
@@ -345,7 +345,7 @@ export function ClankerWorkflowEditor({
           size="sm"
           variant="outline"
           disabled={!canRun || dirty}
-          title={dirty ? gt("Save the workflow before running it") : undefined}
+          title={dirty ? gt`Save the workflow before running it` : undefined}
           onClick={onRun}
         >
           <PlayIcon />
@@ -354,13 +354,11 @@ export function ClankerWorkflowEditor({
         <Button
           size="sm"
           disabled={!dirty || saving || !canWrite || jsonIssues.length > 0}
-          title={
-            jsonIssues.length > 0 ? gt("Fix the invalid JSON fields before saving") : undefined
-          }
+          title={jsonIssues.length > 0 ? gt`Fix the invalid JSON fields before saving` : undefined}
           onClick={() => void save()}
         >
           <SaveIcon />
-          {saving ? gt("Saving…") : gt("Save")}
+          {saving ? gt`Saving…` : gt`Save`}
         </Button>
       </WorkspacePageHeader>
 
@@ -424,7 +422,7 @@ export function ClankerWorkflowEditor({
                 spellCheck={false}
                 autoCapitalize="off"
                 autoCorrect="off"
-                aria-label={gt("Editing {fileName}", { fileName })}
+                aria-label={gt`Editing ${{ fileName }}`}
                 className="min-h-0 flex-1 resize-none bg-transparent p-4 font-mono text-sm leading-6 text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-64"
               />
             )}

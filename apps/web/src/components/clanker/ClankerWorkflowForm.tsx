@@ -58,14 +58,14 @@ export function ClankerWorkflowForm({
 
   const nested = labelPrefix !== undefined;
   const fieldLabel = (suffix: string) =>
-    nested ? `${labelPrefix} ${suffix}` : `Workflow ${suffix}`;
+    nested ? gt`${{ prefix: labelPrefix }} ${{ suffix }}` : `Workflow ${suffix}`;
   const defaultLabel = (suffix: string) =>
-    nested ? `${labelPrefix} default ${suffix}` : `Default ${suffix}`;
-  const defaultsPrefix = nested ? gt("{prefix} defaults", { prefix: labelPrefix }) : gt("Defaults");
+    nested ? gt`${{ prefix: labelPrefix }} default ${{ suffix }}` : `Default ${suffix}`;
+  const defaultsPrefix = nested ? gt`${{ prefix: labelPrefix }} defaults` : gt`Defaults`;
   const stepLabel = (index: number) =>
     nested
-      ? gt("{prefix} step {index}", { prefix: labelPrefix, index: index + 1 })
-      : gt("Step {index}", { index: index + 1 });
+      ? gt`${{ prefix: labelPrefix }} step ${{ index: index + 1 }}`
+      : gt`Step ${{ index: index + 1 }}`;
 
   const defaults = draft.defaults;
   const defaultsSet = clankerDefaultsAreSet(defaults);
@@ -74,7 +74,7 @@ export function ClankerWorkflowForm({
     <div className={nested ? "space-y-4" : "space-y-5 p-4"}>
       <section className="space-y-4 rounded-xl border border-border/60 p-3">
         <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
-          <FormField label={gt("Name")}>
+          <FormField label={gt`Name`}>
             <Input
               size="compact"
               value={draft.name}
@@ -84,7 +84,7 @@ export function ClankerWorkflowForm({
               onChange={(event) => onChange({ ...draft, name: event.currentTarget.value })}
             />
           </FormField>
-          <FormField label={gt("Version")}>
+          <FormField label={gt`Version`}>
             <Input
               size="compact"
               font="mono"
@@ -96,23 +96,23 @@ export function ClankerWorkflowForm({
             />
           </FormField>
         </div>
-        <FormField label={gt("Description")}>
+        <FormField label={gt`Description`}>
           <Textarea
             size="sm"
             value={draft.description}
-            placeholder={gt("What this workflow does.")}
+            placeholder={gt`What this workflow does.`}
             disabled={disabled}
             aria-label={fieldLabel("description")}
             onChange={(event) => onChange({ ...draft, description: event.currentTarget.value })}
           />
         </FormField>
         <StringListField
-          label={gt("Secrets")}
+          label={gt`Secrets`}
           rows={draft.secrets}
           // oxlint-disable-next-line t3code/no-untranslated-copy -- example environment variable name
           placeholder="OPENAI_API_KEY"
-          addLabel={gt("Add secret")}
-          itemLabel={nested ? gt("{prefix} secret", { prefix: labelPrefix }) : gt("Secret")}
+          addLabel={gt`Add secret`}
+          itemLabel={nested ? gt`${{ prefix: labelPrefix }} secret` : gt`Secret`}
           pathPrefix="secrets"
           disabled={disabled}
           mono
@@ -139,13 +139,13 @@ export function ClankerWorkflowForm({
               <T>Defaults</T>
             </span>
             <span className="shrink-0 text-2xs text-muted-foreground">
-              {defaultsSet ? gt("Applied to every step") : gt("Not set")}
+              {defaultsSet ? gt`Applied to every step` : gt`Not set`}
             </span>
           </CollapsibleTrigger>
           <CollapsiblePanel>
             <div className="space-y-4 border-t border-border/60 p-3">
               <div className="grid gap-3 sm:grid-cols-2">
-                <FormField label={gt("Model")}>
+                <FormField label={gt`Model`}>
                   <Input
                     size="compact"
                     font="mono"
@@ -161,7 +161,7 @@ export function ClankerWorkflowForm({
                     }
                   />
                 </FormField>
-                <FormField label={gt("Provider")}>
+                <FormField label={gt`Provider`}>
                   <Input
                     size="compact"
                     font="mono"
@@ -178,7 +178,7 @@ export function ClankerWorkflowForm({
                   />
                 </FormField>
                 <div className="grid grid-cols-3 gap-2">
-                  <FormField label={gt("Timeout")}>
+                  <FormField label={gt`Timeout`}>
                     <Input
                       size="compact"
                       type="number"
@@ -198,9 +198,7 @@ export function ClankerWorkflowForm({
                       }
                     />
                   </FormField>
-                  <FormField
-                    label={gt("Retry", { $context: "noun, how many times a step reruns" })}
-                  >
+                  <FormField label={gt({ context: "noun, how many times a step reruns" })`Retry`}>
                     <Input
                       size="compact"
                       type="number"
@@ -218,7 +216,7 @@ export function ClankerWorkflowForm({
                     />
                   </FormField>
                   <FormField
-                    label={gt("Parallel", { $context: "how many prompts of a step run at once" })}
+                    label={gt({ context: "how many prompts of a step run at once" })`Parallel`}
                   >
                     <Input
                       size="compact"
@@ -241,11 +239,11 @@ export function ClankerWorkflowForm({
                   </FormField>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  <FormField label={gt("Template engine")}>
+                  <FormField label={gt`Template engine`}>
                     <OptionalSelect
                       value={defaults.templateEngine}
                       labels={CLANKER_TEMPLATE_ENGINE_LABELS}
-                      unsetLabel={gt("Not set")}
+                      unsetLabel={gt`Not set`}
                       ariaLabel={defaultLabel("template engine")}
                       disabled={disabled}
                       onChange={(templateEngine) =>
@@ -256,11 +254,11 @@ export function ClankerWorkflowForm({
                       }
                     />
                   </FormField>
-                  <FormField label={gt("Output format")}>
+                  <FormField label={gt`Output format`}>
                     <OptionalSelect
                       value={defaults.outputFormat}
                       labels={CLANKER_OUTPUT_FORMAT_LABELS}
-                      unsetLabel={gt("Not set")}
+                      unsetLabel={gt`Not set`}
                       ariaLabel={defaultLabel("output format")}
                       disabled={disabled}
                       onChange={(outputFormat) =>
@@ -289,7 +287,7 @@ export function ClankerWorkflowForm({
                 <Button
                   size="xs"
                   variant="ghost"
-                  aria-label={gt("Clear {scope}", { scope: defaultsPrefix.toLowerCase() })}
+                  aria-label={gt`Clear ${{ scope: defaultsPrefix }}`}
                   disabled={disabled}
                   onClick={() => onChange({ ...draft, defaults: emptyClankerDefaultsDraft() })}
                 >
@@ -302,13 +300,13 @@ export function ClankerWorkflowForm({
       </div>
 
       <SubSection
-        title={gt("Steps")}
+        title={gt`Steps`}
         count={draft.steps.length}
         action={
           <Button
             size="xs"
             variant="outline"
-            aria-label={nested ? gt("Add {prefix} step", { prefix: labelPrefix }) : undefined}
+            aria-label={nested ? gt`Add ${{ prefix: labelPrefix }} step` : undefined}
             disabled={disabled}
             onClick={() => onChange({ ...draft, steps: [...draft.steps, emptyClankerStepDraft()] })}
           >

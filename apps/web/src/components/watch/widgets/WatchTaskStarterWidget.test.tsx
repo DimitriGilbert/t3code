@@ -18,8 +18,22 @@ vi.mock("gt-react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("gt-react")>()),
   useGT:
     () =>
-    (text: string, values: Record<string, unknown> = {}) =>
-      text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key])),
+    (textOrOptions: TemplateStringsArray | Record<string, unknown>, ...rest: unknown[]) => {
+      // GT v12 calls gt as a tag; the options-first form returns the tag unchanged.
+      const hole = (value: unknown): string =>
+        typeof value === "object" && value !== null
+          ? Object.values(value).map(String).join("")
+          : String(value);
+      const render = (text: TemplateStringsArray, ...values: unknown[]) =>
+        text.reduce(
+          (acc: string, part: string, index: number) =>
+            acc + part + (index < values.length ? hole(values[index]) : ""),
+          "",
+        );
+      return typeof textOrOptions === "object" && !Array.isArray(textOrOptions)
+        ? render
+        : render(textOrOptions as TemplateStringsArray, ...rest);
+    },
   useMessages: () => (text: string) => text,
   T: ({ children }: { children: ReactNode }) => children,
   Var: ({ children }: { children: ReactNode }) => children,

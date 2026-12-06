@@ -7,8 +7,7 @@ import {
   type WatchConnectorPack,
   type WatchPackWidgetSource,
 } from "@t3tools/contracts";
-import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import { mFallback, msg, type M } from "gt-i18n";
 
 import { watchAgentSourceId } from "./watchMounts.ts";
 import { watchFirstPartyWidgetSpec } from "./watchPages.ts";
@@ -34,16 +33,10 @@ const formatByteSize = (bytes: number): string =>
 const decodeExportDocument = Schema.decodeUnknownSync(WatchWidgetExportDocument);
 
 /** The error to show for a file too large to be a widget export, else null. */
-export function describeOversizedWidgetFile(
-  bytes: number,
-  resolve: MFunctionType = mFallback,
-): string | null {
+export function describeOversizedWidgetFile(bytes: number, resolve: M = mFallback): string | null {
   if (bytes <= WATCH_WIDGET_FILE_MAX_BYTES) return null;
   return resolve(
-    msg(
-      "That file is {size}. Widget exports carry one widget's config and optional source, so this one was not read (limit {limit}).",
-      { size: formatByteSize(bytes), limit: formatByteSize(WATCH_WIDGET_FILE_MAX_BYTES) },
-    ),
+    msg`That file is ${{ size: formatByteSize(bytes) }}. Widget exports carry one widget's config and optional source, so this one was not read (limit ${{ limit: formatByteSize(WATCH_WIDGET_FILE_MAX_BYTES) }}).`,
   );
 }
 
@@ -55,7 +48,7 @@ export function describeOversizedWidgetFile(
  */
 export function parseWatchWidgetExportText(
   text: string,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): WatchWidgetExportDocument {
   // Byte size, not UTF-16 units — `text.length` undercounts multibyte input.
   const oversized = describeOversizedWidgetFile(encoder.encode(text).byteLength, resolve);

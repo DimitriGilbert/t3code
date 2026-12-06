@@ -10,7 +10,7 @@ import {
 } from "@t3tools/client-runtime/state/watch-widgets";
 import type { EnvironmentId, ProjectId, ScopedThreadRef, WatchWidget } from "@t3tools/contracts";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages, type Msg } from "gt-react";
 import {
   CircleCheckIcon,
   ClockIcon,
@@ -44,14 +44,14 @@ import { WatchWidgetEmpty, WatchWidgetRow, WatchWidgetRows } from "./shared";
 
 const REASON_PRESENTATION: Record<
   WatchAttentionReason,
-  { readonly label: string; readonly badge: "error" | "warning" | "info" }
+  { readonly label: string | Msg; readonly badge: "error" | "warning" | "info" }
 > = {
-  failed: { label: msg("Failed", { $context: "thread status" }), badge: "error" },
+  failed: { label: msg({ context: "thread status" })`Failed`, badge: "error" },
   approval: { label: msg("Needs approval"), badge: "warning" },
   input: { label: msg("Awaiting input"), badge: "warning" },
   plan: { label: msg("Plan ready"), badge: "info" },
-  unread: { label: msg("Unread", { $context: "thread status" }), badge: "info" },
-  stale: { label: msg("Stale", { $context: "thread status" }), badge: "warning" },
+  unread: { label: msg({ context: "thread status" })`Unread`, badge: "info" },
+  stale: { label: msg({ context: "thread status" })`Stale`, badge: "warning" },
 };
 
 const REASON_ICON: Record<WatchAttentionReason, typeof TriangleAlertIcon> = {
@@ -90,7 +90,7 @@ function SnoozeMenu(props: {
                 <Button
                   variant="ghost"
                   size="icon-tiny"
-                  aria-label={gt("Snooze thread")}
+                  aria-label={gt`Snooze thread`}
                   onClick={(event) => event.stopPropagation()}
                 />
               }
@@ -185,7 +185,7 @@ function AttentionRow(props: {
                 <Button
                   variant="ghost"
                   size="icon-tiny"
-                  aria-label={gt("Unsnooze {title}", { title: thread.title })}
+                  aria-label={gt`Unsnooze ${{ title: thread.title }}`}
                   onClick={(event) => {
                     event.stopPropagation();
                     props.onUnsnooze(threadRef);
@@ -247,7 +247,7 @@ export function WatchNeedsAttentionWidget(props: {
   const onUnsnooze = (ref: ScopedThreadRef) => void unsnoozeThread(ref);
 
   if (visible.length === 0) {
-    return <WatchWidgetEmpty text={gt("Nothing needs attention")} />;
+    return <WatchWidgetEmpty text={gt`Nothing needs attention`} />;
   }
   return (
     <WatchWidgetRows>

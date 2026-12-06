@@ -20,6 +20,7 @@ const environment = (id: string, isEnabled = true): WorkspaceEnvironment => ({
   environmentLabel: id,
   displayUrl: "",
   isRelayManaged: false,
+  isPinned: false,
   isEnabled,
   connectionState: "connected",
   connectionError: null,

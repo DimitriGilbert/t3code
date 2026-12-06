@@ -275,7 +275,7 @@ export function WatchTaskStarterWidget(props: {
             value={project?.id ?? null}
             onValueChange={(value) => setSelectedProjectId(value)}
           >
-            <SelectTrigger size="sm" className="min-w-0 flex-1" aria-label={gt("Project")}>
+            <SelectTrigger size="sm" className="min-w-0 flex-1" aria-label={gt`Project`}>
               <SelectValue />
             </SelectTrigger>
             <SelectPopup>
@@ -288,7 +288,7 @@ export function WatchTaskStarterWidget(props: {
           </Select>
         ) : (
           <span className="min-w-0 flex-1 truncate rounded-md border border-input bg-input/20 px-2 py-1 text-xs text-muted-foreground">
-            {project?.title ?? gt("Project")}
+            {project?.title ?? gt`Project`}
           </span>
         )}
         <Select
@@ -298,7 +298,7 @@ export function WatchTaskStarterWidget(props: {
             setSelectedModel(null);
           }}
         >
-          <SelectTrigger size="sm" className="min-w-0 flex-1" aria-label={gt("Provider")}>
+          <SelectTrigger size="sm" className="min-w-0 flex-1" aria-label={gt`Provider`}>
             <SelectValue />
           </SelectTrigger>
           <SelectPopup>
@@ -314,7 +314,7 @@ export function WatchTaskStarterWidget(props: {
           onValueChange={(value) => setSelectedModel(value)}
           disabled={provider === null}
         >
-          <SelectTrigger size="sm" className="min-w-0 flex-1" aria-label={gt("Model")}>
+          <SelectTrigger size="sm" className="min-w-0 flex-1" aria-label={gt`Model`}>
             <SelectValue />
           </SelectTrigger>
           <SelectPopup>
@@ -338,7 +338,7 @@ export function WatchTaskStarterWidget(props: {
             void onStart();
           }
         }}
-        placeholder={gt("Describe the task…")}
+        placeholder={gt`Describe the task…`}
         rows={2}
         className="min-h-10 flex-1 resize-none"
       />

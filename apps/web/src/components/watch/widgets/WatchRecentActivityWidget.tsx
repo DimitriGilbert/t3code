@@ -8,7 +8,7 @@ import {
 } from "@t3tools/client-runtime/state/watch-widgets";
 import type { EnvironmentId, ProjectId, ScopedThreadRef, WatchWidget } from "@t3tools/contracts";
 import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages, type Msg } from "gt-react";
 import { FileDiffIcon } from "lucide-react";
 
 import { Badge } from "~/components/ui/badge";
@@ -24,16 +24,16 @@ import { WatchWidgetEmpty, WatchWidgetRow, WatchWidgetRows } from "./shared";
 
 const RUN_STATUS_BADGE: Record<
   string,
-  { label: string; variant: "success" | "error" | "outline" }
+  { label: string | Msg; variant: "success" | "error" | "outline" }
 > = {
-  completed: { label: msg("Done", { $context: "thread run status" }), variant: "success" },
-  failed: { label: msg("Failed", { $context: "thread run status" }), variant: "error" },
-  interrupted: { label: msg("Stopped", { $context: "thread run status" }), variant: "outline" },
-  cancelled: { label: msg("Cancelled", { $context: "thread run status" }), variant: "outline" },
+  completed: { label: msg({ context: "thread run status" })`Done`, variant: "success" },
+  failed: { label: msg({ context: "thread run status" })`Failed`, variant: "error" },
+  interrupted: { label: msg({ context: "thread run status" })`Stopped`, variant: "outline" },
+  cancelled: { label: msg({ context: "thread run status" })`Cancelled`, variant: "outline" },
   rolled_back: { label: msg("Rolled back"), variant: "outline" },
 };
 const DEFAULT_RUN_STATUS_BADGE = {
-  label: msg("Done", { $context: "thread run status" }),
+  label: msg({ context: "thread run status" })`Done`,
   variant: "success",
 } as const;
 
@@ -119,7 +119,7 @@ function RecentActivityRow(props: {
                 <Button
                   variant="ghost"
                   size="icon-tiny"
-                  aria-label={gt("Open diff for {title}", { title: props.thread.title })}
+                  aria-label={gt`Open diff for ${{ title: props.thread.title }}`}
                   onClick={(event) => {
                     event.stopPropagation();
                     openDiff();
@@ -164,7 +164,7 @@ export function WatchRecentActivityWidget(props: {
   });
 
   if (items.length === 0) {
-    return <WatchWidgetEmpty text={gt("No completed runs yet")} />;
+    return <WatchWidgetEmpty text={gt`No completed runs yet`} />;
   }
   return (
     <WatchWidgetRows>

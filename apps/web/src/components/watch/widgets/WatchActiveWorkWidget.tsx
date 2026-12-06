@@ -9,7 +9,7 @@ import {
 } from "@t3tools/client-runtime/state/watch-widgets";
 import type { EnvironmentId, ProjectId, ScopedThreadRef, WatchWidget } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages, type Msg } from "gt-react";
 import {
   CircleCheckIcon,
   MessageCircleQuestionIcon,
@@ -32,12 +32,12 @@ import { WatchElapsed, WatchWidgetEmpty, WatchWidgetRow, WatchWidgetRows } from 
 
 const KIND_PRESENTATION: Record<
   WatchActiveWorkKind,
-  { readonly label: string; readonly badge: "info" | "warning" | "success" | "error" }
+  { readonly label: string | Msg; readonly badge: "info" | "warning" | "success" | "error" }
 > = {
   "awaiting-input": { label: msg("Awaiting input"), badge: "warning" },
   "awaiting-approval": { label: msg("Needs approval"), badge: "warning" },
   "plan-ready": { label: msg("Plan ready"), badge: "info" },
-  running: { label: msg("Running", { $context: "thread status" }), badge: "info" },
+  running: { label: msg({ context: "thread status" })`Running`, badge: "info" },
 };
 
 const KIND_ICON: Record<WatchActiveWorkKind, typeof SquareIcon> = {
@@ -108,7 +108,7 @@ function ActiveWorkRow(props: {
                 <Button
                   variant="ghost-destructive"
                   size="icon-tiny"
-                  aria-label={gt("Stop {title}", { title: thread.title })}
+                  aria-label={gt`Stop ${{ title: thread.title }}`}
                   onClick={(event) => {
                     event.stopPropagation();
                     void onStop();
@@ -153,7 +153,7 @@ export function WatchActiveWorkWidget(props: {
   });
 
   if (items.length === 0) {
-    return <WatchWidgetEmpty text={gt("No active work")} />;
+    return <WatchWidgetEmpty text={gt`No active work`} />;
   }
   return (
     <WatchWidgetRows>

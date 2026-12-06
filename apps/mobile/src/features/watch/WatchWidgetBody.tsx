@@ -43,7 +43,7 @@ import type {
   WatchWidget,
   WatchWidgetId,
 } from "@t3tools/contracts";
-import { msg, T, useGT, useMessages, Var } from "gt-react-native";
+import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react-native";
 import { Alert } from "react-native";
 import { View } from "react-native";
 import type { ReactNode } from "react";
@@ -169,12 +169,12 @@ function ProjectBadge(props: { readonly title: string | null }) {
 
 const ACTIVE_WORK_PRESENTATION: Record<
   WatchActiveWorkKind,
-  { readonly label: string; readonly tone: WatchPillTone }
+  { readonly label: string | Msg; readonly tone: WatchPillTone }
 > = {
   "awaiting-input": { label: msg("Awaiting input"), tone: "warning" },
   "awaiting-approval": { label: msg("Needs approval"), tone: "warning" },
   "plan-ready": { label: msg("Plan ready"), tone: "info" },
-  running: { label: msg("Running", { $context: "thread status" }), tone: "info" },
+  running: { label: msg({ context: "thread status" })`Running`, tone: "info" },
 };
 
 function WatchActiveWorkRow(props: {
@@ -201,8 +201,8 @@ function WatchActiveWorkRow(props: {
     if (!AsyncResult.isSuccess(result)) {
       const error = squashAtomCommandFailure(result);
       Alert.alert(
-        gt("Could not stop the thread"),
-        error instanceof Error ? error.message : gt("The interrupt request failed."),
+        gt`Could not stop the thread`,
+        error instanceof Error ? error.message : gt`The interrupt request failed.`,
       );
     }
   };
@@ -226,7 +226,7 @@ function WatchActiveWorkRow(props: {
         props.showStop && stoppable ? (
           <RowPressable
             accessibilityRole="button"
-            accessibilityLabel={gt("Stop {title}", { title: thread.title })}
+            accessibilityLabel={gt`Stop ${{ title: thread.title }}`}
             onPress={() => void onStop()}
             className="size-8 items-center justify-center rounded-full"
           >
@@ -242,23 +242,26 @@ function WatchActiveWorkRow(props: {
 
 const ATTENTION_PRESENTATION: Record<
   WatchAttentionReason,
-  { readonly label: string; readonly tone: WatchPillTone }
+  { readonly label: string | Msg; readonly tone: WatchPillTone }
 > = {
-  failed: { label: msg("Failed", { $context: "thread status" }), tone: "danger" },
+  failed: { label: msg({ context: "thread status" })`Failed`, tone: "danger" },
   approval: { label: msg("Needs approval"), tone: "warning" },
   input: { label: msg("Awaiting input"), tone: "warning" },
   plan: { label: msg("Plan ready"), tone: "info" },
-  unread: { label: msg("Unread", { $context: "thread status" }), tone: "info" },
-  stale: { label: msg("Stale", { $context: "thread status" }), tone: "warning" },
+  unread: { label: msg({ context: "thread status" })`Unread`, tone: "info" },
+  stale: { label: msg({ context: "thread status" })`Stale`, tone: "warning" },
 };
 
 // ── Recent activity ────────────────────────────────────────────────────
 
-const RUN_STATUS_TONE: Record<string, { readonly label: string; readonly tone: WatchPillTone }> = {
-  completed: { label: msg("Done", { $context: "thread run status" }), tone: "success" },
-  failed: { label: msg("Failed", { $context: "thread run status" }), tone: "danger" },
-  interrupted: { label: msg("Stopped", { $context: "thread run status" }), tone: "neutral" },
-  cancelled: { label: msg("Cancelled", { $context: "thread run status" }), tone: "neutral" },
+const RUN_STATUS_TONE: Record<
+  string,
+  { readonly label: string | Msg; readonly tone: WatchPillTone }
+> = {
+  completed: { label: msg({ context: "thread run status" })`Done`, tone: "success" },
+  failed: { label: msg({ context: "thread run status" })`Failed`, tone: "danger" },
+  interrupted: { label: msg({ context: "thread run status" })`Stopped`, tone: "neutral" },
+  cancelled: { label: msg({ context: "thread run status" })`Cancelled`, tone: "neutral" },
   rolled_back: { label: msg("Rolled back"), tone: "neutral" },
 };
 
@@ -277,7 +280,7 @@ function ActiveWorkBody(props: {
   const maxItems = watchWidgetSettingNumber(props.widget, "maxItems", 8, { min: 1, max: 20 });
   const showStop = watchWidgetSettingBoolean(props.widget, "showStop", true);
   const items = watchActiveWorkItems(props.threads, { projectId: props.projectId, maxItems });
-  if (items.length === 0) return <WatchWidgetEmpty text={gt("No active work")} />;
+  if (items.length === 0) return <WatchWidgetEmpty text={gt`No active work`} />;
   return (
     <View>
       {items.map((item) => (
@@ -323,7 +326,7 @@ function NeedsAttentionBody(props: {
     maxItems,
   });
   const visible = showSnoozed ? [...items, ...snoozed] : items;
-  if (visible.length === 0) return <WatchWidgetEmpty text={gt("Nothing needs attention")} />;
+  if (visible.length === 0) return <WatchWidgetEmpty text={gt`Nothing needs attention`} />;
   return (
     <View>
       {visible.map((item) => {
@@ -381,12 +384,12 @@ function RecentActivityBody(props: {
     projectId: props.projectId,
     maxItems,
   });
-  if (items.length === 0) return <WatchWidgetEmpty text={gt("No completed runs yet")} />;
+  if (items.length === 0) return <WatchWidgetEmpty text={gt`No completed runs yet`} />;
   return (
     <View>
       {items.map((thread) => {
         const status = RUN_STATUS_TONE[thread.latestRun?.status ?? "completed"] ?? {
-          label: msg("Done", { $context: "thread run status" }),
+          label: msg({ context: "thread run status" })`Done`,
           tone: "success" as const,
         };
         const completedAt = thread.latestRun?.completedAt ?? thread.updatedAt;
@@ -431,7 +434,7 @@ function TaskStarterBody(props: {
 }) {
   const gt = useGT();
   if (props.projects.length === 0) {
-    return <WatchWidgetEmpty text={gt("No projects in this environment")} />;
+    return <WatchWidgetEmpty text={gt`No projects in this environment`} />;
   }
   const project =
     props.projectId === null
@@ -439,13 +442,11 @@ function TaskStarterBody(props: {
       : (props.projects.find((entry) => entry.id === props.projectId) ?? null);
   return (
     <WatchWidgetRow
-      title={
-        project === null ? gt("New task") : gt("New task in {project}", { project: project.title })
-      }
+      title={project === null ? gt`New task` : gt`New task in ${{ project: project.title }}`}
       onPress={() => props.onNewTask(props.projectId)}
       meta={
         <Text className="text-2xs text-foreground-muted">
-          {project === null ? gt("Choose a project") : gt("Opens the composer")}
+          {project === null ? gt`Choose a project` : gt`Opens the composer`}
         </Text>
       }
       right={
@@ -457,12 +458,12 @@ function TaskStarterBody(props: {
 
 const HEALTH_TONE: Record<
   WatchConnectorInstance["health"]["status"],
-  { readonly label: string; readonly tone: WatchPillTone }
+  { readonly label: string | Msg; readonly tone: WatchPillTone }
 > = {
-  healthy: { label: msg("Healthy", { $context: "connector status" }), tone: "success" },
+  healthy: { label: msg({ context: "connector status" })`Healthy`, tone: "success" },
   unhealthy: { label: "Down", tone: "danger" },
   authExpired: { label: msg("Auth expired"), tone: "danger" },
-  unknown: { label: msg("Unknown", { $context: "connector status" }), tone: "neutral" },
+  unknown: { label: msg({ context: "connector status" })`Unknown`, tone: "neutral" },
 };
 
 /**
@@ -481,11 +482,11 @@ function ConnectorStatusBody(props: {
   const live = props.instances.filter((instance) => instance.archivedAt === null);
   const pending = props.installRequests.filter((request) => request.status === "pending");
   if (live.length === 0 && pending.length === 0) {
-    if (!props.connectorsReady) return <WatchWidgetEmpty text={gt("Loading connectors…")} />;
+    if (!props.connectorsReady) return <WatchWidgetEmpty text={gt`Loading connectors…`} />;
     if (props.connectorsError !== null) {
-      return <WatchWidgetEmpty text={gt("Could not load connectors")} />;
+      return <WatchWidgetEmpty text={gt`Could not load connectors`} />;
     }
-    return <WatchWidgetEmpty text={gt("No connectors installed")} />;
+    return <WatchWidgetEmpty text={gt`No connectors installed`} />;
   }
   return (
     <View>
@@ -498,8 +499,8 @@ function ConnectorStatusBody(props: {
               <WatchPill
                 label={
                   request.kind === "install"
-                    ? gt("Install", { $context: "noun, kind of pending connector request" })
-                    : gt("Upgrade", { $context: "noun, kind of pending connector request" })
+                    ? gt({ context: "noun, kind of pending connector request" })`Install`
+                    : gt({ context: "noun, kind of pending connector request" })`Upgrade`
                 }
                 tone="warning"
               />
@@ -532,7 +533,7 @@ function ConnectorStatusBody(props: {
                 </Text>
                 <Text className="shrink-0 text-2xs text-foreground-muted">
                   {instance.health.lastFetchAt === null
-                    ? gt("never fetched")
+                    ? gt`never fetched`
                     : relativeTime(instance.health.lastFetchAt, undefined, messages)}
                 </Text>
               </>
@@ -567,13 +568,13 @@ function ConnectorStatusBody(props: {
 
 const SUBAGENT_STATUS_TONE: Record<
   WatchSubagentRunStatus,
-  { readonly label: string; readonly tone: WatchPillTone }
+  { readonly label: string | Msg; readonly tone: WatchPillTone }
 > = {
-  running: { label: msg("Running", { $context: "subagent status" }), tone: "info" },
-  waiting: { label: msg("Waiting", { $context: "subagent status" }), tone: "warning" },
-  completed: { label: msg("Done", { $context: "subagent status" }), tone: "success" },
-  failed: { label: msg("Failed", { $context: "subagent status" }), tone: "danger" },
-  stopped: { label: msg("Stopped", { $context: "subagent status" }), tone: "neutral" },
+  running: { label: msg({ context: "subagent status" })`Running`, tone: "info" },
+  waiting: { label: msg({ context: "subagent status" })`Waiting`, tone: "warning" },
+  completed: { label: msg({ context: "subagent status" })`Done`, tone: "success" },
+  failed: { label: msg({ context: "subagent status" })`Failed`, tone: "danger" },
+  stopped: { label: msg({ context: "subagent status" })`Stopped`, tone: "neutral" },
 };
 
 /**
@@ -599,7 +600,7 @@ function SubagentRunsBody(props: {
     { projectId: props.projectId, maxItems },
     messages,
   );
-  if (items.length === 0) return <WatchWidgetEmpty text={gt("No subagent runs")} />;
+  if (items.length === 0) return <WatchWidgetEmpty text={gt`No subagent runs`} />;
   return (
     <View>
       {items.map((item) => {
@@ -667,7 +668,7 @@ function RecentDiffsBody(props: {
     projectId: props.projectId,
     maxItems,
   });
-  if (items.length === 0) return <WatchWidgetEmpty text={gt("No diffs yet")} />;
+  if (items.length === 0) return <WatchWidgetEmpty text={gt`No diffs yet`} />;
   return (
     <View>
       {items.map((thread) => (
@@ -677,7 +678,7 @@ function RecentDiffsBody(props: {
           onPress={() => props.onOpenReview(scopeThreadRef(props.environmentId, thread.id))}
           meta={
             <>
-              <WatchPill label={gt("Diff")} tone="neutral" />
+              <WatchPill label={gt`Diff`} tone="neutral" />
               <ProjectBadge
                 title={
                   props.showProjectBadge
@@ -705,12 +706,12 @@ function RecentDiffsBody(props: {
 
 const TASK_STATUS_TONE: Record<
   string,
-  { readonly label: string; readonly tone: WatchPillTone } | null
+  { readonly label: string | Msg; readonly tone: WatchPillTone } | null
 > = {
   never: null,
-  running: { label: msg("Running", { $context: "scheduled task run status" }), tone: "info" },
+  running: { label: msg({ context: "scheduled task run status" })`Running`, tone: "info" },
   succeeded: { label: msg("Succeeded"), tone: "success" },
-  failed: { label: msg("Failed", { $context: "scheduled task run status" }), tone: "danger" },
+  failed: { label: msg({ context: "scheduled task run status" })`Failed`, tone: "danger" },
 };
 
 /**
@@ -739,8 +740,8 @@ function ScheduledTasksBody(props: {
       <WatchWidgetEmpty
         text={
           tasksQuery.error !== null
-            ? gt("Could not load scheduled tasks")
-            : gt("Loading scheduled tasks…")
+            ? gt`Could not load scheduled tasks`
+            : gt`Loading scheduled tasks…`
         }
       />
     );
@@ -750,7 +751,7 @@ function ScheduledTasksBody(props: {
     projectId: props.projectId,
     maxItems,
   });
-  if (items.length === 0) return <WatchWidgetEmpty text={gt("No scheduled tasks")} />;
+  if (items.length === 0) return <WatchWidgetEmpty text={gt`No scheduled tasks`} />;
   const nowMs = Date.parse(props.now);
   return (
     <View>
@@ -870,8 +871,8 @@ export function WatchWidgetBody(props: {
                   if (AsyncResult.isSuccess(result)) return;
                   const error = squashAtomCommandFailure(result);
                   Alert.alert(
-                    gt("Could not reconnect"),
-                    error instanceof Error ? error.message : gt("The connector request failed."),
+                    gt`Could not reconnect`,
+                    error instanceof Error ? error.message : gt`The connector request failed.`,
                   );
                 });
               },

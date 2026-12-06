@@ -13,8 +13,7 @@ import {
   WatchConnectorInstanceId,
   type UnknownUnionMember,
 } from "@t3tools/contracts";
-import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import { mFallback, msg, type M } from "gt-i18n";
 
 import {
   resolveThreadWorkingStartedAt,
@@ -139,7 +138,7 @@ export type KnownWatchWidgetErrorState = Exclude<WatchWidgetErrorState, UnknownU
  */
 export function watchWidgetErrorPresentation(
   error: WatchWidgetErrorState,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): WatchWidgetErrorPresentation {
   // A cause a newer server adds decodes as an unknown member; it gets the
   // generic warning — there is no copy or recovery action tabled for it.
@@ -203,7 +202,7 @@ export function watchWidgetErrorPresentation(
         action: {
           id: "view-source",
           label: resolve(
-            msg("View source", { $context: "verb, opens the widget's published source" }),
+            msg({ context: "verb, opens the widget's published source" })`View source`,
           ),
           button: "outline",
         },
@@ -534,7 +533,7 @@ function watchSubagentRunStatusOf(thread: EnvironmentThreadShell): WatchSubagent
 export function watchSubagentRunItems(
   threads: ReadonlyArray<EnvironmentThreadShell>,
   options: { readonly projectId: string | null; readonly maxItems?: number },
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): ReadonlyArray<WatchSubagentRunItem> {
   const byId = new Map(threads.map((thread) => [thread.id, thread]));
   const inScope = (thread: EnvironmentThreadShell) =>
@@ -602,17 +601,17 @@ const ONCE_FORMATTER = new Intl.DateTimeFormat(undefined, {
 /** Short trigger description shared by the web and mobile widget bodies. */
 export function watchScheduledTaskScheduleLabel(
   schedule: ScheduledTaskSchedule,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): string {
   if (schedule.type === "webhook") return resolve(msg("On webhook"));
   if (schedule.type === "once") {
-    return resolve(msg("Once, {time}", { time: ONCE_FORMATTER.format(new Date(schedule.runAt)) }));
+    return resolve(msg`Once, ${{ time: ONCE_FORMATTER.format(new Date(schedule.runAt)) }}`);
   }
   if (schedule.type === "interval") {
     const minutes = schedule.everyMs / 60_000;
     return Number.isInteger(minutes)
-      ? resolve(msg("Every {minutes} min", { minutes }))
-      : resolve(msg("Every {seconds} sec", { seconds: Math.round(schedule.everyMs / 1000) }));
+      ? resolve(msg`Every ${{ minutes }} min`)
+      : resolve(msg`Every ${{ seconds: Math.round(schedule.everyMs / 1000) }} sec`);
   }
   const weekdays = schedule.weekdays ?? [];
   const days =
@@ -631,7 +630,7 @@ export function watchScheduledTaskScheduleLabel(
 export function watchScheduledTaskTimingLabel(
   task: Pick<ScheduledTask, "enabled" | "schedule" | "nextRunAt">,
   nowMs: number,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): string {
   if (!task.enabled) return resolve(msg("Paused"));
   if (task.schedule.type === "webhook") return resolve(msg("Listening"));
@@ -641,10 +640,10 @@ export function watchScheduledTaskTimingLabel(
   if (diffMs <= 0) return resolve(msg("Due now"));
   const minutes = Math.ceil(diffMs / 60_000);
   if (minutes < 2) return resolve(msg("In under a minute"));
-  if (minutes < 60) return resolve(msg("In {minutes}m", { minutes }));
+  if (minutes < 60) return resolve(msg`In ${{ minutes }}m`);
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return resolve(msg("In {hours}h", { hours }));
-  return resolve(msg("In {days}d", { days: Math.round(hours / 24) }));
+  if (hours < 24) return resolve(msg`In ${{ hours }}h`);
+  return resolve(msg`In ${{ days: Math.round(hours / 24) }}d`);
 }
 
 /**

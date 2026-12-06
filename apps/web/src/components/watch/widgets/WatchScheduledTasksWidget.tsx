@@ -6,7 +6,7 @@ import {
   watchWidgetSettingNumber,
 } from "@t3tools/client-runtime/state/watch-widgets";
 import type { EnvironmentId, ProjectId, ScheduledTask, WatchWidget } from "@t3tools/contracts";
-import { msg, useGT, useMessages } from "gt-react";
+import { msg, useGT, useMessages, type Msg } from "gt-react";
 
 import { Badge } from "~/components/ui/badge";
 import { useNowMinute } from "~/hooks/useNowMinute";
@@ -17,12 +17,15 @@ import { WatchWidgetEmpty, WatchWidgetRow, WatchWidgetRows } from "./shared";
 
 const STATUS_BADGE: Record<
   ScheduledTask["lastRunStatus"],
-  { readonly label: string; readonly variant: "success" | "error" | "info" | "outline" } | null
+  {
+    readonly label: string | Msg;
+    readonly variant: "success" | "error" | "info" | "outline";
+  } | null
 > = {
   never: null,
-  running: { label: msg("Running", { $context: "scheduled task run status" }), variant: "info" },
+  running: { label: msg({ context: "scheduled task run status" })`Running`, variant: "info" },
   succeeded: { label: msg("Succeeded"), variant: "success" },
-  failed: { label: msg("Failed", { $context: "scheduled task run status" }), variant: "error" },
+  failed: { label: msg({ context: "scheduled task run status" })`Failed`, variant: "error" },
 };
 
 /**
@@ -51,8 +54,8 @@ export function WatchScheduledTasksWidget(props: {
       <WatchWidgetEmpty
         text={
           tasksQuery.error !== null
-            ? gt("Could not load scheduled tasks")
-            : gt("Loading scheduled tasks…")
+            ? gt`Could not load scheduled tasks`
+            : gt`Loading scheduled tasks…`
         }
       />
     );
@@ -62,7 +65,7 @@ export function WatchScheduledTasksWidget(props: {
     maxItems,
   });
   if (items.length === 0) {
-    return <WatchWidgetEmpty text={gt("No scheduled tasks")} />;
+    return <WatchWidgetEmpty text={gt`No scheduled tasks`} />;
   }
   // Minute-granularity ticks keep the "In 5m" countdowns honest without polling.
   const nowMs = Date.parse(`${nowIso}:00.000Z`);

@@ -1,4 +1,4 @@
-import { T, useGT } from "gt-react";
+import { T, useGT, plural, part } from "gt-react";
 import { useState } from "react";
 
 import { Checkbox } from "../ui/checkbox";
@@ -53,19 +53,15 @@ function QaCheckRow({
   readonly onRemove: () => void;
 }) {
   const gt = useGT();
-  const label = gt("{prefix} check {index}", { prefix: labelPrefix, index: index + 1 });
+  const label = gt`${{ prefix: labelPrefix }} check ${{ index: index + 1 }}`;
   return (
-    <RowShell
-      removeLabel={gt("Remove {check}", { check: label.toLowerCase() })}
-      disabled={disabled}
-      onRemove={onRemove}
-    >
+    <RowShell removeLabel={gt`Remove ${{ check: label }}`} disabled={disabled} onRemove={onRemove}>
       <div className="flex min-w-0 items-center gap-1.5">
         <div className="w-36 shrink-0">
           <EnumSelect
             value={check.kind}
             labels={CLANKER_QA_CHECK_LABELS}
-            ariaLabel={`${label} type`}
+            ariaLabel={gt`${{ check: label }} type`}
             disabled={disabled}
             onChange={(kind) => onChange({ ...check, kind })}
           />
@@ -77,7 +73,7 @@ function QaCheckRow({
             value={check.target}
             placeholder="shared/lint"
             disabled={disabled}
-            aria-label={`${label} target`}
+            aria-label={gt`${{ check: label }} target`}
             onChange={(event) => onChange({ ...check, target: event.currentTarget.value })}
           />
         ) : check.kind === "cmd" ? (
@@ -89,7 +85,7 @@ function QaCheckRow({
               // oxlint-disable-next-line t3code/no-untranslated-copy -- example shell command
               placeholder="npm test"
               disabled={disabled}
-              aria-label={`${label} command`}
+              aria-label={gt`${{ check: label }} command`}
               onChange={(event) => onChange({ ...check, cmd: event.currentTarget.value })}
             />
             <div className="w-28 shrink-0">
@@ -98,7 +94,7 @@ function QaCheckRow({
                 value={check.runtime}
                 placeholder="runtime"
                 disabled={disabled}
-                aria-label={`${label} runtime`}
+                aria-label={gt`${{ check: label }} runtime`}
                 onChange={(event) => onChange({ ...check, runtime: event.currentTarget.value })}
               />
             </div>
@@ -110,7 +106,7 @@ function QaCheckRow({
             value={check.fn}
             placeholder="auditOutput"
             disabled={disabled}
-            aria-label={`${label} function`}
+            aria-label={gt`${{ check: label }} function`}
             onChange={(event) => onChange({ ...check, fn: event.currentTarget.value })}
           />
         ) : (
@@ -119,7 +115,7 @@ function QaCheckRow({
             value={check.name}
             placeholder="sanity"
             disabled={disabled}
-            aria-label={`${label} name`}
+            aria-label={gt`${{ check: label }} name`}
             onChange={(event) => onChange({ ...check, name: event.currentTarget.value })}
           />
         )}
@@ -127,8 +123,8 @@ function QaCheckRow({
           <OptionalSelect
             value={check.onFail}
             labels={CLANKER_CHECK_ON_FAIL_LABELS}
-            unsetLabel={gt("Inherit on fail")}
-            ariaLabel={gt("{check} on fail", { check: label })}
+            unsetLabel={gt`Inherit on fail`}
+            ariaLabel={gt`${{ check: label }} on fail`}
             disabled={disabled}
             onChange={(next) => onChange({ ...check, onFail: next })}
           />
@@ -138,16 +134,16 @@ function QaCheckRow({
         <Textarea
           size="sm"
           value={check.prompt}
-          placeholder={gt("Ask the model whether the step output is acceptable.")}
+          placeholder={gt`Ask the model whether the step output is acceptable.`}
           disabled={disabled}
-          aria-label={`${label} prompt`}
+          aria-label={gt`${{ check: label }} prompt`}
           onChange={(event) => onChange({ ...check, prompt: event.currentTarget.value })}
         />
       ) : null}
       {check.kind === "fn" ? (
         <JsonRecordField
           value={check.args}
-          ariaLabel={`${label} args`}
+          ariaLabel={gt`${{ check: label }} args`}
           placeholder={
             // oxlint-disable-next-line t3code/no-untranslated-copy -- example JSON
             '{"depth": 2}'
@@ -185,7 +181,7 @@ function EscalateRefEditor({
         value={handler.refPath}
         placeholder="shared/triage"
         disabled={disabled}
-        aria-label={`${label} reference`}
+        aria-label={gt`${{ handler: label }} reference`}
         onChange={(event) => onChange({ ...handler, refPath: event.currentTarget.value })}
       />
     );
@@ -194,17 +190,21 @@ function EscalateRefEditor({
     const workflow = handler.refWorkflow;
     return (
       <NestedSection
-        title={gt("Escalation workflow")}
-        summary={gt("{count, plural, one {{count} step} other {{count} steps}}", {
-          count: workflow.steps.length,
-        })}
+        title={gt`Escalation workflow`}
+        summary={gt`${plural(
+          { count: workflow.steps.length },
+          {
+            one: part`${{ count: workflow.steps.length }} step`,
+            other: part`${{ count: workflow.steps.length }} steps`,
+          },
+        )}`}
         open={workflowOpen}
         disabled={disabled}
         onOpenChange={setWorkflowOpen}
       >
         <ClankerWorkflowForm
           draft={workflow}
-          labelPrefix={gt("{handler} workflow", { handler: label })}
+          labelPrefix={gt`${{ handler: label }} workflow`}
           disabled={disabled}
           onChange={(refWorkflow) => onChange({ ...handler, refWorkflow })}
         />
@@ -216,8 +216,8 @@ function EscalateRefEditor({
     return (
       <ClankerWorkflowStepCard
         step={step}
-        labelPrefix={gt("{handler} step", { handler: label })}
-        fallbackTitle={gt("Escalation step")}
+        labelPrefix={gt`${{ handler: label }} step`}
+        fallbackTitle={gt`Escalation step`}
         dependsOnOptions={[]}
         expanded={stepOpen}
         disabled={disabled}
@@ -249,7 +249,7 @@ function EscalateRow({
   readonly onRemove: () => void;
 }) {
   const gt = useGT();
-  const label = gt("{prefix} escalation {index}", { prefix: labelPrefix, index: index + 1 });
+  const label = gt`${{ prefix: labelPrefix }} escalation ${{ index: index + 1 }}`;
   // Each ref shape keeps its own draft, so switching back and forth is lossless.
   const selectRefKind = (refKind: ClankerEscalateRefKind) =>
     onChange({
@@ -264,41 +264,37 @@ function EscalateRow({
     });
 
   return (
-    <RowShell
-      removeLabel={gt("Remove {handler}", { handler: label.toLowerCase() })}
-      disabled={disabled}
-      onRemove={onRemove}
-    >
+    <RowShell removeLabel={gt`Remove ${{ check: label }}`} disabled={disabled} onRemove={onRemove}>
       <div className="grid gap-2 sm:grid-cols-3">
-        <FormField label={gt("Handler")}>
+        <FormField label={gt`Handler`}>
           <EnumSelect
             value={handler.type}
             labels={CLANKER_ESCALATE_TYPE_LABELS}
-            ariaLabel={`${label} type`}
+            ariaLabel={gt`${{ handler: label }} type`}
             disabled={disabled}
             onChange={(type) => onChange({ ...handler, type })}
           />
         </FormField>
-        <FormField label={gt("Model")}>
+        <FormField label={gt`Model`}>
           <Input
             size="compact"
             font="mono"
             value={handler.model.id}
             placeholder="gpt-5-codex"
             disabled={disabled}
-            aria-label={gt("{handler} model id", { handler: label })}
+            aria-label={gt`${{ handler: label }} model id`}
             onChange={(event) =>
               onChange({ ...handler, model: { ...handler.model, id: event.currentTarget.value } })
             }
           />
         </FormField>
-        <FormField label={gt("Provider")}>
+        <FormField label={gt`Provider`}>
           <Input
             size="compact"
             value={handler.model.provider}
             placeholder="codex"
             disabled={disabled}
-            aria-label={gt("{handler} model provider", { handler: label })}
+            aria-label={gt`${{ handler: label }} model provider`}
             onChange={(event) =>
               onChange({
                 ...handler,
@@ -310,23 +306,23 @@ function EscalateRow({
       </div>
       <PreservedKeysNote extra={handler.model.extra} />
       <FormField
-        label={gt("Prompt", { $context: "noun, the instruction sent to an escalation handler" })}
+        label={gt({ context: "noun, the instruction sent to an escalation handler" })`Prompt`}
       >
         <Textarea
           size="sm"
           value={handler.prompt}
-          placeholder={gt("Tell the escalation handler what to decide.")}
+          placeholder={gt`Tell the escalation handler what to decide.`}
           disabled={disabled}
-          aria-label={`${label} prompt`}
+          aria-label={gt`${{ handler: label }} prompt`}
           onChange={(event) => onChange({ ...handler, prompt: event.currentTarget.value })}
         />
       </FormField>
-      <FormField label={gt("Handoff")}>
+      <FormField label={gt`Handoff`}>
         <div className="w-48">
           <EnumSelect
             value={handler.refKind}
             labels={CLANKER_ESCALATE_REF_LABELS}
-            ariaLabel={`${label} handoff`}
+            ariaLabel={gt`${{ handler: label }} handoff`}
             disabled={disabled}
             onChange={selectRefKind}
           />
@@ -372,23 +368,23 @@ export function QaField({
         </p>
       ) : (
         <div className="space-y-2 rounded-lg border border-border/60 p-2">
-          <FormField label={gt("On fail")}>
+          <FormField label={gt`On fail`}>
             <OptionalSelect
               value={qa.onFail}
               labels={CLANKER_QA_ON_FAIL_LABELS}
-              unsetLabel={gt("Default (abort)")}
-              ariaLabel={gt("{prefix} QA on fail", { prefix: labelPrefix })}
+              unsetLabel={gt`Default (abort)`}
+              ariaLabel={gt`${{ prefix: labelPrefix }} QA on fail`}
               disabled={disabled}
               onChange={(next) => onChange({ ...qa, onFail: next })}
             />
           </FormField>
           <SubSection
-            title={gt("Checks")}
+            title={gt`Checks`}
             count={qa.checks.length}
             action={
               <AddRowButton
-                label={gt("Add check")}
-                ariaLabel={gt("Add {prefix} check", { prefix: labelPrefix.toLowerCase() })}
+                label={gt`Add check`}
+                ariaLabel={gt`Add ${{ prefix: labelPrefix }} check`}
                 disabled={disabled}
                 onClick={() =>
                   onChange({
@@ -426,14 +422,12 @@ export function QaField({
             )}
           </SubSection>
           <SubSection
-            title={gt("Escalation")}
+            title={gt`Escalation`}
             count={qa.escalate.length}
             action={
               <AddRowButton
-                label={gt("Add handler")}
-                ariaLabel={gt("Add {prefix} escalation handler", {
-                  prefix: labelPrefix.toLowerCase(),
-                })}
+                label={gt`Add handler`}
+                ariaLabel={gt`Add ${{ prefix: labelPrefix }} escalation handler`}
                 disabled={disabled}
                 onClick={() =>
                   onChange({

@@ -124,7 +124,7 @@ export function WatchRecentDiffsWidget(props: {
   });
 
   if (items.length === 0) {
-    return <WatchWidgetEmpty text={gt("No diffs yet")} />;
+    return <WatchWidgetEmpty text={gt`No diffs yet`} />;
   }
   return (
     <WatchWidgetRows>

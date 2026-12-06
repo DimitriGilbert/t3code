@@ -25,7 +25,7 @@ export function WatchThresholdAlertBadge(props: {
         render={
           <button
             type="button"
-            aria-label={gt("Dismiss threshold alert")}
+            aria-label={gt`Dismiss threshold alert`}
             className="inline-flex shrink-0"
             onClick={() => acknowledgeWatchThresholdAlert(props.environmentId, props.widgetId)}
           >

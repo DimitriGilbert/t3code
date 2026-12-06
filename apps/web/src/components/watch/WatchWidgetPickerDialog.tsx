@@ -101,10 +101,7 @@ export function WatchWidgetPickerDialog(props: {
                         </span>
                       }
                       title={source.name}
-                      description={gt("Pack {packId} · v{schemaVersion}", {
-                        packId: source.packId,
-                        schemaVersion: source.schemaVersion,
-                      })}
+                      description={gt`Pack ${{ packId: source.packId }} · v${{ schemaVersion: source.schemaVersion }}`}
                       onClick={() => props.onPickPackSource?.(source)}
                     />
                   ))}
@@ -127,10 +124,8 @@ export function WatchWidgetPickerDialog(props: {
                         <FileJsonIcon className="size-4" />
                       </span>
                     }
-                    title={gt("Import a widget")}
-                    description={gt(
-                      "From a t3-widget .json export shared from another page or server.",
-                    )}
+                    title={gt`Import a widget`}
+                    description={gt`From a t3-widget .json export shared from another page or server.`}
                     onClick={props.onImport}
                   />
                 </DiscoveryList>

@@ -18,8 +18,7 @@ import type {
   WatchWidgetSetLayoutInput,
   WatchWidgetSetMobileProjectionInput,
 } from "@t3tools/contracts";
-import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import { mFallback, msg, type M } from "gt-i18n";
 
 import { watchAgentSourceId } from "./watchMounts.ts";
 
@@ -646,7 +645,7 @@ export function watchWidgetIsConfigurable(widget: Pick<WatchWidget, "kind" | "co
 /** Header title for a shell: the registry title, a generic agent label, or the kind itself. */
 export function watchWidgetDisplayTitle(
   widget: Pick<WatchWidget, "kind">,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): string {
   const spec = watchFirstPartyWidgetSpec(widget.kind);
   if (spec !== undefined) return resolve(spec.title);

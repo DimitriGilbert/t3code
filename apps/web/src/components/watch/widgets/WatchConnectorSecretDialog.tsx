@@ -84,8 +84,8 @@ export function WatchConnectorSecretDialog(props: {
                       size="xs"
                       aria-label={
                         markedForClear
-                          ? gt("Keep stored secret {key}", { key })
-                          : gt("Clear stored secret {key}", { key })
+                          ? gt`Keep stored secret ${{ key }}`
+                          : gt`Clear stored secret ${{ key }}`
                       }
                       onClick={() => toggleClear(key)}
                     >

@@ -15,7 +15,7 @@ import type {
 import { Link } from "@tanstack/react-router";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
-import { T, useGT, Var } from "gt-react";
+import { T, useGT, plural, part, Var } from "gt-react";
 import {
   ArrowLeftIcon,
   ChevronDownIcon,
@@ -125,9 +125,13 @@ function StepResponse({ state }: { readonly state: ClankerStepState }) {
         <span className="normal-case tracking-normal text-muted-foreground/80">
           {last.model_id}
           {state.responses.length > 1
-            ? gt(" · {count, plural, one {{count} turn} other {{count} turns}}", {
-                count: state.responses.length,
-              })
+            ? gt` · ${plural(
+                { count: state.responses.length },
+                {
+                  one: part`${{ count: state.responses.length }} turn`,
+                  other: part`${{ count: state.responses.length }} turns`,
+                },
+              )}`
             : ""}
         </span>
       </h4>
@@ -288,7 +292,7 @@ export function ClankerRunDetail({
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: gt("Could not cancel run"),
+          title: gt`Could not cancel run`,
           description: String(squashAtomCommandFailure(result)),
         }),
       );
@@ -308,7 +312,7 @@ export function ClankerRunDetail({
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: gt("Could not resume run"),
+          title: gt`Could not resume run`,
           description: String(squashAtomCommandFailure(result)),
         }),
       );
@@ -343,12 +347,12 @@ export function ClankerRunDetail({
         <Button
           size="icon-sm"
           variant="ghost"
-          aria-label={gt("Back to clanker runs")}
+          aria-label={gt`Back to clanker runs`}
           onClick={onBack}
         >
           <ArrowLeftIcon className="size-4" />
         </Button>
-        <WorkspaceBreadcrumb ariaLabel={gt("Clanker run breadcrumb")}>
+        <WorkspaceBreadcrumb ariaLabel={gt`Clanker run breadcrumb`}>
           <WorkspaceBreadcrumbItem>
             <button type="button" className="truncate" onClick={onBack}>
               <T context="noun, the list of workflow runs">Runs</T>

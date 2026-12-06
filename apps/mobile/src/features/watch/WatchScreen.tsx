@@ -265,9 +265,7 @@ function WatchPageColumn(props: {
               </Text>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={gt("Show {title} on mobile", {
-                  title: watchWidgetDisplayTitle(widget, messages),
-                })}
+                accessibilityLabel={gt`Show ${{ title: watchWidgetDisplayTitle(widget, messages) }} on mobile`}
                 onPress={() =>
                   props.onProjectionEdit({
                     type: "setHidden",
@@ -317,13 +315,13 @@ export function WatchRouteScreen({ route }: WatchRouteScreenProps) {
     return (
       <View className="flex-1 bg-screen">
         <AppBar
-          title={gt("Watch", { $context: "noun, page title for the watch screen" })}
+          title={gt({ context: "noun, page title for the watch screen" })`Watch`}
           onBack={() => navigation.goBack()}
         />
         <EmptyState
           variant="plain"
-          title={gt("Watch is not available")}
-          detail={gt("This environment does not support the watch screen.")}
+          title={gt`Watch is not available`}
+          detail={gt`This environment does not support the watch screen.`}
         />
       </View>
     );
@@ -415,9 +413,9 @@ function WatchScreen(props: {
         : ([
             {
               id: "archived-pages",
-              title: gt("Archived", {
-                $context: "noun, menu section listing archived watch pages",
-              }),
+              title: gt({
+                context: "noun, menu section listing archived watch pages",
+              })`Archived`,
               items: archived.map((page): AppBarMenuItem => ({
                 id: `page:${page.id}`,
                 title: page.name,
@@ -442,9 +440,9 @@ function WatchScreen(props: {
       return (
         <EmptyState
           variant="plain"
-          title={gt("Could not load pages")}
+          title={gt`Could not load pages`}
           detail={pagesQuery.error}
-          actionLabel={gt("Try again")}
+          actionLabel={gt`Try again`}
           onAction={pagesQuery.refresh}
         />
       );
@@ -453,8 +451,8 @@ function WatchScreen(props: {
       return (
         <EmptyState
           variant="plain"
-          title={gt("No watch pages")}
-          detail={gt("Watch pages are composed on desktop. Create one there and it shows up here.")}
+          title={gt`No watch pages`}
+          detail={gt`Watch pages are composed on desktop. Create one there and it shows up here.`}
         />
       );
     }
@@ -471,8 +469,8 @@ function WatchScreen(props: {
         {selectedWidgets.length === 0 ? (
           <EmptyState
             variant="plain"
-            title={gt("This page is empty")}
-            detail={gt("Add widgets on desktop to see them here.")}
+            title={gt`This page is empty`}
+            detail={gt`Add widgets on desktop to see them here.`}
           />
         ) : (
           <WatchPageColumn
@@ -493,7 +491,7 @@ function WatchScreen(props: {
     allPages.length > 1
       ? [
           {
-            title: gt("Pages"),
+            title: gt`Pages`,
             icon: "square.grid.2x2",
             status: selectedPage?.name,
             items: pageMenuItems,
@@ -504,7 +502,7 @@ function WatchScreen(props: {
     selectedPage !== null && selectedPage.archivedAt === null && selectedWidgets.length > 0
       ? [
           {
-            accessibilityLabel: editingActive ? gt("Done editing") : gt("Edit widgets"),
+            accessibilityLabel: editingActive ? gt`Done editing` : gt`Edit widgets`,
             icon: editingActive ? "checkmark" : "pencil",
             selected: editingActive,
             onPress: () => setEditing((current) => !current),
@@ -515,7 +513,7 @@ function WatchScreen(props: {
   return (
     <View className="flex-1 bg-screen">
       <AppBar
-        title={gt("Watch", { $context: "noun, page title for the watch screen" })}
+        title={gt({ context: "noun, page title for the watch screen" })`Watch`}
         subtitle={selectedPage?.name}
         onBack={() => navigation.goBack()}
         menus={menus}
@@ -538,7 +536,7 @@ function WatchScreen(props: {
             <Text className="text-xs text-warning-foreground">
               <T>Reload to pick up the latest layout.</T>
             </Text>
-            <Button label={gt("Reload")} tone="secondary" onPress={dismissReloadPrompt} />
+            <Button label={gt`Reload`} tone="secondary" onPress={dismissReloadPrompt} />
           </View>
         ) : null}
         {body}

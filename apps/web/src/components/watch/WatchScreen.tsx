@@ -5,7 +5,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { m } from "~/i18n/messages";
-import { msg, T, useGT } from "gt-react";
+import { msg, T, useGT, plural, part } from "gt-react";
 import { isWatchPageRevisionConflict } from "@t3tools/client-runtime/state/watch";
 import {
   buildWatchWidgetAddInput,
@@ -228,7 +228,7 @@ function WatchLiveBoard(props: {
     toastManager.add({
       type: "error",
       title,
-      description: failure instanceof Error ? failure.message : gt("The connector request failed."),
+      description: failure instanceof Error ? failure.message : gt`The connector request failed.`,
     });
   };
 
@@ -238,7 +238,7 @@ function WatchLiveBoard(props: {
     void setConnectorInstanceConfig({
       environmentId: props.environmentId,
       input: { instanceId: instance.id, config: instance.config },
-    }).then((result) => reportConnectorConfigFailure(result, gt("Could not reconnect")));
+    }).then((result) => reportConnectorConfigFailure(result, gt`Could not reconnect`));
   };
 
   const renderBody = (widget: WatchWidget) => (
@@ -277,10 +277,13 @@ function WatchLiveBoard(props: {
       {pendingInstallRequests.length === 0 ? null : (
         <Alert variant="info" className="mb-4">
           <AlertTitle>
-            {gt(
-              "{count, plural, one {A connector pack change awaits approval.} other {{count} connector pack changes await approval.}}",
+            {gt`${plural(
               { count: pendingInstallRequests.length },
-            )}
+              {
+                one: part`A connector pack change awaits approval.`,
+                other: part`${{ count: pendingInstallRequests.length }} connector pack changes await approval.`,
+              },
+            )}`}
           </AlertTitle>
           <AlertAction>
             {pendingInstallRequests.length === 1 ? (
@@ -299,7 +302,7 @@ function WatchLiveBoard(props: {
               // several queued, Review lists them instead of picking one.
               <Menu>
                 <MenuTrigger
-                  render={<Button size="xs" variant="outline" aria-label={gt("Review requests")} />}
+                  render={<Button size="xs" variant="outline" aria-label={gt`Review requests`} />}
                 >
                   <T>Review</T>
                 </MenuTrigger>
@@ -349,9 +352,7 @@ function WatchLiveBoard(props: {
                 secrets,
                 ...(clearSecretKeys.length === 0 ? {} : { clearSecretKeys: [...clearSecretKeys] }),
               },
-            }).then((result) =>
-              reportConnectorConfigFailure(result, gt("Could not update secrets")),
-            );
+            }).then((result) => reportConnectorConfigFailure(result, gt`Could not update secrets`));
           }}
           onClose={() => setSecretInstanceId(null)}
         />
@@ -546,12 +547,9 @@ export function WatchScreen() {
     const page = allPages.find((entry) => entry.id === pageId);
     if (api === undefined || page === undefined || environmentId === null) return;
     void api.dialogs
-      .confirm(
-        gt('Delete "{pageName}"?\nThis removes the page and its widgets.', { pageName: page.name }),
-        {
-          variant: "destructive",
-        },
-      )
+      .confirm(gt`Delete "${{ pageName: page.name }}"?\nThis removes the page and its widgets.`, {
+        variant: "destructive",
+      })
       .then((confirmed) => {
         if (!confirmed) return;
         void deletePage({ environmentId, input: { pageId } }).then(reportWatchWriteResult);
@@ -638,7 +636,7 @@ export function WatchScreen() {
         ? [
             {
               id: "configure",
-              label: gt("Configure", { $context: "verb, opens a widget's settings form" }),
+              label: gt({ context: "verb, opens a widget's settings form" })`Configure`,
               icon: "settings",
             },
           ]
@@ -650,7 +648,7 @@ export function WatchScreen() {
         ? [
             {
               id: "view-source",
-              label: gt("View source", { $context: "verb, opens the widget's published source" }),
+              label: gt({ context: "verb, opens the widget's published source" })`View source`,
             },
           ]
         : [];
@@ -660,12 +658,12 @@ export function WatchScreen() {
         ...sourceItems,
         {
           id: "duplicate",
-          label: gt("Duplicate", { $context: "verb, adds a copy of the widget" }),
+          label: gt({ context: "verb, adds a copy of the widget" })`Duplicate`,
           icon: "copy",
         },
         {
           id: "move-to",
-          label: gt("Move to page"),
+          label: gt`Move to page`,
           icon: "folder-tree",
           disabled: destinations.length === 0,
           children: destinations.map((destination, index) => ({
@@ -675,22 +673,22 @@ export function WatchScreen() {
         },
         {
           id: "export",
-          label: gt("Export", { $context: "verb, exports the widget" }),
+          label: gt({ context: "verb, exports the widget" })`Export`,
           icon: "share",
           children: [
             {
               id: "export-copy",
-              label: gt("Copy JSON", { $context: "verb, copies the widget export as JSON" }),
+              label: gt({ context: "verb, copies the widget export as JSON" })`Copy JSON`,
             },
             {
               id: "export-download",
-              label: gt("Download file", { $context: "verb, downloads the widget export file" }),
+              label: gt({ context: "verb, downloads the widget export file" })`Download file`,
             },
           ],
         },
         {
           id: "remove",
-          label: gt("Remove", { $context: "verb, removes the widget from the page" }),
+          label: gt({ context: "verb, removes the widget from the page" })`Remove`,
           icon: "trash",
           destructive: true,
           separatorBefore: true,
@@ -725,11 +723,11 @@ export function WatchScreen() {
             const failure = squashAtomCommandFailure(result);
             toastManager.add({
               type: "error",
-              title: gt("Could not export the widget."),
+              title: gt`Could not export the widget.`,
               description:
                 failure instanceof Error && failure.message !== ""
                   ? failure.message
-                  : gt("The export was rejected."),
+                  : gt`The export was rejected.`,
             });
           }
           return;
@@ -746,14 +744,14 @@ export function WatchScreen() {
           () => {
             toastManager.add({
               type: "success",
-              title: gt("Widget export copied to clipboard."),
+              title: gt`Widget export copied to clipboard.`,
               timeout: 3000,
             });
           },
           () => {
             toastManager.add({
               type: "error",
-              title: gt("Could not copy the widget export."),
+              title: gt`Could not copy the widget export.`,
             });
           },
         );
@@ -784,8 +782,8 @@ export function WatchScreen() {
     if (!canEditLayout) {
       toastManager.add({
         type: "warning",
-        title: gt("Layout editing needs a wider window."),
-        description: gt("Resize to at least 1200px to edit the board."),
+        title: gt`Layout editing needs a wider window.`,
+        description: gt`Resize to at least 1200px to edit the board.`,
         timeout: 3000,
       });
       return;
@@ -858,7 +856,7 @@ export function WatchScreen() {
         <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground">
           <WorkspacePageHeader electron={isElectron}>
             <span className="text-sm font-medium">
-              {gt("Watch", { $context: "noun, page title for the watch screen" })}
+              {gt({ context: "noun, page title for the watch screen" })`Watch`}
             </span>
           </WorkspacePageHeader>
           <Empty size="hero" className="flex-1">
@@ -946,19 +944,19 @@ export function WatchScreen() {
                     <Button
                       size="sm"
                       variant={editing ? "secondary" : "ghost"}
-                      aria-label={editing ? gt("Done editing") : gt("Edit page")}
+                      aria-label={editing ? gt`Done editing` : gt`Edit page`}
                       onClick={() => requestEditToggle()}
                     >
                       {editing ? <CheckIcon /> : <PencilIcon />}
                       {editing
-                        ? gt("Done", { $context: "verb, finishes editing the page" })
-                        : gt("Edit", { $context: "verb, edits the page layout" })}
+                        ? gt({ context: "verb, finishes editing the page" })`Done`
+                        : gt({ context: "verb, edits the page layout" })`Edit`}
                     </Button>
                   }
                 />
                 <TooltipPopup side="bottom">
                   <span className="inline-flex items-center gap-1.5">
-                    {editing ? gt("Done editing") : gt("Edit page")} <Kbd>e</Kbd>
+                    {editing ? gt`Done editing` : gt`Edit page`} <Kbd>e</Kbd>
                   </span>
                 </TooltipPopup>
               </Tooltip>
@@ -1045,7 +1043,7 @@ export function WatchScreen() {
                             </span>
                           }
                           title={template.name}
-                          description={template.description ?? gt("A starter watch page.")}
+                          description={template.description ?? gt`A starter watch page.`}
                           onClick={() => handleInstantiate(template)}
                         />
                       ))}

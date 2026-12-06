@@ -228,12 +228,12 @@ export function WatchAppFrame(props: {
     <div className={cn("relative size-full overflow-hidden", props.className)}>
       {navigatedAway ? (
         <p className="flex size-full items-center justify-center text-muted-foreground text-xs">
-          {gt("The widget left its page and was stopped")}
+          {gt`The widget left its page and was stopped`}
         </p>
       ) : (
         <iframe
           ref={frameRef}
-          title={props.title ?? gt("Widget")}
+          title={props.title ?? gt`Widget`}
           sandbox="allow-scripts"
           srcDoc={srcdoc}
           referrerPolicy="no-referrer"

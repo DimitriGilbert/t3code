@@ -111,7 +111,7 @@ export function WatchAppWidget(props: {
       return (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={gt("Load widget")}
+          accessibilityLabel={gt`Load widget`}
           onPress={props.onRequestLoad}
           className="items-center justify-center px-4 py-6"
         >
@@ -123,7 +123,7 @@ export function WatchAppWidget(props: {
     }
     if (sourceId === undefined) {
       // Not an agent kind — this body only hosts published artifacts.
-      return <WatchAppEmptyState title={gt("Unknown widget")} />;
+      return <WatchAppEmptyState title={gt`Unknown widget`} />;
     }
     if (
       isMissingPackWidgetKind({
@@ -132,7 +132,7 @@ export function WatchAppWidget(props: {
         widgetSources: props.packWidgetSources,
       })
     ) {
-      return <WatchAppEmptyState title={gt("Connector missing")} icon="wifi.slash" />;
+      return <WatchAppEmptyState title={gt`Connector missing`} icon="wifi.slash" />;
     }
     return (
       <WatchAppArtifactBody
@@ -245,13 +245,13 @@ function WatchAppArtifactBody(props: {
     );
   }
   if (state._tag === "missing") {
-    return <WatchAppEmptyState title={gt("Widget unpublished")} />;
+    return <WatchAppEmptyState title={gt`Widget unpublished`} />;
   }
   if (state._tag === "failed") {
     const description = state.record.failure?.detail ?? failureDetail ?? undefined;
     return (
       <WatchAppEmptyState
-        title={gt("Widget failed to build")}
+        title={gt`Widget failed to build`}
         {...(description === undefined ? {} : { description })}
       />
     );

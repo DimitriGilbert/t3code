@@ -82,7 +82,7 @@ async function showPageContextMenu(
       },
       {
         id: "duplicate",
-        label: m(msg("Duplicate", { $context: "verb, duplicates the page" })),
+        label: m(msg({ context: "verb, duplicates the page" })`Duplicate`),
         icon: "copy",
       },
       // The scope toggle also serves a page bound to a project the list no
@@ -180,7 +180,7 @@ function WatchPageRenameInput(props: {
           props.onCancel();
         }
       }}
-      aria-label={gt("Page name")}
+      aria-label={gt`Page name`}
     />
   );
 }
@@ -367,7 +367,7 @@ export function WatchPageTabs(props: {
             <Button
               variant="ghost"
               size="icon-xs"
-              aria-label={gt("New page")}
+              aria-label={gt`New page`}
               onClick={() => props.onCreatePage()}
             >
               <PlusIcon />
@@ -381,7 +381,7 @@ export function WatchPageTabs(props: {
       <Menu open={props.pagesMenuOpen} onOpenChange={props.onPagesMenuOpenChange}>
         <MenuTrigger
           render={
-            <Button variant="ghost" size="icon-xs" aria-label={gt("All pages")}>
+            <Button variant="ghost" size="icon-xs" aria-label={gt`All pages`}>
               <ChevronDownIcon />
             </Button>
           }

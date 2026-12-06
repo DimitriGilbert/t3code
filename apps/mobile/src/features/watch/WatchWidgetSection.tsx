@@ -71,25 +71,19 @@ export function WatchWidgetSection(props: {
           <View className="flex-row items-center gap-0.5">
             {editButton({
               icon: "chevron.up",
-              label: gt("Move {title} up", {
-                title: watchWidgetDisplayTitle(props.widget, messages),
-              }),
+              label: gt`Move ${{ title: watchWidgetDisplayTitle(props.widget, messages) }} up`,
               onPress: () => props.onMove("up"),
               disabled: !props.canMoveUp,
             })}
             {editButton({
               icon: "chevron.down",
-              label: gt("Move {title} down", {
-                title: watchWidgetDisplayTitle(props.widget, messages),
-              }),
+              label: gt`Move ${{ title: watchWidgetDisplayTitle(props.widget, messages) }} down`,
               onPress: () => props.onMove("down"),
               disabled: !props.canMoveDown,
             })}
             {editButton({
               icon: "eye.slash",
-              label: gt("Hide {title} on mobile", {
-                title: watchWidgetDisplayTitle(props.widget, messages),
-              }),
+              label: gt`Hide ${{ title: watchWidgetDisplayTitle(props.widget, messages) }} on mobile`,
               onPress: props.onHide,
             })}
           </View>

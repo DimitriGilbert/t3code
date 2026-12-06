@@ -63,7 +63,7 @@ export function NewClankerWorkflowDialog({
         toastManager.add(
           stackedThreadToast({
             type: "error",
-            title: gt("Could not create workflow"),
+            title: gt`Could not create workflow`,
             description: String(squashAtomCommandFailure(result)),
           }),
         );
@@ -142,7 +142,7 @@ export function NewClankerWorkflowDialog({
             <T>Cancel</T>
           </DialogClose>
           <Button size="sm" disabled={creating || nameError !== null} onClick={() => void create()}>
-            {creating ? gt("Creating…") : gt("Create workflow")}
+            {creating ? gt`Creating…` : gt`Create workflow`}
           </Button>
         </DialogFooter>
       </DialogPopup>

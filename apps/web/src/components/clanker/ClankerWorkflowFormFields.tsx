@@ -255,10 +255,7 @@ export function JsonRecordListField({
       action={
         <AddRowButton
           label={addLabel}
-          ariaLabel={gt("Add {prefix} {label} entry", {
-            prefix: labelPrefix.toLowerCase(),
-            label: label.toLowerCase(),
-          })}
+          ariaLabel={gt`Add ${{ prefix: labelPrefix }} ${{ label }} entry`}
           disabled={disabled}
           onClick={() => onChange([...rows, emptyClankerJsonRow(nextClankerRowId(pathPrefix))])}
         />
@@ -271,17 +268,13 @@ export function JsonRecordListField({
           {rows.map((row, index) => (
             <li key={row.rowId}>
               <RowShell
-                removeLabel={gt("Remove {prefix} {label} entry {index}", {
-                  prefix: labelPrefix.toLowerCase(),
-                  label: label.toLowerCase(),
-                  index: index + 1,
-                })}
+                removeLabel={gt`Remove ${{ prefix: labelPrefix }} ${{ label }} entry ${{ index: index + 1 }}`}
                 disabled={disabled}
                 onRemove={() => onChange(removeRow(rows, index))}
               >
                 <JsonRecordField
                   value={row.text}
-                  ariaLabel={`${labelPrefix} ${label.toLowerCase()} entry ${index + 1}`}
+                  ariaLabel={gt`${{ prefix: labelPrefix }} ${{ label }} entry ${{ index: index + 1 }}`}
                   placeholder={
                     // oxlint-disable-next-line t3code/no-untranslated-copy -- example JSON
                     '{"when": "outputs.build.status == ok"}'
@@ -417,7 +410,7 @@ export function StringListField({
       action={
         <AddRowButton
           label={addLabel}
-          ariaLabel={gt("Add {item}", { item: itemLabel.toLowerCase() })}
+          ariaLabel={gt`Add ${{ item: itemLabel }}`}
           disabled={disabled}
           onClick={() => onChange([...rows, { rowId: nextClankerRowId(pathPrefix), value: "" }])}
         />
@@ -437,7 +430,7 @@ export function StringListField({
                 value={row.value}
                 placeholder={placeholder}
                 disabled={disabled}
-                aria-label={`${itemLabel} ${index + 1}`}
+                aria-label={gt`${{ item: itemLabel }} ${{ index: index + 1 }}`}
                 onChange={(event) =>
                   onChange(replaceRow(rows, index, { ...row, value: event.currentTarget.value }))
                 }
@@ -445,7 +438,7 @@ export function StringListField({
               <Button
                 size="icon-xs"
                 variant="ghost"
-                aria-label={gt("Remove {item} {index}", { item: itemLabel, index: index + 1 })}
+                aria-label={gt`Remove ${{ item: itemLabel }} ${{ index: index + 1 }}`}
                 disabled={disabled}
                 onClick={() => onChange(removeRow(rows, index))}
               >
@@ -493,10 +486,7 @@ export function KeyValueField({
       action={
         <AddRowButton
           label={addLabel}
-          ariaLabel={gt("Add {prefix} {label} entry", {
-            prefix: labelPrefix.toLowerCase(),
-            label: label.toLowerCase(),
-          })}
+          ariaLabel={gt`Add ${{ prefix: labelPrefix }} ${{ label }} entry`}
           disabled={disabled}
           onClick={() =>
             onChange([...rows, { rowId: nextClankerRowId(pathPrefix), key: "", value: "" }])
@@ -519,13 +509,11 @@ export function KeyValueField({
                   value={row.key}
                   placeholder={keyPlaceholder}
                   disabled={disabled}
-                  aria-label={`${labelPrefix} ${label.toLowerCase()} key ${index + 1}`}
+                  aria-label={gt`${{ prefix: labelPrefix }} ${{ label }} key ${{ index: index + 1 }}`}
                   aria-invalid={isDuplicate(row.key) || undefined}
                   title={
                     isDuplicate(row.key)
-                      ? gt('Duplicate key "{key}": only the last entry is saved', {
-                          key: row.key,
-                        })
+                      ? gt`Duplicate key "${{ key: row.key }}": only the last entry is saved`
                       : undefined
                   }
                   onChange={(event) =>
@@ -538,7 +526,7 @@ export function KeyValueField({
                 value={row.value}
                 placeholder={valuePlaceholder}
                 disabled={disabled}
-                aria-label={`${labelPrefix} ${label.toLowerCase()} value ${index + 1}`}
+                aria-label={gt`${{ prefix: labelPrefix }} ${{ label }} value ${{ index: index + 1 }}`}
                 onChange={(event) =>
                   onChange(replaceRow(rows, index, { ...row, value: event.currentTarget.value }))
                 }
@@ -546,11 +534,7 @@ export function KeyValueField({
               <Button
                 size="icon-xs"
                 variant="ghost"
-                aria-label={gt("Remove {prefix} {label} entry {index}", {
-                  prefix: labelPrefix.toLowerCase(),
-                  label: label.toLowerCase(),
-                  index: index + 1,
-                })}
+                aria-label={gt`Remove ${{ prefix: labelPrefix }} ${{ label }} entry ${{ index: index + 1 }}`}
                 disabled={disabled}
                 onClick={() => onChange(removeRow(rows, index))}
               >
@@ -583,7 +567,7 @@ export function DependsOnField({
       selected.includes(name) ? selected.filter((entry) => entry !== name) : [...selected, name],
     );
   return (
-    <SubSection title={gt("Depends on")} count={selected.length}>
+    <SubSection title={gt`Depends on`} count={selected.length}>
       {options.length === 0 && unknown.length === 0 ? (
         <p className="text-2xs text-muted-foreground/80">
           <T>
@@ -614,7 +598,7 @@ export function DependsOnField({
               variant="outline"
               aria-pressed
               disabled={disabled}
-              title={gt('No step named "{name}" in this workflow', { name })}
+              title={gt`No step named "${{ name }}" in this workflow`}
               onClick={() => toggle(name)}
             >
               <span className="text-destructive-foreground">{name}</span>
@@ -639,6 +623,7 @@ function HookObjectFields({
   readonly disabled: boolean;
   readonly onChange: (next: ClankerHookDraft) => void;
 }) {
+  const gt = useGT();
   return (
     <>
       <div className="flex min-w-0 items-center gap-1.5">
@@ -646,7 +631,7 @@ function HookObjectFields({
           <EnumSelect
             value={hook.kind}
             labels={CLANKER_HOOK_KIND_LABELS}
-            ariaLabel={`${label} kind`}
+            ariaLabel={gt`${{ label }} kind`}
             disabled={disabled}
             onChange={(kind) => onChange({ ...hook, kind })}
           />
@@ -660,7 +645,7 @@ function HookObjectFields({
             hook.kind === "cmd" ? "npm run lint" : "notifySlack"
           }
           disabled={disabled}
-          aria-label={hook.kind === "cmd" ? `${label} command` : `${label} function`}
+          aria-label={hook.kind === "cmd" ? gt`${{ label }} command` : gt`${{ label }} function`}
           onChange={(event) =>
             onChange(
               hook.kind === "cmd"
@@ -675,7 +660,7 @@ function HookObjectFields({
             value={hook.runtime}
             placeholder="runtime"
             disabled={disabled}
-            aria-label={`${label} runtime`}
+            aria-label={gt`${{ label }} runtime`}
             onChange={(event) => onChange({ ...hook, runtime: event.currentTarget.value })}
           />
         </div>
@@ -683,7 +668,7 @@ function HookObjectFields({
       {hook.kind === "fn" ? (
         <JsonRecordField
           value={hook.args}
-          ariaLabel={`${label} args`}
+          ariaLabel={gt`${{ label }} args`}
           placeholder={
             // oxlint-disable-next-line t3code/no-untranslated-copy -- example JSON
             '{"channel": "ops"}'
@@ -713,13 +698,9 @@ function HookRow({
   readonly onRemove: () => void;
 }) {
   const gt = useGT();
-  const label = gt("{prefix} hook {index}", { prefix: labelPrefix, index: index + 1 });
+  const label = gt`${{ prefix: labelPrefix }} hook ${{ index: index + 1 }}`;
   return (
-    <RowShell
-      removeLabel={gt("Remove {hook}", { hook: label.toLowerCase() })}
-      disabled={disabled}
-      onRemove={onRemove}
-    >
+    <RowShell removeLabel={gt`Remove ${{ hook: label }}`} disabled={disabled} onRemove={onRemove}>
       <HookObjectFields hook={hook} label={label} disabled={disabled} onChange={onChange} />
     </RowShell>
   );
@@ -740,15 +721,15 @@ export function RunField({
   readonly onChange: (next: ClankerHookDraft | null) => void;
 }) {
   const gt = useGT();
-  const label = gt("{prefix} run", { prefix: labelPrefix });
+  const label = gt`${{ prefix: labelPrefix }} run`;
   return (
     <SubSection
-      title={gt("Run", { $context: "noun, the command or function block of a step" })}
+      title={gt({ context: "noun, the command or function block of a step" })`Run`}
       action={
         run === null ? (
           <AddRowButton
-            label={gt("Add run")}
-            ariaLabel={gt("Add {run}", { run: label.toLowerCase() })}
+            label={gt`Add run`}
+            ariaLabel={gt`Add ${{ item: label }}`}
             disabled={disabled}
             onClick={() => onChange(emptyClankerHookDraft(nextClankerRowId(pathPrefix)))}
           />
@@ -756,7 +737,7 @@ export function RunField({
           <Button
             size="icon-xs"
             variant="ghost"
-            aria-label={gt("Remove {run}", { run: label.toLowerCase() })}
+            aria-label={gt`Remove ${{ hook: label }}`}
             disabled={disabled}
             onClick={() => onChange(null)}
           >
@@ -806,12 +787,12 @@ export function HooksField({
   const isDuplicate = (name: string) => name.trim() !== "" && (phaseCounts.get(name) ?? 0) > 1;
   return (
     <SubSection
-      title={gt("Hooks")}
+      title={gt`Hooks`}
       count={phases.length}
       action={
         <AddRowButton
-          label={gt("Add phase")}
-          ariaLabel={gt("Add {prefix} hook phase", { prefix: labelPrefix.toLowerCase() })}
+          label={gt`Add phase`}
+          ariaLabel={gt`Add ${{ prefix: labelPrefix }} hook phase`}
           disabled={disabled}
           onClick={() => {
             // A fresh phase gets a name no other phase uses, so adding two
@@ -841,16 +822,11 @@ export function HooksField({
                     value={phase.phase}
                     placeholder="before"
                     disabled={disabled}
-                    aria-label={gt("{prefix} hook phase {index}", {
-                      prefix: labelPrefix,
-                      index: phaseIndex + 1,
-                    })}
+                    aria-label={gt`${{ prefix: labelPrefix }} hook phase ${{ index: phaseIndex + 1 }}`}
                     aria-invalid={isDuplicate(phase.phase) || undefined}
                     title={
                       isDuplicate(phase.phase)
-                        ? gt('Duplicate phase "{phase}": hooks merge into one phase on save', {
-                            phase: phase.phase,
-                          })
+                        ? gt`Duplicate phase "${{ phase: phase.phase }}": hooks merge into one phase on save`
                         : undefined
                     }
                     onChange={(event) =>
@@ -865,11 +841,8 @@ export function HooksField({
                 </div>
                 <span aria-hidden className="h-px min-w-2 flex-1 bg-border/60" />
                 <AddRowButton
-                  label={gt("Add hook")}
-                  ariaLabel={gt("Add {prefix} hook to phase {index}", {
-                    prefix: labelPrefix.toLowerCase(),
-                    index: phaseIndex + 1,
-                  })}
+                  label={gt`Add hook`}
+                  ariaLabel={gt`Add ${{ prefix: labelPrefix }} hook to phase ${{ index: phaseIndex + 1 }}`}
                   disabled={disabled}
                   onClick={() =>
                     onChange(
@@ -886,10 +859,7 @@ export function HooksField({
                 <Button
                   size="icon-xs"
                   variant="ghost"
-                  aria-label={gt("Remove {prefix} hook phase {index}", {
-                    prefix: labelPrefix.toLowerCase(),
-                    index: phaseIndex + 1,
-                  })}
+                  aria-label={gt`Remove ${{ prefix: labelPrefix }} hook phase ${{ index: phaseIndex + 1 }}`}
                   disabled={disabled}
                   onClick={() => onChange(removeRow(phases, phaseIndex))}
                 >

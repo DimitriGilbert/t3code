@@ -129,11 +129,7 @@ function ManifestDiffRows(props: {
     rows.push({
       key: `operation-description:~:${change.name}`,
       added: true,
-      text: gt("operation {name} description: {from} → {to}", {
-        name: change.name,
-        from: change.from ?? gt("none", { $context: "a missing operation description" }),
-        to: change.to ?? gt("none", { $context: "a missing operation description" }),
-      }),
+      text: gt`operation ${{ name: change.name }} description: ${{ from: change.from ?? gt({ context: "a missing operation description" })`none` }} → ${{ to: change.to ?? gt({ context: "a missing operation description" })`none` }}`,
     });
   }
   for (const widget of diff.widgets.changed) {
@@ -141,11 +137,7 @@ function ManifestDiffRows(props: {
       rows.push({
         key: `widget-file:~:${widget.name}`,
         added: true,
-        text: gt("widget {name} file {from} → {to}", {
-          name: widget.name,
-          from: widget.file.from,
-          to: widget.file.to,
-        }),
+        text: gt`widget ${{ name: widget.name }} file ${{ from: widget.file.from }} → ${{ to: widget.file.to }}`,
       });
     }
     for (const group of [
@@ -169,13 +161,13 @@ function ManifestDiffRows(props: {
     }
   }
   if (diff.authSchemaChanged) {
-    rows.push({ key: "auth-schema", added: true, text: gt("authSchema changed") });
+    rows.push({ key: "auth-schema", added: true, text: gt`authSchema changed` });
   }
   // Catch-all for anything the itemized groups miss (today: the pack id;
   // later: any new manifest field) so a real surface move can never render as
   // a bare `schemaVersion N → M`.
   if (diff.surfaceChanged) {
-    rows.push({ key: "surface", added: true, text: gt("manifest surface changed") });
+    rows.push({ key: "surface", added: true, text: gt`manifest surface changed` });
   }
   if (rows.length === 0) {
     return (
@@ -256,7 +248,7 @@ function ConfirmBody(props: {
               ref={hashCopyRef}
               variant="ghost"
               size="icon-micro"
-              aria-label={gt("Copy content hash")}
+              aria-label={gt`Copy content hash`}
               onClick={() => copyToClipboard(request.contentHash ?? "")}
             >
               {isCopied ? <CheckIcon /> : <CopyIcon />}
@@ -275,12 +267,12 @@ function ConfirmBody(props: {
             </div>
           ) : null}
           <PermissionGroup
-            label={manifest.transport === "file" ? gt("Can read") : gt("Can reach")}
+            label={manifest.transport === "file" ? gt`Can read` : gt`Can reach`}
             entries={manifest.egressHosts}
             icon={manifest.transport === "file" ? FolderOpenIcon : GlobeIcon}
           />
           <PermissionGroup
-            label={gt("Can use secrets")}
+            label={gt`Can use secrets`}
             entries={manifest.secretKeys}
             icon={KeyRoundIcon}
           />

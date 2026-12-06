@@ -42,7 +42,7 @@ export function WatchGalleryDialog(props: {
                   </span>
                 }
                 title={template.name}
-                description={template.description ?? gt("A starter watch page.")}
+                description={template.description ?? gt`A starter watch page.`}
                 action={
                   <Badge size="sm" variant="secondary">
                     {template.widgets.length} widgets

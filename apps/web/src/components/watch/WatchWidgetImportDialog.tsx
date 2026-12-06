@@ -264,7 +264,7 @@ function WatchWidgetImportForm(props: WatchWidgetImportDialogProps) {
               <T>Widget JSON</T>
             </label>
             <textarea
-              aria-label={gt("Widget JSON")}
+              aria-label={gt`Widget JSON`}
               className="block min-h-28 w-full resize-y rounded-xl border border-input bg-background p-3 font-mono text-xs leading-5 caret-foreground shadow-xs/5 outline-none placeholder:text-muted-foreground focus:border-ring focus:ring-3 focus:ring-inset focus:ring-ring/24"
               id="watch-widget-json"
               onChange={(event) => applyText(event.currentTarget.value)}
@@ -292,9 +292,7 @@ function WatchWidgetImportForm(props: WatchWidgetImportDialogProps) {
               <p className="mt-1 text-xs text-muted-foreground">
                 {document.source === undefined
                   ? document.kind
-                  : gt("{kind} · embeds its source, recompiled on import", {
-                      kind: document.kind,
-                    })}
+                  : gt`${{ kind: document.kind }} · embeds its source, recompiled on import`}
               </p>
               {warnings.length === 0 ? null : (
                 <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-muted-foreground">

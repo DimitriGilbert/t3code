@@ -213,9 +213,7 @@ export function WatchWidgetSettingsForm(props: {
       const confirmed =
         api === undefined ||
         (await api.dialogs.confirm(
-          gt('Discard changes to "{title}"?', {
-            title: watchWidgetDisplayTitle(widget, messages),
-          }),
+          gt`Discard changes to "${{ title: watchWidgetDisplayTitle(widget, messages) }}"?`,
         ));
       if (!confirmed) return;
     }
@@ -276,7 +274,7 @@ export function WatchWidgetSettingsForm(props: {
               >
                 <SelectTrigger
                   size="sm"
-                  aria-label={gt("Project binding")}
+                  aria-label={gt`Project binding`}
                   aria-invalid={props.invalidField === "source" ? true : undefined}
                 >
                   <SelectValue>{bindingLabel}</SelectValue>
@@ -308,7 +306,7 @@ export function WatchWidgetSettingsForm(props: {
               >
                 <SelectTrigger
                   size="sm"
-                  aria-label={gt("Connector binding")}
+                  aria-label={gt`Connector binding`}
                   aria-invalid={props.invalidField === "source" ? true : undefined}
                 >
                   <SelectValue>{bindingLabel}</SelectValue>

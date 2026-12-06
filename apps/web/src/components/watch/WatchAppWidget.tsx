@@ -139,7 +139,7 @@ export function WatchAppWidget(props: {
     }
     if (sourceId === undefined) {
       // Not an agent kind — this body only hosts published artifacts.
-      return <WatchAppEmptyState title={gt("Unknown widget")} />;
+      return <WatchAppEmptyState title={gt`Unknown widget`} />;
     }
     if (
       isMissingPackWidgetKind({
@@ -148,7 +148,7 @@ export function WatchAppWidget(props: {
         widgetSources: props.packWidgetSources,
       })
     ) {
-      return <WatchAppEmptyState title={gt("Connector missing")} icon={UnplugIcon} />;
+      return <WatchAppEmptyState title={gt`Connector missing`} icon={UnplugIcon} />;
     }
     return (
       <WatchAppArtifactBody
@@ -286,12 +286,12 @@ function WatchAppArtifactBody(props: {
     return <Skeleton className="m-2 h-[calc(100%-1rem)]" />;
   }
   if (state._tag === "missing") {
-    return <WatchAppEmptyState title={gt("Widget unpublished")} />;
+    return <WatchAppEmptyState title={gt`Widget unpublished`} />;
   }
   if (state._tag === "failed") {
     return (
       <WatchAppEmptyState
-        title={gt("Widget failed to build")}
+        title={gt`Widget failed to build`}
         {...(failureDescription === undefined ? {} : { description: failureDescription })}
       />
     );

@@ -37,10 +37,10 @@ export function ClankerProjectSelect({
         if (key !== null) onSelectProject(key);
       }}
     >
-      <SelectTrigger size={size} aria-label={gt("Project")}>
+      <SelectTrigger size={size} aria-label={gt`Project`}>
         <SelectValue>
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate">{selected?.label ?? gt("Project")}</span>
+            <span className="truncate">{selected?.label ?? gt`Project`}</span>
             {selected !== null && environmentLabel(selected.environmentId) !== null ? (
               <span className="truncate text-muted-foreground">
                 {environmentLabel(selected.environmentId)}

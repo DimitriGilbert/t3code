@@ -8,7 +8,7 @@ import {
   type WatchSubagentRunStatus,
 } from "@t3tools/client-runtime/state/watch-widgets";
 import type { EnvironmentId, ProjectId, ScopedThreadRef, WatchWidget } from "@t3tools/contracts";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages, type Msg } from "gt-react";
 import { ArrowUpLeftIcon } from "lucide-react";
 
 import { Badge } from "~/components/ui/badge";
@@ -22,13 +22,16 @@ import { WatchElapsed, WatchWidgetEmpty, WatchWidgetRow, WatchWidgetRows } from 
 
 const STATUS_BADGE: Record<
   WatchSubagentRunStatus,
-  { readonly label: string; readonly variant: "info" | "warning" | "success" | "error" | "outline" }
+  {
+    readonly label: string | Msg;
+    readonly variant: "info" | "warning" | "success" | "error" | "outline";
+  }
 > = {
-  running: { label: msg("Running", { $context: "subagent status" }), variant: "info" },
-  waiting: { label: msg("Waiting", { $context: "subagent status" }), variant: "warning" },
-  completed: { label: msg("Done", { $context: "subagent status" }), variant: "success" },
-  failed: { label: msg("Failed", { $context: "subagent status" }), variant: "error" },
-  stopped: { label: msg("Stopped", { $context: "subagent status" }), variant: "outline" },
+  running: { label: msg({ context: "subagent status" })`Running`, variant: "info" },
+  waiting: { label: msg({ context: "subagent status" })`Waiting`, variant: "warning" },
+  completed: { label: msg({ context: "subagent status" })`Done`, variant: "success" },
+  failed: { label: msg({ context: "subagent status" })`Failed`, variant: "error" },
+  stopped: { label: msg({ context: "subagent status" })`Stopped`, variant: "outline" },
 };
 
 /**
@@ -117,9 +120,7 @@ function SubagentRunRow(props: {
                 <Button
                   variant="ghost"
                   size="icon-tiny"
-                  aria-label={gt("Open parent thread {title}", {
-                    title: item.parentThread.title,
-                  })}
+                  aria-label={gt`Open parent thread ${{ title: item.parentThread.title }}`}
                   onClick={(event) => {
                     event.stopPropagation();
                     if (item.parentThread !== null) {
@@ -167,7 +168,7 @@ export function WatchSubagentRunsWidget(props: {
   );
 
   if (items.length === 0) {
-    return <WatchWidgetEmpty text={gt("No subagent runs")} />;
+    return <WatchWidgetEmpty text={gt`No subagent runs`} />;
   }
   return (
     <WatchWidgetRows>

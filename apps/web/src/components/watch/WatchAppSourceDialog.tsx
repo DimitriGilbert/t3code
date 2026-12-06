@@ -53,7 +53,7 @@ export function WatchAppSourceDialog(props: {
               ref={copyButtonRef}
               variant="ghost"
               size="icon-micro"
-              aria-label={gt("Copy artifact hash")}
+              aria-label={gt`Copy artifact hash`}
               onClick={() => copyToClipboard(props.record.artifactHash)}
             >
               {isCopied ? <CheckIcon /> : <CopyIcon />}

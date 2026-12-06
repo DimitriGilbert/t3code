@@ -16,7 +16,7 @@ import {
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useAtomValue } from "@effect/atom-react";
 import * as Predicate from "effect/Predicate";
-import { msg, useGT } from "gt-react-native";
+import { msg, useGT, T } from "gt-react-native";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Platform, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
@@ -268,9 +268,11 @@ export function WatchAppWebView(props: {
       {navigatedAway || crashed ? (
         <View className="flex-1 items-center justify-center">
           <Text className="text-sm text-foreground-muted">
-            {navigatedAway
-              ? gt("The widget left its page and was stopped")
-              : gt("Unable to load the widget")}
+            {navigatedAway ? (
+              <T>The widget left its page and was stopped</T>
+            ) : (
+              <T>Unable to load the widget</T>
+            )}
           </Text>
         </View>
       ) : (
@@ -278,7 +280,7 @@ export function WatchAppWebView(props: {
           key={props.scriptHash}
           ref={webView}
           source={{ html }}
-          accessibilityLabel={props.title ?? gt("Widget")}
+          accessibilityLabel={props.title ?? gt`Widget`}
           style={{ flex: 1, backgroundColor: "transparent" }}
           // A wildcard on purpose: originWhitelist's *rejection* path hands
           // the URL to `Linking.openURL` on Android — an OS-browser exfil

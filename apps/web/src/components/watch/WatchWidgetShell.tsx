@@ -152,7 +152,7 @@ export function WatchWidgetShell(props: {
                   size="icon-micro"
                   type="submit"
                   form={watchWidgetConfigFormId(props.widget.id)}
-                  aria-label={gt("Done configuring")}
+                  aria-label={gt`Done configuring`}
                 >
                   <CheckIcon />
                 </Button>
@@ -171,7 +171,7 @@ export function WatchWidgetShell(props: {
                     <Button
                       variant="ghost-muted"
                       size="icon-micro"
-                      aria-label={gt("Configure widget")}
+                      aria-label={gt`Configure widget`}
                       onClick={props.onConfigure}
                     >
                       <Settings2Icon />
@@ -189,10 +189,10 @@ export function WatchWidgetShell(props: {
                   <Button
                     variant="ghost-muted"
                     size="icon-micro"
-                    aria-label={gt("Move widget")}
+                    aria-label={gt`Move widget`}
                     {...attributes}
                     {...listeners}
-                    aria-roledescription={gt("drag handle")}
+                    aria-roledescription={gt`drag handle`}
                     aria-grabbed={isDragging}
                     onKeyDown={handleGripKeyDown}
                     className={cn(
@@ -212,7 +212,7 @@ export function WatchWidgetShell(props: {
               ref={menuButtonRef}
               variant="ghost-muted"
               size="icon-micro"
-              aria-label={gt("Widget actions")}
+              aria-label={gt`Widget actions`}
               onClick={() => {
                 const rect = menuButtonRef.current?.getBoundingClientRect();
                 props.onMenu?.(

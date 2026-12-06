@@ -220,7 +220,10 @@ export const layerExecutor = Layer.effect(
                       threadId: launched.threadId,
                       runId:
                         launched.projection.messages.find((message) => message.id === messageId)
-                          ?.runId ?? ThreadManagementService.latestRun(launched.projection)?.id,
+                          ?.runId ??
+                        launched.projection.runs.toSorted(
+                          (left, right) => right.ordinal - left.ordinal,
+                        )[0]?.id,
                     })),
                   )
               : threads

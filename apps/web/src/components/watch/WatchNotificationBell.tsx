@@ -9,7 +9,7 @@ import {
 } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { AsyncResult } from "effect/reactivity";
-import { T, useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages, plural, part } from "gt-react";
 import { BellIcon, EllipsisIcon, MoonIcon, VolumeOffIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -156,7 +156,7 @@ export function WatchNotificationBell(props: { readonly environmentId: Environme
           <Button
             size="icon-sm"
             variant="ghost"
-            aria-label={gt("Notifications")}
+            aria-label={gt`Notifications`}
             className="relative"
           >
             <BellIcon />
@@ -165,10 +165,13 @@ export function WatchNotificationBell(props: { readonly environmentId: Environme
                 size="sm"
                 variant="default"
                 className="absolute -top-1 -right-1"
-                aria-label={gt(
-                  "{count, plural, one {{count} unread notification} other {{count} unread notifications}}",
+                aria-label={gt`${plural(
                   { count: unread },
-                )}
+                  {
+                    one: part`${{ count: unread }} unread notification`,
+                    other: part`${{ count: unread }} unread notifications`,
+                  },
+                )}`}
               >
                 {unread > 9 ? "9+" : unread}
               </Badge>
@@ -183,7 +186,7 @@ export function WatchNotificationBell(props: { readonly environmentId: Environme
               <T>Notifications</T>
             </PopoverTitle>
             <ToggleGroup
-              aria-label={gt("Notification view")}
+              aria-label={gt`Notification view`}
               value={[view]}
               onValueChange={(next) => {
                 if (next[0] === "history" || next[0] === "prefs") setView(next[0]);
@@ -269,7 +272,7 @@ export function WatchNotificationBell(props: { readonly environmentId: Environme
                                   <Button
                                     size="icon-xs"
                                     variant="ghost"
-                                    aria-label={gt("Notification actions")}
+                                    aria-label={gt`Notification actions`}
                                   >
                                     <EllipsisIcon />
                                   </Button>
@@ -295,12 +298,8 @@ export function WatchNotificationBell(props: { readonly environmentId: Environme
                                 onClick={() => toggleMutedType(notification.type)}
                               >
                                 {typeMuted
-                                  ? gt("Unmute {type}", {
-                                      type: WATCH_NOTIFICATION_TYPE_LABELS[notification.type],
-                                    })
-                                  : gt("Mute {type}", {
-                                      type: WATCH_NOTIFICATION_TYPE_LABELS[notification.type],
-                                    })}
+                                  ? gt`Unmute ${{ type: WATCH_NOTIFICATION_TYPE_LABELS[notification.type] }}`
+                                  : gt`Mute ${{ type: WATCH_NOTIFICATION_TYPE_LABELS[notification.type] }}`}
                               </MenuItem>
                               <MenuItem disabled={!prefsLoaded} onClick={snoozeOneHour}>
                                 <T>Snooze for an hour</T>
@@ -382,10 +381,8 @@ export function WatchNotificationBell(props: { readonly environmentId: Environme
                     <span className="flex items-center gap-1.5 text-xs">
                       <MoonIcon className="size-3 text-muted-foreground" aria-hidden />
                       {snoozed && prefs.snoozedUntil !== null
-                        ? gt("Snoozed {span}", {
-                            span: snoozeUntilLabel(prefs.snoozedUntil, nowMs),
-                          })
-                        : gt("Snooze all")}
+                        ? gt`Snoozed ${{ span: snoozeUntilLabel(prefs.snoozedUntil, nowMs) }}`
+                        : gt`Snooze all`}
                     </span>
                     {snoozed ? (
                       <Button

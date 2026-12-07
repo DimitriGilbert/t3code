@@ -3061,6 +3061,7 @@
     ["reason"],
     ")."
   ],
+  "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung.",
   "60b223a4ed49fb07": "Der Schlüssel dieses Rechners hat sich geändert. Aktualisiere und vergleiche den Code erneut.",
   "93cd1976850fed52": ["Relay hat die Rechneranfrage abgelehnt (", ["reason"], ")."],
   "2bd26446508bc312": "Diese Rechneranfrage existiert nicht mehr.",
@@ -3661,6 +3662,7 @@
     ]
   ],
   "e9f7bbee69f6ff6b": [["items"], " und ", ["last"]],
+  "9cbfb8fc9be6b579": ["Pull Requests ", ["references"], " werden beobachtet"],
   "6c9cb181dee397d3": ["Wartet · ", ["label"]],
   "d6e16bc660376879": ["Läuft · ", ["label"]],
   "82aeb2358dc16045": ["Wartet auf ", ["groups"]],
@@ -7892,6 +7894,7 @@
   "875970433cb2726c": "Name des Geräte-Tabs",
   "7ce4f5a680529296": [["title"], ", ", ["state"]],
   "21eea487049664c8": "In Hauptansicht öffnen",
+  "5ecf4ad2b003c0c6": "Geöffnet lassen",
   "c8f1a564df775b96": "Umbenennen",
   "59ae8adc37d6edc8": "Duplizieren",
   "0d1065ad89bd06ba": "Ausgewählte Tabs schließen",
@@ -9736,9 +9739,9 @@
   "0ebf9046d78c81e0": "Dateien oder einen Ordner anhängen",
   "3e04fb123bbf31b4": "Der Entwurfsanhang konnte nicht lokal gespeichert werden und geht beim Navigieren möglicherweise verloren.",
   "81709882b9996586": "Dateien anhängen",
-  "4b560e8031503fc3": "Attach files or a folder",
-  "5f1018e6ac1d0b37": "Files…",
-  "5170ee5a3814cc69": "Folder…",
+  "4b560e8031503fc3": "Dateien oder einen Ordner anhängen",
+  "5f1018e6ac1d0b37": "Dateien…",
+  "5170ee5a3814cc69": "Ordner…",
   "7f8baa751c911108": "Hinweisdetails",
   "40a8b4e2270637a2": ["Vollständigen Titel anzeigen: ", ["title"]],
   "2deeb2e7526036bb": "Titeldetails anzeigen",
@@ -9990,6 +9993,7 @@
   "ddb7e6f8ce99e657": "Nur wer auf diesem Rechner Agenten ausführen kann, kann den Bericht senden oder ablehnen.",
   "03c1eb603c112f47": "Nicht senden",
   "653405e4ed498d9f": "Senden",
+  "f983c86e40757526": ["Zeile ", ["lineStart"]],
   "a2d36524ccd2b5fb": ["Zeilen ", ["lineStart"], "–", ["lineEnd"]],
   "f63fb71a692af97e": "Dateiinhalt",
   "a74ff7b09cc64019": [
@@ -10579,7 +10583,6 @@
   "f89100d54ae622a7": "abgebrochen",
   "80c1884a08d542b2": "unterbrochen",
   "a004925201ea5f96": ["Terminal-Auszug, ", ["label"]],
-  "f983c86e40757526": ["Zeile ", ["lineStart"]],
   "5ab46cb99970414f": "Erfasste Terminal-Ausgabe",
   "557a3ede45db441c": ["Terminal-Auszug, ", ["label"], ", abgelaufen"],
   "ebd68575d384a0ee": [
@@ -13772,7 +13775,7 @@
   "df94c015517e1027": "Einen Agenten einrichten",
   "1f8486f9b5a75976": "Nutzungszugriff konnte nicht gespeichert werden",
   "76b95046237ec3d3": ["Projekte konnten nicht geprüft werden. ", ["error"]],
-  "86035892a3da1db2": [
+  "9af3044441db5f02": [
     [
       "count",
       "plural",
@@ -19396,10 +19399,6 @@
   "0f484a0f0e6fd385": ["Geplante Aufgaben auf ", ["environments"], " werden geladen"],
   "b8a4f85c2d1fe38e": ["Geplante Aufgaben konnten nicht geladen werden: ", ["environments"]],
   "8e9ec7138b378b59": ["Keine Aufgaben auf ", ["environments"]],
-  "91c0fe1419e4a850": "in weniger als einer Minute",
-  "7137f6f0bd5b92f5": ["in ", ["minutes"], " Min."],
-  "6a7f69bef2f46ade": ["in ", ["hours"], " Std."],
-  "1f2255cd761b5a11": ["in ", ["days"], " T."],
   "c234d189cb320d47": "Nie ausgeführt",
   "fc52382a95ac165d": "Läuft",
   "5ff891d376a6312e": "Erfolgreich",
@@ -21702,6 +21701,10 @@
   "422484200eafc3e7": "Zu alt",
   "f7dd19c838cedc00": "Zeitfenster geöffnet",
   "501f7cad16bb6365": "Ausgeführt",
+  "91c0fe1419e4a850": "in weniger als einer Minute",
+  "7137f6f0bd5b92f5": ["in ", ["minutes"], " Min."],
+  "6a7f69bef2f46ade": ["in ", ["hours"], " Std."],
+  "1f2255cd761b5a11": ["in ", ["days"], " T."],
   "78f1a93496fc08c7": "Diese Einstellung gilt umgebungsweit und kann nicht von einem Projekt überschrieben werden.",
   "2cd5344147152fed": "Verbinde die ausgewählten Checkouts oder aktualisiere ihre Umgebungen, um eine Projektüberschreibung zu speichern.",
   "7adfab5b775b2fbe": ["Verbinde ", ["environment"], ", um diese Einstellung zu speichern."],

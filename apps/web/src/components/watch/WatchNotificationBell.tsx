@@ -13,7 +13,7 @@ import { T, useGT, useMessages, plural, part } from "gt-react";
 import { BellIcon, EllipsisIcon, MoonIcon, VolumeOffIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { requestCustomSnooze } from "~/components/CustomSnoozeDialog";
+import { requestCustomSnooze } from "~/components/customSnoozeDialogStore";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";

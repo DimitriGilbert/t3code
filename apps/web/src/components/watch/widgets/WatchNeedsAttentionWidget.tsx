@@ -33,7 +33,7 @@ import {
   MenuTrigger,
 } from "~/components/ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
-import { requestCustomSnooze } from "~/components/CustomSnoozeDialog";
+import { requestCustomSnooze } from "~/components/customSnoozeDialogStore";
 import { resolveSnoozePresets } from "~/components/Sidebar.snooze";
 import { useThreadActions } from "~/hooks/useThreadActions";
 import { useNowMinute } from "~/hooks/useNowMinute";

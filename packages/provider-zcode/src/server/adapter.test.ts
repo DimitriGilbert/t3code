@@ -375,6 +375,7 @@ import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import type * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 
+import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import { makeZcodeAdapterV2 } from "./adapter.ts";
 import type { ZcodeAppServerSpawnInput } from "./zcodeAppServer.ts";
 import { ZcodeAppServerSpawnOpenError } from "./zcodeAppServer.ts";
@@ -465,7 +466,7 @@ const wireFrame = (
   },
 });
 
-it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer))(
+it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer, McpProviderSessions.layer))(
   "zcode app-server lifecycle",
   (it) => {
     it.effect("drives overlay, responders, model selection, and turn completion", () =>

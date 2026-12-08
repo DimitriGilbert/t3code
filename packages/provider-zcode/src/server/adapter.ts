@@ -26,6 +26,7 @@ import {
   type ProviderInstanceId,
   type ProviderRequestKind,
   type ProviderTurnId,
+  type ResolvedMcpServer,
   type ServerProviderModel,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -55,6 +56,11 @@ import {
   providerMessageTextWithAttachmentPaths,
 } from "@t3tools/provider-core/server/attachmentPrompt";
 import { backgroundWorkNotification } from "@t3tools/provider-core/server/notification";
+import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import {
+  EMPTY_MCP_PROVIDER_SESSION_TOOLS,
+  type McpProviderSessionConfig,
+} from "@t3tools/provider-core/server/mcpSession";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import {
@@ -113,6 +119,55 @@ const DEFAULT_ZCODE_SETTINGS = Schema.decodeSync(ZcodeSettings)({});
 const ZCODE_CLIENT_MODE = "desktop-continuous" as const;
 /** toolName upstream stamps on synthesized MCP elicitation interactions. */
 const ZCODE_MCP_ELICITATION_TOOL_NAME = "McpElicitation";
+/** The name ZCode lists t3's own MCP endpoint under; tools appear as mcp__t3-code__*. */
+const ZCODE_T3_MCP_SERVER = "t3-code";
+
+/** Variables as ZCode's protocol wants them; a redacted value that never materialized is dropped. */
+function zcodeMcpVariables(
+  variables: ReadonlyArray<{ name: string; value: string; valueRedacted?: boolean }>,
+): Array<{ name: string; value: string }> {
+  return variables.flatMap((variable) =>
+    variable.valueRedacted === true && variable.value.length === 0
+      ? []
+      : [{ name: variable.name, value: variable.value }],
+  );
+}
+
+function zcodeUserMcpServer(server: ResolvedMcpServer): ZCodeSchema.ZCodeProtocolMcpServer {
+  return server.transport.type === "stdio"
+    ? {
+        name: server.name,
+        command: server.transport.command,
+        args: [...server.transport.args],
+        env: zcodeMcpVariables(server.transport.env),
+      }
+    : {
+        name: server.name,
+        type: "http",
+        url: server.transport.url,
+        headers: zcodeMcpVariables(server.transport.headers),
+      };
+}
+
+/**
+ * ZCode's `createSession` takes the MCP servers the session may load: t3's own
+ * endpoint with the thread's bearer, and the user's resolved servers alongside.
+ */
+function zcodeSessionMcpServers(
+  session: McpProviderSessionConfig,
+): ReadonlyArray<ZCodeSchema.ZCodeProtocolMcpServer> {
+  const tools = session.tools ?? EMPTY_MCP_PROVIDER_SESSION_TOOLS;
+  return [
+    {
+      name: ZCODE_T3_MCP_SERVER,
+      type: "http",
+      url: session.endpoint,
+      headers: [{ name: "Authorization", value: session.authorizationHeader }],
+      isolation: "session",
+    },
+    ...tools.servers.map(zcodeUserMcpServer),
+  ];
+}
 const INTERRUPT_GRACE = Duration.seconds(15);
 const ASSISTANT_FLUSH_MS = 50;
 
@@ -158,7 +213,7 @@ export const ZcodeProviderCapabilitiesV2 = {
     emitsToolStarted: true,
     emitsToolCompleted: true,
     emitsToolOutput: true,
-    supportsMcpTools: false,
+    supportsMcpTools: true,
     supportsDynamicToolCallbacks: false,
   },
   approvals: {
@@ -440,6 +495,7 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
   const settings = adapterOptions.settings;
   const continuationRequests = adapterOptions.continuationRequests ?? {
     offer: () => Effect.void,
@@ -3169,6 +3225,7 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
               ),
               config: null,
             });
+            const mcpSession = yield* mcpSessions.read(threadInput.threadId);
             const { ack } = yield* sendCommand({
               sessionId: null,
               type: "createSession",
@@ -3186,6 +3243,9 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
                         ...zcodeModelSelectionPayload(resolved),
                       }),
                 },
+                ...(mcpSession === undefined
+                  ? {}
+                  : { mcpServers: zcodeSessionMcpServers(mcpSession) }),
               },
             }).pipe(
               Effect.mapError(
@@ -4021,6 +4081,7 @@ export type ZcodeAdapterV2DriverEnv =
   | ChildProcessSpawner.ChildProcessSpawner
   | FileSystem.FileSystem
   | IdAllocator.IdAllocatorV2
+  | McpProviderSessions.McpProviderSessions
   | Path.Path;
 
 export const ZcodeAdapterV2Driver: ProviderAdapterDriver<ZcodeSettings, ZcodeAdapterV2DriverEnv> = {

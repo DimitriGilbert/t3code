@@ -13,4 +13,5 @@ export {
   extractDevinSubagentUpdate,
   normalizeDevinSessionUpdate,
   normalizeDevinToolCall,
+  rewriteDevinSkillMentions,
 } from "./server/devinSessionUpdates.ts";

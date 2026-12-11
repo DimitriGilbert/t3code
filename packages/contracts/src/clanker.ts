@@ -56,7 +56,7 @@ export class ClankerWorkflowNotFoundError extends Schema.TaggedError<ClankerWork
 
 export class ClankerWorkflowOutsideRootError extends Schema.TaggedError<ClankerWorkflowOutsideRootError>()(
   "ClankerWorkflowOutsideRootError",
-  { path: Schema.String },
+  { path: Schema.String, cause: Schema.optional(Schema.Defect()) },
 ) {
   override get message(): string {
     return `Clanker workflow path '${this.path}' resolves outside the project root.`;
@@ -222,7 +222,7 @@ export type ClankerRunDetail = typeof ClankerRunDetail.Type;
 
 export class ClankerRunNotFoundError extends Schema.TaggedError<ClankerRunNotFoundError>()(
   "ClankerRunNotFoundError",
-  { runId: Schema.String },
+  { runId: Schema.String, cause: Schema.optional(Schema.Defect()) },
 ) {
   override get message(): string {
     return `Clanker run '${this.runId}' does not exist.`;

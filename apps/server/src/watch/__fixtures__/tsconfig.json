@@ -1,0 +1,14 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "CommonJS",
+    "jsx": "react",
+    "jsxFactory": "T3.h",
+    "jsxFragmentFactory": "T3.Fragment",
+    "strict": true,
+    "noEmit": true,
+    "types": [],
+    "lib": ["ES2022", "DOM"]
+  },
+  "include": ["**/*.tsx"]
+}

@@ -126,7 +126,11 @@ export const layer = Layer.effect(
     ) {
       const resolved = yield* workspacePaths
         .resolveRelativePathWithinRoot({ workspaceRoot, relativePath: inputPath })
-        .pipe(Effect.mapError(() => new ClankerWorkflowOutsideRootError({ path: inputPath })));
+        .pipe(
+          Effect.mapError(
+            (cause) => new ClankerWorkflowOutsideRootError({ path: inputPath, cause }),
+          ),
+        );
       if (!resolved.relativePath.startsWith(`${WORKFLOWS_DIR_RELATIVE}/`)) {
         return yield* new ClankerWorkflowOutsideRootError({ path: inputPath });
       }

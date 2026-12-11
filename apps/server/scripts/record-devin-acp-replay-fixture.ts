@@ -475,11 +475,9 @@ const recordScenario = Effect.fn("recordDevinScenario")(function* (fixtureName: 
   );
   const result = yield* runOrchestratorV2Scenario(scenario, { afterSteps: waitForDevinIdle }).pipe(
     Effect.provide(
-      ProviderReplayHarness.layerWithRegistry(
-        scenario,
-        layerRegistry,
-        variant.runContinuationWorker === true ? { runContinuationWorker: true } : {},
-      ),
+      ProviderReplayHarness.layerWithRegistry(scenario, layerRegistry, {
+        settings: ProviderReplayHarness.enabledInstanceSettings(variant),
+      }),
     ),
     provideDeterministicTestRuntime,
     Effect.scoped,

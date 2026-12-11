@@ -6452,15 +6452,13 @@ it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer, McpProviderSessio
           Effect.forkScoped,
         );
         yield* runtime.readThreadSnapshot({ providerThread });
-        const retained = yield* Effect.gen(function* () {
-          for (;;) {
-            const event = yield* Queue.take(seen);
-            if (event.type === "provider_thread.updated" && event.retainedNativeTurnIds) {
-              return event.retainedNativeTurnIds;
-            }
+        for (;;) {
+          const event = yield* Queue.take(seen);
+          if (event.type === "provider_thread.updated" && event.retainedNativeTurnIds) {
+            assert.deepEqual([...event.retainedNativeTurnIds], ["turn-1"]);
+            break;
           }
-        });
-        assert.deepEqual([...retained], ["turn-1"]);
+        }
         const st = yield* Ref.get(driver.state);
         assert.isNull(st.failure, JSON.stringify(st.failure));
         assert.equal(st.cursor, transcript.entries.length);
@@ -7329,19 +7327,20 @@ it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer, McpProviderSessio
           modelSelection: sessionOpenInput.modelSelection,
           runtimePolicy: sessionOpenInput.runtimePolicy,
         });
-        const providerTurnId = yield* Effect.gen(function* () {
-          for (;;) {
-            const event = yield* Queue.take(seen);
-            if (
-              event.type === "provider_turn.updated" &&
-              event.providerTurn.status === "running" &&
-              event.providerTurn.nativeTurnRef?.nativeId === "turn-9"
-            ) {
-              return event.providerTurn.id;
-            }
+        for (;;) {
+          const event = yield* Queue.take(seen);
+          if (
+            event.type === "provider_turn.updated" &&
+            event.providerTurn.status === "running" &&
+            event.providerTurn.nativeTurnRef?.nativeId === "turn-9"
+          ) {
+            yield* runtime.interruptTurn({
+              providerThread,
+              providerTurnId: event.providerTurn.id,
+            });
+            break;
           }
-        });
-        yield* runtime.interruptTurn({ providerThread, providerTurnId });
+        }
         const st = yield* Ref.get(driver.state);
         assert.isNull(st.failure, JSON.stringify(st.failure));
         assert.equal(st.cursor, transcript.entries.length);
@@ -7423,17 +7422,15 @@ it.layer(Layer.mergeAll(NodeServices.layer, IdAllocator.layer, McpProviderSessio
         );
         // The turnHeader truncation emits retainedNativeTurnIds — the sync
         // point that proves row.removed has been applied.
-        yield* Effect.gen(function* () {
-          for (;;) {
-            const event = yield* Queue.take(seen);
-            if (
-              event.type === "provider_thread.updated" &&
-              event.retainedNativeTurnIds !== undefined
-            ) {
-              break;
-            }
+        for (;;) {
+          const event = yield* Queue.take(seen);
+          if (
+            event.type === "provider_thread.updated" &&
+            event.retainedNativeTurnIds !== undefined
+          ) {
+            break;
           }
-        });
+        }
         // With stale anchors the read would issue a rowsRange page for the
         // deleted branch — an outbound frame this transcript never expects.
         yield* runtime.readThreadSnapshot({ providerThread });

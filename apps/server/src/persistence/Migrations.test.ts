@@ -19,10 +19,10 @@ import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
 
 import { migrationManifest, runMigrations } from "./Migrations.ts";
 import ThreadMessageSearch from "./Migrations/069_ThreadMessageSearch.ts";
-import WatchScreen from "./Migrations/134_WatchScreen.ts";
-import WatchNotifications from "./Migrations/135_WatchNotifications.ts";
-import WatchConnectors from "./Migrations/136_WatchConnectors.ts";
-import WatchConnectorVersioning from "./Migrations/137_WatchConnectorVersioning.ts";
+import WatchScreen from "./Migrations/136_WatchScreen.ts";
+import WatchNotifications from "./Migrations/137_WatchNotifications.ts";
+import WatchConnectors from "./Migrations/138_WatchConnectors.ts";
+import WatchConnectorVersioning from "./Migrations/139_WatchConnectorVersioning.ts";
 
 const v2Migrations = migrationManifest.filter(([id]) => id >= 55);
 const newerMigrationId = Math.max(...migrationManifest.map(([id]) => id)) + 1;
@@ -203,6 +203,8 @@ describe("runMigrations", () => {
     { upstreamLast: 118, watchLast: 120 },
     { upstreamLast: 119, watchLast: 123 },
     { upstreamLast: 119, watchLast: 121 },
+    { upstreamLast: 133, watchLast: 137 },
+    { upstreamLast: 133, watchLast: 135 },
   ])(
     "upgrades a watch ledger recorded above $upstreamLast whose watch rows end at $watchLast",
     ({ upstreamLast, watchLast }) =>

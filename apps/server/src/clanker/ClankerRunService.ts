@@ -483,7 +483,7 @@ export const layer = Layer.effect(
           workspaceRoot,
           relativePath: `${RUNS_DIR_RELATIVE}/${runId}`,
         })
-        .pipe(Effect.mapError(() => new ClankerRunNotFoundError({ runId })));
+        .pipe(Effect.mapError((cause) => new ClankerRunNotFoundError({ runId, cause })));
       return resolved.absolutePath;
     });
 
@@ -999,13 +999,11 @@ export const layer = Layer.effect(
           }),
         )
         .pipe(
-          Effect.onExit((exit) =>
-            Exit.isSuccess(exit)
-              ? Effect.void
-              : Effect.andThen(
-                  runsMutex.withPermits(1)(Effect.sync(() => runs.delete(record.runId))),
-                  Scope.close(record.scope, exit),
-                ),
+          Effect.onError((cause) =>
+            Effect.andThen(
+              runsMutex.withPermits(1)(Effect.sync(() => runs.delete(record.runId))),
+              Scope.close(record.scope, Exit.failCause(cause)),
+            ),
           ),
         );
       yield* notifyChanged(input.projectId);

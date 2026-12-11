@@ -13,8 +13,8 @@ const WATCH_MIGRATION_NAMES = new Set([
 
 // Fork upgrade shim: the fork numbers its watch migrations directly above upstream's last, so
 // every upstream merge that adds migrations moves them. Ledgers recorded watch at 69-72 (legacy,
-// with ThreadMessageSearch at 73), 99-102, 111-114, 119-122 and 120-123, ids upstream's
-// migrations now hold. Merged numbering is ThreadMessageSearch 69, upstream 99-133, watch 134-137.
+// with ThreadMessageSearch at 73), 99-102, 111-114, 119-123 and 134-137, ids upstream's
+// migrations now hold. Merged numbering is ThreadMessageSearch 69, upstream 99-135, watch 136-139.
 const isForkLegacyWatchHistory = (history: ReadonlyArray<MigrationRow>): boolean => {
   const tail = new Map(
     history.flatMap((row) => (row.id >= 69 ? [[row.id, row.name] as const] : [])),
@@ -53,7 +53,7 @@ export function reconciledForkWatchHistory(
   return stale.size === 0 ? history : history.filter((row) => !stale.has(row.id));
 }
 
-// Watch migrations are IF NOT EXISTS, so the migrator re-applies them as no-ops at 134-137
+// Watch migrations are IF NOT EXISTS, so the migrator re-applies them as no-ops at 136-139
 // after running the upstream migrations that hold their old ids.
 export const reconcileForkWatchLedger = Effect.fn("reconcileForkWatchLedger")(function* (
   manifest: MigrationManifest,
@@ -74,7 +74,7 @@ export const reconcileForkWatchLedger = Effect.fn("reconcileForkWatchLedger")(fu
         yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id BETWEEN 69 AND 72`;
         yield* sql`UPDATE effect_sql_migrations SET migration_id = 69 WHERE migration_id = 73`;
         yield* Effect.log("Rewrote fork-legacy migration ledger to merged numbering").pipe(
-          Effect.annotateLogs({ threadMessageSearch: "73 -> 69", watch: "re-records at 134-137" }),
+          Effect.annotateLogs({ threadMessageSearch: "73 -> 69", watch: "re-records at 136-139" }),
         );
         return;
       }
@@ -82,7 +82,7 @@ export const reconcileForkWatchLedger = Effect.fn("reconcileForkWatchLedger")(fu
       if (stale.length === 0) return;
       yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id IN ${sql.in(stale)}`;
       yield* Effect.log("Rewrote fork migration ledger to merged numbering").pipe(
-        Effect.annotateLogs({ watch: `${stale.join(", ")} re-record at 134-137` }),
+        Effect.annotateLogs({ watch: `${stale.join(", ")} re-record at 136-139` }),
       );
     }),
   );

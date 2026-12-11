@@ -1,5 +1,4 @@
 import { formatCompactElapsedSeconds } from "~/components/chat/AgentElapsed";
-import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { cn } from "~/lib/utils";
 import { useMessages } from "gt-react";
 import { useEffect, useRef, type ReactNode } from "react";
@@ -63,7 +62,6 @@ export function WatchWidgetRow(props: {
 export function WatchElapsed(props: { readonly startedAt: string | null }) {
   const textRef = useRef<HTMLSpanElement | null>(null);
   const m = useMessages();
-  const decimal = new Intl.NumberFormat(useFormattingLocale(), { maximumFractionDigits: 1 });
   const startedAt = props.startedAt;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- ticks a one-second interval that writes the elapsed readout straight into the text node, with zero React commits per tick
@@ -78,13 +76,13 @@ export function WatchElapsed(props: { readonly startedAt: string | null }) {
       const startMs = Date.parse(startedAt);
       const text = Number.isNaN(startMs)
         ? ""
-        : formatCompactElapsedSeconds(Math.max(0, Date.now() - startMs) / 1000, m, decimal);
+        : formatCompactElapsedSeconds(Math.max(0, Date.now() - startMs) / 1000, m);
       if (node.textContent !== text) node.textContent = text;
     };
     update();
     const timer = window.setInterval(update, 1_000);
     return () => window.clearInterval(timer);
-  }, [startedAt, m, decimal]);
+  }, [startedAt, m]);
 
   return startedAt === null ? null : (
     <span ref={textRef} className="shrink-0 text-2xs tabular-nums text-muted-foreground" />

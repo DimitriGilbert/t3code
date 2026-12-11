@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - spawn input must stat candidate
+// oxlint-disable effecttsgo/node-builtin-import -- spawn input must stat candidate
 // config files synchronously; the spawn builders are plain functions.
 /**
  * Launch and lifecycle support for `zcode app-server --stdio`: spawn argv/env

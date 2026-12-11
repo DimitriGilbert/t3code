@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- pack ids are randomUUIDs and install fingerprints hash through node:crypto
 import * as NodeCrypto from "node:crypto";
 
 import {

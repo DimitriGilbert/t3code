@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- install confirmation tokens are randomBytes outside an Effect runtime
 import * as NodeCrypto from "node:crypto";
 
 import { WatchConnectorError, type WatchConnectorInstallRequestId } from "@t3tools/contracts";

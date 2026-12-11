@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- instance and session ids are randomUUIDs minted outside an Effect runtime
 /**
  * ZcodeDriver — `ProviderDriver` for ZCode through a spawned
  * `zcode app-server --stdio` process (ZCode Protocol v4). Credentials live

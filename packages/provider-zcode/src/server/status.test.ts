@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest";
-// @effect-diagnostics nodeBuiltinImport:off - the release resolver under test reads the real filesystem synchronously.
+// oxlint-disable effecttsgo/node-builtin-import -- the release resolver under test reads the real filesystem synchronously.
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - tsc-rs is external to the CLI
+// oxlint-disable effecttsgo/node-builtin-import -- tsc-rs is external to the CLI
 // bundle and must load through createRequire inside a Node SEA; artifact
 // hashes use node:crypto (same posture as PackStore.ts / NodePtyAdapter.ts).
 // The vendored ts-rust wasm module loads the same way: node:fs reads its
@@ -35,7 +35,13 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
-import type { Diagnostic, RawCompilerOptions } from "tsc-rs/unstable/async";
+import {
+  JsxEmit,
+  ModuleKind,
+  type Diagnostic,
+  type RawCompilerOptions,
+} from "tsc-rs/unstable/async";
+import { ScriptTarget } from "tsc-rs/unstable/proto";
 
 import * as ServerConfig from "../config.ts";
 
@@ -136,9 +142,9 @@ export const makeTranspile = (
  * import/export form compiles to `require(...)`/`exports.`/`module.exports`
  */
 const WIDGET_COMPILER_OPTIONS = {
-  target: 9,
-  module: 1,
-  jsx: 2,
+  target: ScriptTarget.ES2022,
+  module: ModuleKind.CommonJS,
+  jsx: JsxEmit.React,
   jsxFactory: "T3.h",
   jsxFragmentFactory: "T3.Fragment",
   strict: true,

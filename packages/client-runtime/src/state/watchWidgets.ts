@@ -1,4 +1,4 @@
-// @effect-diagnostics globalDate:off -- Widget schedule labels render local calendar time for the user.
+// oxlint-disable effecttsgo/global-date -- - Widget schedule labels render local calendar time for the user.
 import type {
   ScheduledTask,
   ScheduledTaskSchedule,

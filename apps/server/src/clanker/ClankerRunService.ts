@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- run ids are randomUUIDs minted outside an Effect runtime
 /**
  * Drives Clanker workflow runs on the pure `@t3tools/clanker/runner` engine:
  * one thread per step via `ThreadLaunchService`, follow-up turns queued

@@ -1,5 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off - builds the denylisted `~/.ssh`
-// path the tests assert against.
 import * as NodeOS from "node:os";
 
 import { assert, it } from "@effect/vitest";

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the test recomputes the
+// oxlint-disable effecttsgo/node-builtin-import -- the test recomputes the
 // expected scriptHash over the served bundle bytes.
 import * as NodeCrypto from "node:crypto";
 

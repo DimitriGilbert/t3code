@@ -567,7 +567,7 @@ it.effect("rejects oversized transform output as a typed error — never truncat
             const response = await ctx.fetch("https://api.example.com/status");
             return response.json();
           },
-          transform: () => ({ blob: "x".repeat(${262144}) }),
+          transform: () => ({ blob: "x".repeat(262144) }),
         };`,
       });
       const { instance } = yield* svc.createInstance({ packId: pack.packId, config: {} });

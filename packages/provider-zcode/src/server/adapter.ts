@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- session and request ids are randomUUIDs minted outside an Effect runtime
 /**
  * ZCode's orchestration-v2 adapter: `ProviderAdapterV2` over
  * `zcode app-server --stdio` (Protocol v4). One process per provider session;

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - credential decryption is
+// oxlint-disable effecttsgo/node-builtin-import -- credential decryption is
 // AES-256-GCM over local bytes; the cipher and path hashing are pure
 // functions with no async boundary, so node:crypto/node:path stay sync.
 /**

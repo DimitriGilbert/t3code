@@ -1,5 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off - the pack boundary is a real
-// worker thread; spawning it needs node:worker_threads.
 import * as NodeWorkerThreads from "node:worker_threads";
 
 import { WatchConnectorError, type WatchConnectorErrorReason } from "@t3tools/contracts";

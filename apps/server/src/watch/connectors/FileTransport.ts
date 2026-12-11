@@ -1,5 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off - the watch-root denylist needs
-// the real OS home directory (same posture as PackStore.ts).
 import * as NodeOS from "node:os";
 
 import { WatchConnectorError, type WatchConnectorErrorReason } from "@t3tools/contracts";

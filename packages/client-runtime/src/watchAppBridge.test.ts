@@ -1,4 +1,4 @@
-// @effect-diagnostics globalTimers:off - Tests flush microtasks with a real timer.
+// oxlint-disable effecttsgo/global-timers -- Tests flush microtasks with a real timer.
 import {
   WatchConnectorInstanceId,
   WatchWidgetSourceId,

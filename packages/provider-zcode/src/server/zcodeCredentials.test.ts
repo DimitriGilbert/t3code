@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-// @effect-diagnostics nodeBuiltinImport:off - the test fixtures build the
+// oxlint-disable effecttsgo/node-builtin-import -- the test fixtures build the
 // CLI's encrypted value shapes with raw AES-GCM, mirroring the cipher under test.
 import * as NodeCrypto from "node:crypto";
 import * as Effect from "effect/Effect";

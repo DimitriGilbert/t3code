@@ -1,4 +1,4 @@
-// @effect-diagnostics globalTimers:off globalDate:off - The bridge runs in the client, outside an Effect runtime; its rate budget and re-open cooldown need wall-clock time and timers.
+// oxlint-disable effecttsgo/global-timers, effecttsgo/global-date -- The bridge runs in the client, outside an Effect runtime; its rate budget and re-open cooldown need wall-clock time and timers.
 import type {
   WatchConnectorInstanceId,
   WatchWidgetBridgeManifest,

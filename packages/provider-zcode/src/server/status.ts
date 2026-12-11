@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off
 /**
  * ZCode provider status probing: version the `zcode` CLI, resolve the binary
  * (`binaryPath` → `ZCODE_BIN` → PATH → well-known paths), then ask a disposable

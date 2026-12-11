@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- subscription ids are randomUUIDs minted outside an Effect runtime
 import * as NodeCrypto from "node:crypto";
 
 import {

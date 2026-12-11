@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the runtime egress transport
+// oxlint-disable effecttsgo/node-builtin-import -- the runtime egress transport
 // pins socket DNS lookups to a checked address list, which needs node
 // builtins (same posture as PackStore.ts).
 import * as NodeHttp from "node:http";

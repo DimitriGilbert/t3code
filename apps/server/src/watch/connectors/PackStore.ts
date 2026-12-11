@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the private-range blocklist and
+// oxlint-disable effecttsgo/node-builtin-import -- the private-range blocklist and
 // DNS-pinned connections need node builtins (same posture as
 // htmlRender/publicProxy.ts).
 import * as NodeCrypto from "node:crypto";

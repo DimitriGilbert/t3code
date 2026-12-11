@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - resolves the on-disk fixture pack directory.
+// oxlint-disable effecttsgo/node-builtin-import -- resolves the on-disk fixture pack directory.
 import * as NodePath from "node:path";
 
 import { assert, it } from "@effect/vitest";

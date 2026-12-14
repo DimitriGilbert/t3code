@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { ProviderInstanceId, type RuntimeMode } from "@t3tools/contracts";
 import { DevinSettings } from "@t3tools/provider-devin/settings";
+import { DevinDriver } from "@t3tools/provider-devin/server";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as EffectAcpSchema from "effect-acp/compat";
@@ -10,7 +11,6 @@ import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter"
 import {
   DEVIN_ACP_AUTH_METHOD_ID,
   DEVIN_PROVIDER,
-  DevinAdapterV2Driver,
   DevinProviderCapabilitiesV2,
   applyDevinAcpModelSelection,
   buildDevinAcpSpawnInput,
@@ -37,8 +37,8 @@ const flavor = makeDevinAcpAdapterFlavor({
 
 describe("DevinAdapterV2", () => {
   it("declares the devin driver kind with schema defaults", () => {
-    assert.equal(DevinAdapterV2Driver.driverKind, DEVIN_PROVIDER);
-    assert.deepEqual(DevinAdapterV2Driver.defaultConfig(), {
+    assert.equal(DevinDriver.driverKind, DEVIN_PROVIDER);
+    assert.deepEqual(DevinDriver.defaultConfig(), {
       enabled: false,
       binaryPath: "devin",
       customModels: [],

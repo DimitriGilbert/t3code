@@ -17,11 +17,12 @@ import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import type { ProviderReplayGate } from "@t3tools/provider-testing/replayGate";
 import * as ProviderAdapterRegistry from "../ProviderAdapterRegistry.ts";
-import type { OrchestratorV2ProviderReplayHarness } from "../testkit/ProviderReplayHarness.ts";
+import type { OrchestratorV2ProviderReplayHarness } from "../../../testkit/ProviderReplayHarness.ts";
 
 export class ZcodeReplayTranscriptDecodeError extends Schema.TaggedError<ZcodeReplayTranscriptDecodeError>()(
   "ZcodeReplayTranscriptDecodeError",
@@ -117,7 +118,13 @@ function layerZcodeProviderAdapterRegistryReplay(
       });
       return [adapter];
     }),
-  ).pipe(Layer.provide(Layer.mergeAll(NodeServices.layer, IdAllocator.layer)));
+  ).pipe(
+    Layer.provide(
+      Layer.mergeAll(NodeServices.layer, IdAllocator.layer).pipe(
+        Layer.provideMerge(NodeCrypto.layerSecureRandom),
+      ),
+    ),
+  );
 }
 
 const decodeZcodeAppServerReplayTranscript = Schema.decodeUnknownEffect(

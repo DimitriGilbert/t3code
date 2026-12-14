@@ -17,15 +17,15 @@ import {
 } from "@t3tools/shared/databaseMigrationLog";
 import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
 
-import { migrationManifest, runMigrations } from "./Migrations.ts";
+import { BUILD_MIGRATION_HEAD, migrationManifest, runMigrations } from "./Migrations.ts";
 import ThreadMessageSearch from "./Migrations/069_ThreadMessageSearch.ts";
-import WatchScreen from "./Migrations/136_WatchScreen.ts";
-import WatchNotifications from "./Migrations/137_WatchNotifications.ts";
-import WatchConnectors from "./Migrations/138_WatchConnectors.ts";
-import WatchConnectorVersioning from "./Migrations/139_WatchConnectorVersioning.ts";
+import WatchScreen from "./Migrations/145_WatchScreen.ts";
+import WatchNotifications from "./Migrations/146_WatchNotifications.ts";
+import WatchConnectors from "./Migrations/147_WatchConnectors.ts";
+import WatchConnectorVersioning from "./Migrations/148_WatchConnectorVersioning.ts";
 
 const v2Migrations = migrationManifest.filter(([id]) => id >= 55);
-const newerMigrationId = Math.max(...migrationManifest.map(([id]) => id)) + 1;
+const newerMigrationId = BUILD_MIGRATION_HEAD + 1;
 
 const history = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -93,9 +93,10 @@ describe("runMigrations", () => {
         v2Migrations,
       );
       assert.deepStrictEqual(
-        steps,
+        steps.map((step) => step && { current: step.current, total: step.total }),
         v2Migrations.map((_, index) => ({ current: index + 1, total: v2Migrations.length })),
       );
+      assert.isTrue(steps.some((step) => step?.long));
       assert.deepStrictEqual(loggedSteps, steps);
       assert.isNull(yield* Ref.get(current));
       assert.deepStrictEqual(
@@ -205,6 +206,8 @@ describe("runMigrations", () => {
     { upstreamLast: 119, watchLast: 121 },
     { upstreamLast: 133, watchLast: 137 },
     { upstreamLast: 133, watchLast: 135 },
+    { upstreamLast: 135, watchLast: 139 },
+    { upstreamLast: 135, watchLast: 137 },
   ])(
     "upgrades a watch ledger recorded above $upstreamLast whose watch rows end at $watchLast",
     ({ upstreamLast, watchLast }) =>
@@ -253,29 +256,19 @@ describe("runMigrations", () => {
       }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
-  // One new upstream migration moves watch on by a single id, so this ledger already holds watch
-  // rows on ids an earlier build used.
-  it.effect("keeps watch rows a ledger already holds at this build's numbering", () =>
-    Effect.gen(function* () {
-      const [lastId] = migrationManifest.at(-1)!;
-      // A startup killed between the last two migrations.
-      yield* runMigrations({ toMigrationInclusive: lastId - 1 });
-
-      assert.deepStrictEqual(yield* runMigrations(), migrationManifest.slice(-1));
-      assert.deepStrictEqual(yield* history, migrationManifest);
-    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
-  );
-
-  it.effect("still starts after a newer build recorded a later V2 migration", () =>
+  it.effect("rejects unknown migrations but permits a lower partial target", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       yield* runMigrations();
+      assert.deepStrictEqual(yield* runMigrations({ toMigrationInclusive: 55 }), []);
       yield* sql`
         INSERT INTO effect_sql_migrations (migration_id, name)
         VALUES (${newerMigrationId}, 'NewerV2Migration')
       `;
 
-      assert.deepStrictEqual(yield* runMigrations(), []);
+      const failure = yield* Effect.flip(runMigrations());
+      assert.equal(failure._tag, "MigrationError");
+      assert.include(failure.message, `${newerMigrationId}_NewerV2Migration`);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 

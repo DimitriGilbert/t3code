@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
-import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
@@ -19,8 +19,7 @@ import { DevinDriver } from "./driver.ts";
 
 const layerTest = TestProviderHost.layer({ runBackgroundWork: false }).pipe(
   Layer.provideMerge(NodeServices.layer),
-  Layer.provideMerge(SecureRandom.layerWebCrypto),
-  Layer.provideMerge(IdAllocator.layer),
+  Layer.provideMerge(Layer.provide(IdAllocator.layer, NodeCrypto.layerSecureRandom)),
   Layer.provideMerge(McpProviderSessions.layer),
   Layer.provideMerge(ProviderLatestVersions.layer),
   Layer.provideMerge(
@@ -35,6 +34,7 @@ const layerTest = TestProviderHost.layer({ runBackgroundWork: false }).pipe(
       HttpClient.make(() => Effect.die("Disabled Devin must not make an HTTP request")),
     ),
   ),
+  Layer.provideMerge(NodeCrypto.layerSecureRandom),
 );
 
 const noSpawner = ChildProcessSpawner.make(() =>

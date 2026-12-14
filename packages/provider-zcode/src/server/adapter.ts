@@ -115,7 +115,6 @@ import {
   type ZcodeProjectedQuestion,
 } from "./zcodeRows.ts";
 
-const DEFAULT_ZCODE_SETTINGS = Schema.decodeSync(ZcodeSettings)({});
 const ZCODE_CLIENT_MODE = "desktop-continuous" as const;
 /** toolName upstream stamps on synthesized MCP elicitation interactions. */
 const ZCODE_MCP_ELICITATION_TOOL_NAME = "McpElicitation";
@@ -4085,9 +4084,6 @@ export type ZcodeAdapterV2DriverEnv =
   | Path.Path;
 
 export const ZcodeAdapterV2Driver: ProviderAdapterDriver<ZcodeSettings, ZcodeAdapterV2DriverEnv> = {
-  driverKind: ZCODE_PROVIDER,
-  configSchema: ZcodeSettings,
-  defaultConfig: (): ZcodeSettings => DEFAULT_ZCODE_SETTINGS,
   create: Effect.fn("ZcodeAdapterV2Driver.create")(
     function* (input: ProviderAdapterDriverCreateInput<ZcodeSettings>) {
       const hostEnvironment = yield* HostProcess.Environment;

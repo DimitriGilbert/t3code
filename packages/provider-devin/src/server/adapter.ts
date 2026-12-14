@@ -58,7 +58,6 @@ import {
   normalizeDevinToolCall,
 } from "./devinSessionUpdates.ts";
 
-const DEFAULT_DEVIN_SETTINGS = Schema.decodeSync(DevinSettings)({});
 const isAcpRequestError = Schema.is(EffectAcpErrors.AcpRequestError);
 
 export const DevinProviderCapabilitiesV2 = {
@@ -282,9 +281,6 @@ export type DevinAdapterV2DriverEnv =
   | ProviderHost.ProviderHost;
 
 export const DevinAdapterV2Driver: ProviderAdapterDriver<DevinSettings, DevinAdapterV2DriverEnv> = {
-  driverKind: DEVIN_PROVIDER,
-  configSchema: DevinSettings,
-  defaultConfig: (): DevinSettings => DEFAULT_DEVIN_SETTINGS,
   create: Effect.fn("DevinAdapterV2Driver.create")(
     function* (input: ProviderAdapterDriverCreateInput<DevinSettings>) {
       const hostEnvironment = yield* HostProcess.Environment;

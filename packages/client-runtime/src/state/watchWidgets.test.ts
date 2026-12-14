@@ -497,6 +497,7 @@ describe("watchScheduledTaskItems", () => {
       modelSelection: { instanceId: makeShell().providerInstanceId, model: "gpt-5.4" },
       runtimeMode: "full-access",
       interactionMode: "default",
+      sendMode: "queue",
       createdBy: "user",
       creationSource: "web",
       createdAt: nowIso,

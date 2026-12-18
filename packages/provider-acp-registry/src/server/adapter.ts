@@ -5,7 +5,7 @@ import {
   extractDevinSubagentUpdate,
   devinAnswerablePermissionOptions,
   rewriteDevinSkillMentions,
-} from "@t3tools/provider-devin/server";
+} from "@t3tools/provider-devin/server/devinSessionUpdates";
 import { extractDroidElicitationForm } from "./droidAcp.ts";
 import { makeKimiPromptOutcomeWatch } from "./kimiAcp.ts";
 import { extractOmpElicitationForm } from "./ompAcp.ts";

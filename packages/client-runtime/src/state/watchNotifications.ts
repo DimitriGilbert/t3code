@@ -8,7 +8,7 @@ import {
   type WatchNotificationPrefs,
 } from "@t3tools/contracts";
 import type { Atom } from "effect/reactivity";
-import { mFallback, msg, type M } from "gt-i18n";
+import { mSource, msg, type M } from "gt-i18n";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import {
@@ -184,7 +184,7 @@ export function watchNotificationPresentation(
     readonly threadTitle?: string | undefined;
     readonly instanceLabel?: string | undefined;
   },
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): WatchNotificationPresentation | null {
   const { notification } = input;
   if (isUnknownUnionMember(notification)) return null;

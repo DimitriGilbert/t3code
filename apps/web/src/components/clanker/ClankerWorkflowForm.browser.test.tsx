@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { mSource } from "gt-react";
 import { describe, expect, it } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 import { parse as parseYaml } from "yaml";
@@ -47,7 +48,7 @@ steps:
 `;
 
 function draftOf(content: string): ClankerWorkflowDraft {
-  const parsed = parseClankerWorkflowDraft(content);
+  const parsed = parseClankerWorkflowDraft(content, mSource);
   if (!parsed.ok) throw new Error(parsed.error);
   return parsed.draft;
 }

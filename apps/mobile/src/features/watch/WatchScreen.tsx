@@ -26,7 +26,7 @@ import type {
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { T, msg, useGT, useMessages } from "gt-react-native";
+import { T, msg, useGT, useMessages, type M } from "gt-react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, View } from "react-native";
 
@@ -38,7 +38,6 @@ import type { AppBarAction, AppBarMenu, AppBarMenuItem } from "../../components/
 import { Button } from "../../components/ui/Button";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { RefreshControl } from "../../components/ui/RefreshControl";
-import { m } from "../../i18n/messages";
 import { uuidv4 } from "../../lib/uuid";
 import { openSettings } from "../settings/settings-navigation";
 import { appAtomRegistry } from "../../state/atom-registry";
@@ -80,7 +79,7 @@ const isEnvironmentId = Schema.is(EnvironmentId);
  * already flipped by the revision-checked command, and web additionally posts
  * a toast — the mobile twin is this alert plus the in-screen banner.
  */
-function reportWatchWriteConflict(result: AtomCommandResult<unknown, unknown>): void {
+function reportWatchWriteConflict(result: AtomCommandResult<unknown, unknown>, m: M): void {
   if (!AsyncResult.isFailure(result)) return;
   if (!isWatchPageRevisionConflict(squashAtomCommandFailure(result))) return;
   Alert.alert(
@@ -336,6 +335,7 @@ function WatchScreen(props: {
 }) {
   const navigation = useNavigation();
   const gt = useGT();
+  const m = useMessages();
   const { environmentId } = props;
   const pagesQuery = useEnvironmentQuery(
     watchEnvironment.pagesLive({ environmentId, input: { includeArchived: true } }),
@@ -381,9 +381,11 @@ function WatchScreen(props: {
         agentWidgetsEnabled: watchAgentWidgetsMobileSupported(props.serverConfig),
       });
       if (input === null) return;
-      void setMobileProjection({ environmentId, input }).then(reportWatchWriteConflict);
+      void setMobileProjection({ environmentId, input }).then((result) =>
+        reportWatchWriteConflict(result, m),
+      );
     },
-    [environmentId, props.serverConfig, selectedPage, selectedWidgets, setMobileProjection],
+    [environmentId, m, props.serverConfig, selectedPage, selectedWidgets, setMobileProjection],
   );
 
   const refresh = useCallback(() => {

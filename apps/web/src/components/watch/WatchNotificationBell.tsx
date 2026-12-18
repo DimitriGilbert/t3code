@@ -25,7 +25,7 @@ import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { useEnvironmentQuery } from "~/state/query";
 import { useAtomCommand } from "~/state/use-atom-command";
-import { useThreadShells } from "~/state/entities";
+import { useVisibleThreadShells } from "~/state/entities";
 import { watchEnvironment } from "~/state/watch";
 import { formatRelativeTimeLabel } from "~/timestampFormat";
 
@@ -87,7 +87,7 @@ export function WatchNotificationBell(props: { readonly environmentId: Environme
   const prefs = storedPrefs ?? EMPTY_PREFS;
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<"history" | "prefs">("history");
-  const threads = useThreadShells(open);
+  const threads = useVisibleThreadShells(open);
 
   const history = useEnvironmentQuery(
     open ? watchEnvironment.notifications.history({ environmentId, input: {} }) : null,

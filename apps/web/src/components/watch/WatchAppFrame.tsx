@@ -15,11 +15,10 @@ import {
 } from "@t3tools/client-runtime/watch-app-bridge";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useAtomValue } from "@effect/atom-react";
-import { msg, useGT } from "gt-react";
+import { msg, useGT, useMessages } from "gt-react";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useHtmlRenderTheme } from "~/hooks/useHtmlRenderTheme";
-import { m } from "~/i18n/messages";
 import { cn } from "~/lib/utils";
 import { watchEnvironment } from "~/state/watch";
 
@@ -111,6 +110,7 @@ export function WatchAppFrame(props: {
   const [navigatedAway, setNavigatedAway] = useState(false);
   const theme = useHtmlRenderTheme();
   const gt = useGT();
+  const m = useMessages();
 
   // One generated document per artifact — srcdoc identity is the artifact hash.
   const srcdoc = buildWatchAppDocument({ bundle: props.bundle, scriptHash: props.scriptHash });
@@ -125,7 +125,7 @@ export function WatchAppFrame(props: {
 
   // Read by the host on every message, so it always sees current props
   // without being rebuilt (which would drop the widget's session).
-  const live = { props, theme };
+  const live = { props, theme, m };
   const latest = useRef(live);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the ref the host's stable callbacks read in step with current props and theme
   useEffect(() => {
@@ -191,7 +191,7 @@ export function WatchAppFrame(props: {
           ...latest.current.props.hostContext?.(),
         }),
       },
-      m,
+      latest.current.m,
     );
     hostRef.current = next;
     setHost(next);

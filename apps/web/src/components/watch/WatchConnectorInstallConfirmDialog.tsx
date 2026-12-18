@@ -15,7 +15,7 @@ import type {
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
-import { msg, T, useGT } from "gt-react";
+import { msg, T, useGT, useMessages } from "gt-react";
 import {
   CheckIcon,
   CopyIcon,
@@ -48,7 +48,6 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { toastManager } from "~/components/ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
-import { m } from "~/i18n/messages";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { watchEnvironment } from "~/state/watch";
 
@@ -215,11 +214,12 @@ function ConfirmBody(props: {
 }) {
   const { request } = props;
   const gt = useGT();
+  const m = useMessages();
   const manifest = request.manifest;
   const hashCopyRef = useRef<HTMLButtonElement | null>(null);
   const { copyToClipboard, isCopied } = useCopyToClipboard<void>({
-    onCopy: () => showAnchoredCopySuccessToast(hashCopyRef),
-    onError: (error: Error) => showAnchoredCopyErrorToast(hashCopyRef, error),
+    onCopy: () => showAnchoredCopySuccessToast(hashCopyRef, m),
+    onError: (error: Error) => showAnchoredCopyErrorToast(hashCopyRef, error, m),
     timeout: ANCHORED_COPY_TOAST_TIMEOUT_MS,
   });
   const OriginIcon = request.origin.kind === "localPath" ? FolderOpenIcon : GlobeIcon;
@@ -337,6 +337,7 @@ export function WatchConnectorInstallConfirmDialog(props: {
   const request = props.request;
   const requestId = request?.id ?? null;
   const isUpgrade = request?.kind === "upgrade";
+  const m = useMessages();
 
   const [reviewed, setReviewed] = useState(false);
   const [preparedResult, setPrepared] = useState<WatchConnectorPrepareInstallConfirmResult | null>(

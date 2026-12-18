@@ -40,7 +40,7 @@ vi.mock("../state/presentation", () => ({
 }));
 vi.mock("../state/entities", () => ({
   useServerConfigs: () => state.serverConfigs,
-  useThreadShells: () => [],
+  useVisibleThreadShells: () => [],
 }));
 vi.mock("../state/query", () => ({
   useEnvironmentQuery: () => ({

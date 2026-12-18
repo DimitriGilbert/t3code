@@ -57,6 +57,9 @@ export type T3McpToolSummaryAction =
   | "environment-update"
   | "theme-read"
   | "theme-set"
+  | "widget-set"
+  | "widget-list"
+  | "widget-delete"
   | "mcp-server-list"
   | "mcp-server-update"
   | "mcp-server-remove"
@@ -92,7 +95,31 @@ export type T3McpToolSummaryAction =
   | "device"
   | "html-preview"
   | "html-render"
-  | "send-to-user";
+  | "send-to-user"
+  | "feedback"
+  | "tool-search"
+  | "watch-pages-list"
+  | "watch-connector-list"
+  | "watch-connector-create"
+  | "watch-connector-update"
+  | "watch-connector-delete"
+  | "watch-connector-configure"
+  | "watch-connector-install"
+  | "watch-connector-rollback"
+  | "watch-connector-uninstall"
+  | "watch-notifications-read"
+  | "watch-notifications-update"
+  | "watch-widget-export"
+  | "watch-widget-import"
+  | "watch-widget-publish"
+  | "clanker-workflow-list"
+  | "clanker-workflow-read"
+  | "clanker-workflow-validate"
+  | "clanker-run-list"
+  | "clanker-run-read"
+  | "clanker-run-start"
+  | "clanker-run-resume"
+  | "clanker-run-cancel";
 
 export interface T3McpToolDefinition {
   readonly displayName: string;
@@ -131,7 +158,7 @@ const PULL_REQUEST_SEARCH = tool(
   "pull-request",
 );
 
-const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
+const T3_MCP_TOOL_DEFINITIONS = {
   link_pull_request: tool(
     ["Link", "Linking", "Linked", "a pull request"],
     "link-pr",
@@ -257,6 +284,10 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
     "background-wait",
   ),
   t3_thread_interrupt: tool(
+    ["Interrupt", "Interrupting", "Requested an interrupt of", "a T3 thread"],
+    "thread-interrupt",
+  ),
+  t3_thread_force_stop: tool(
     ["Interrupt", "Interrupting", "Requested an interrupt of", "a T3 thread"],
     "thread-interrupt",
   ),
@@ -412,6 +443,7 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
   t3_thread_search: tool(["Search", "Searching", "Searched", "thread content"], "thread-search"),
   t3_thread_transfers: tool(["Read", "Reading", "Read", "thread transfers"], "thread-transfers"),
   t3_thread_organize: tool(["Organize", "Organizing", "Organized", "a thread"], "thread-organize"),
+  t3_thread_group: tool(["Organize", "Organizing", "Organized", "a thread"], "thread-organize"),
   t3_thread_update: tool(["Update", "Updating", "Updated", "T3 thread metadata"], "thread-update"),
   t3_worktree_list: tool(["List", "Listing", "Listed", "workspace branches"], "worktree-list"),
   t3_preview_list: tool(["List", "Listing", "Listed", "preview tabs"], "browser", "browser"),
@@ -442,6 +474,12 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
   ),
   t3_theme_read: tool(["Read", "Reading", "Read", "themes"], "theme-read"),
   t3_theme_set: tool(["Set", "Setting", "Set", "the theme"], "theme-set"),
+  t3_widget_set: tool(["Set", "Setting", "Set", "a Home Screen widget"], "widget-set"),
+  t3_widget_list: tool(["List", "Listing", "Listed", "Home Screen widgets"], "widget-list"),
+  t3_widget_delete: tool(
+    ["Delete", "Deleting", "Deleted", "a Home Screen widget"],
+    "widget-delete",
+  ),
   t3_mcp_servers_read: tool(["List", "Listing", "Listed", "MCP servers"], "mcp-server-list"),
   t3_mcp_server_update: tool(
     ["Set up", "Setting up", "Set up", "an MCP server"],
@@ -470,7 +508,96 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
   html_preview: tool(["Preview", "Previewing", "Previewed", "an HTML page"], "html-preview"),
   html_render: tool(["Render", "Rendering", "Rendered", "an HTML page"], "html-render"),
   send_to_user: tool(["Send", "Sending", "Sent", "a message"], "send-to-user"),
-};
+  t3_feedback: tool(["Write", "Writing", "Wrote", "T3 feedback"], "feedback"),
+  tool_search: tool(["Search", "Searching", "Searched", "T3 tools"], "tool-search"),
+  // Fork: the watch screen's connector, notification, and widget tools.
+  t3_watch_pages_list: tool(["List", "Listing", "Listed", "watch pages"], "watch-pages-list"),
+  t3_watch_connectors_list: tool(
+    ["List", "Listing", "Listed", "watch connectors"],
+    "watch-connector-list",
+  ),
+  t3_watch_connector_instance_create: tool(
+    ["Add", "Adding", "Added", "a watch connector"],
+    "watch-connector-create",
+  ),
+  t3_watch_connector_instance_update: tool(
+    ["Update", "Updating", "Updated", "a watch connector"],
+    "watch-connector-update",
+  ),
+  t3_watch_connector_instance_delete: tool(
+    ["Remove", "Removing", "Removed", "a watch connector"],
+    "watch-connector-delete",
+  ),
+  t3_watch_connector_instance_config_set: tool(
+    ["Configure", "Configuring", "Configured", "a watch connector"],
+    "watch-connector-configure",
+  ),
+  t3_watch_connector_request_install: tool(
+    ["Install", "Installing", "Installed", "a watch connector"],
+    "watch-connector-install",
+  ),
+  t3_watch_connector_request_upgrade: tool(
+    ["Upgrade", "Upgrading", "Upgraded", "a watch connector"],
+    "watch-connector-install",
+  ),
+  t3_watch_connector_rollback: tool(
+    ["Roll back", "Rolling back", "Rolled back", "a watch connector"],
+    "watch-connector-rollback",
+  ),
+  t3_watch_connector_uninstall: tool(
+    ["Uninstall", "Uninstalling", "Uninstalled", "a watch connector"],
+    "watch-connector-uninstall",
+  ),
+  t3_watch_notifications_history: tool(
+    ["Read", "Reading", "Read", "watch notifications"],
+    "watch-notifications-read",
+  ),
+  t3_watch_notifications_prefs_update: tool(
+    ["Update", "Updating", "Updated", "watch notification preferences"],
+    "watch-notifications-update",
+  ),
+  t3_watch_widget_export: tool(
+    ["Export", "Exporting", "Exported", "a watch widget"],
+    "watch-widget-export",
+  ),
+  t3_watch_widget_import: tool(
+    ["Import", "Importing", "Imported", "a watch widget"],
+    "watch-widget-import",
+  ),
+  t3_watch_widget_source_publish: tool(
+    ["Publish", "Publishing", "Published", "a watch widget"],
+    "watch-widget-publish",
+  ),
+  // Fork: the clanker workflow tools.
+  clanker_list_workflows: tool(
+    ["List", "Listing", "Listed", "clanker workflows"],
+    "clanker-workflow-list",
+  ),
+  clanker_get_workflow: tool(
+    ["Read", "Reading", "Read", "a clanker workflow"],
+    "clanker-workflow-read",
+  ),
+  clanker_validate_workflow: tool(
+    ["Validate", "Validating", "Validated", "a clanker workflow"],
+    "clanker-workflow-validate",
+  ),
+  clanker_list_runs: tool(["List", "Listing", "Listed", "clanker runs"], "clanker-run-list"),
+  clanker_get_run: tool(["Read", "Reading", "Read", "a clanker run"], "clanker-run-read"),
+  clanker_start_run: tool(["Start", "Starting", "Started", "a clanker run"], "clanker-run-start"),
+  clanker_resume_run: tool(
+    ["Resume", "Resuming", "Resumed", "a clanker run"],
+    "clanker-run-resume",
+  ),
+  clanker_cancel_run: tool(
+    ["Cancel", "Cancelling", "Cancelled", "a clanker run"],
+    "clanker-run-cancel",
+  ),
+} satisfies Record<string, T3McpToolDefinition>;
+
+/** Every T3 MCP tool with row and summary copy; the server type-checks its toolkits against it. */
+export type T3McpToolId = keyof typeof T3_MCP_TOOL_DEFINITIONS;
+
+const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = T3_MCP_TOOL_DEFINITIONS;
 
 export const T3_MCP_TOOL_NAMES: ReadonlySet<string> = new Set(Object.keys(T3_MCP_TOOLS));
 
@@ -525,6 +652,10 @@ function parseT3McpToolName(value: string): string | null {
     if (label.endsWith(`_${tool}`) && tool.length > (longest?.length ?? 0)) longest = tool;
   }
   return longest;
+}
+
+export function isT3McpServerName(server: string): boolean {
+  return T3_MCP_SERVER_ALIASES.has(server.toLowerCase());
 }
 
 export function resolveT3McpToolId(toolName: string | null | undefined): string | null {

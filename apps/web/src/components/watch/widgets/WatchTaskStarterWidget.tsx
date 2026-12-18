@@ -20,7 +20,7 @@ import type {
 import { resolveNewThreadEnvMode, resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Schema from "effect/Schema";
 import { AsyncResult } from "effect/reactivity";
-import { msg, T, useGT } from "gt-react";
+import { msg, T, useGT, useMessages } from "gt-react";
 import { ArrowUpIcon, CircleCheckIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -40,7 +40,6 @@ import {
   resolveSendEnvMode,
 } from "~/components/ChatView.logic";
 import { useEnvironmentSettings } from "~/hooks/useSettings";
-import { m } from "~/i18n/messages";
 import { readT3ProjectFile } from "~/lib/t3ProjectFileDefaults";
 import { newMessageId, newThreadId } from "~/lib/utils";
 import { useServerConfigs } from "~/state/entities";
@@ -71,6 +70,7 @@ export function WatchTaskStarterWidget(props: {
   readonly onOpenThread: (ref: ScopedThreadRef) => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, {
     reportFailure: false,
   });

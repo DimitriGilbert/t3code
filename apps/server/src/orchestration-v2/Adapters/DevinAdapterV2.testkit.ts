@@ -21,7 +21,7 @@ import {
   decodeAcpReplayTranscript,
   makeAcpReplayCompletenessAssertion,
   makeAcpReplayRuntime,
-} from "./AcpAdapterV2.testkit.ts";
+} from "./AcpAdapter.testkit.ts";
 import {
   DEVIN_DEFAULT_INSTANCE_ID,
   DEVIN_PROVIDER,

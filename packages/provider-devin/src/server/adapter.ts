@@ -1,5 +1,5 @@
 /**
- * Devin's orchestration-v2 adapter: an `AcpAdapterV2` flavor over the
+ * Devin's orchestration-v2 adapter: an `AcpAdapter` flavor over the
  * first-party `devin acp` server, plus the `ProviderAdapterDriver` the server
  * registers.
  *
@@ -37,10 +37,10 @@ import {
   type ProviderAdapterDriverCreateInput,
 } from "@t3tools/provider-core/server/adapterDriver";
 import {
-  AcpProviderCapabilitiesV2,
-  makeAcpAdapterV2,
-  type AcpAdapterV2Flavor,
-  type AcpAdapterV2RuntimeInput,
+  AcpProviderCapabilities,
+  makeAcpAdapter,
+  type AcpAdapterFlavor,
+  type AcpAdapterRuntimeInput,
 } from "@t3tools/provider-acp/server/adapter";
 import {
   acpPermissionDisposition,
@@ -61,9 +61,9 @@ import {
 const isAcpRequestError = Schema.is(EffectAcpErrors.AcpRequestError);
 
 export const DevinProviderCapabilitiesV2 = {
-  ...AcpProviderCapabilitiesV2,
+  ...AcpProviderCapabilities,
   sessions: {
-    ...AcpProviderCapabilitiesV2.sessions,
+    ...AcpProviderCapabilities.sessions,
     // Devin's `model` config option switches the live session's model.
     supportsModelSwitchInSession: true,
     // Mode selection still rides configureSession's setMode on (re)open; a
@@ -71,15 +71,15 @@ export const DevinProviderCapabilitiesV2 = {
     supportsRuntimeModeSwitchInSession: false,
   },
   threads: {
-    ...AcpProviderCapabilitiesV2.threads,
+    ...AcpProviderCapabilities.threads,
     canReadThreadSnapshot: true,
   },
   tools: {
-    ...AcpProviderCapabilitiesV2.tools,
+    ...AcpProviderCapabilities.tools,
     supportsMcpTools: true,
   },
   subagents: {
-    ...AcpProviderCapabilitiesV2.subagents,
+    ...AcpProviderCapabilities.subagents,
     // `cognition.ai/subagent_started|subagent_completed` metadata carries a
     // real Devin session id (`agentId`); normalizeDevinSessionUpdate routes
     // the child's session traffic onto that thread.
@@ -88,11 +88,11 @@ export const DevinProviderCapabilitiesV2 = {
     emitsSubagentLifecycle: true,
   },
   checkpointing: {
-    ...AcpProviderCapabilitiesV2.checkpointing,
+    ...AcpProviderCapabilities.checkpointing,
     providerCanReadConversationSnapshot: true,
   },
   planning: {
-    ...AcpProviderCapabilitiesV2.planning,
+    ...AcpProviderCapabilities.planning,
     // Verified live: plan mode writes the plan through the `write_plan` tool
     // (markdown in rawInput + an isPlanFileEdit diff), then asks approval via
     // `exit_plan_mode`'s permission prompt.
@@ -101,15 +101,15 @@ export const DevinProviderCapabilitiesV2 = {
 } satisfies OrchestrationV2ProviderCapabilities;
 
 export interface DevinAdapterV2Options {
-  readonly instanceId: Parameters<typeof makeAcpAdapterV2>[0]["instanceId"];
+  readonly instanceId: Parameters<typeof makeAcpAdapter>[0]["instanceId"];
   readonly settings: DevinSettings;
   readonly environment: NodeJS.ProcessEnv;
   readonly selfInvocation: SelfInvocation;
-  readonly nativeLogging?: Parameters<typeof makeAcpAdapterV2>[0]["nativeLogging"];
-  readonly continuationRequests?: Parameters<typeof makeAcpAdapterV2>[0]["continuationRequests"];
-  readonly testHooks?: Parameters<typeof makeAcpAdapterV2>[0]["testHooks"];
+  readonly nativeLogging?: Parameters<typeof makeAcpAdapter>[0]["nativeLogging"];
+  readonly continuationRequests?: Parameters<typeof makeAcpAdapter>[0]["continuationRequests"];
+  readonly testHooks?: Parameters<typeof makeAcpAdapter>[0]["testHooks"];
   readonly makeRuntime?: (
-    input: AcpAdapterV2RuntimeInput,
+    input: AcpAdapterRuntimeInput,
   ) => Effect.Effect<
     AcpSessionRuntime.AcpSessionRuntime["Service"],
     EffectAcpErrors.AcpError,
@@ -125,7 +125,7 @@ export interface DevinAdapterV2Options {
  * `plan` stays on the runtime mode so generic machinery restores correctly.
  */
 export function devinSessionModeForPolicy(
-  policy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
+  policy: ProviderAdapter.ProviderAdapterRuntimePolicy,
 ): string {
   switch (policy.runtimeMode) {
     case "full-access":
@@ -146,7 +146,7 @@ export function devinSessionModeForPolicy(
  * approval/sandbox overrides opted the operator out of prompts.
  */
 export function devinPermissionDisposition(
-  policy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
+  policy: ProviderAdapter.ProviderAdapterRuntimePolicy,
   request: EffectAcpSchema.RequestPermissionRequest,
 ): AcpPermissionDisposition {
   if (
@@ -207,7 +207,7 @@ export function devinPromptFailure(cause: unknown) {
   });
 }
 
-export function makeDevinAcpAdapterFlavor(options: DevinAdapterV2Options): AcpAdapterV2Flavor {
+export function makeDevinAcpAdapterFlavor(options: DevinAdapterV2Options): AcpAdapterFlavor {
   return {
     driver: DEVIN_PROVIDER,
     runtimeHarness: "Devin",
@@ -254,7 +254,7 @@ export function makeDevinAcpAdapterFlavor(options: DevinAdapterV2Options): AcpAd
 export const makeDevinAdapterV2 = Effect.fn("makeDevinAdapterV2")(function* (
   options: DevinAdapterV2Options,
 ) {
-  return yield* makeAcpAdapterV2({
+  return yield* makeAcpAdapter({
     instanceId: options.instanceId,
     flavor: makeDevinAcpAdapterFlavor(options),
     selfInvocation: options.selfInvocation,

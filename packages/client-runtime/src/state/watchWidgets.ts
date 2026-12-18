@@ -13,7 +13,7 @@ import {
   WatchConnectorInstanceId,
   type UnknownUnionMember,
 } from "@t3tools/contracts";
-import { mFallback, msg, type M } from "gt-i18n";
+import { mSource, msg, type M } from "gt-i18n";
 
 import {
   resolveThreadWorkingStartedAt,
@@ -138,7 +138,7 @@ export type KnownWatchWidgetErrorState = Exclude<WatchWidgetErrorState, UnknownU
  */
 export function watchWidgetErrorPresentation(
   error: WatchWidgetErrorState,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): WatchWidgetErrorPresentation {
   // A cause a newer server adds decodes as an unknown member; it gets the
   // generic warning — there is no copy or recovery action tabled for it.
@@ -533,7 +533,7 @@ function watchSubagentRunStatusOf(thread: EnvironmentThreadShell): WatchSubagent
 export function watchSubagentRunItems(
   threads: ReadonlyArray<EnvironmentThreadShell>,
   options: { readonly projectId: string | null; readonly maxItems?: number },
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): ReadonlyArray<WatchSubagentRunItem> {
   const byId = new Map(threads.map((thread) => [thread.id, thread]));
   const inScope = (thread: EnvironmentThreadShell) =>
@@ -601,7 +601,7 @@ const ONCE_FORMATTER = new Intl.DateTimeFormat(undefined, {
 /** Short trigger description shared by the web and mobile widget bodies. */
 export function watchScheduledTaskScheduleLabel(
   schedule: ScheduledTaskSchedule,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): string {
   if (schedule.type === "webhook") return resolve(msg("On webhook"));
   if (schedule.type === "once") {
@@ -630,7 +630,7 @@ export function watchScheduledTaskScheduleLabel(
 export function watchScheduledTaskTimingLabel(
   task: Pick<ScheduledTask, "enabled" | "schedule" | "nextRunAt">,
   nowMs: number,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): string {
   if (!task.enabled) return resolve(msg("Paused"));
   if (task.schedule.type === "webhook") return resolve(msg("Listening"));

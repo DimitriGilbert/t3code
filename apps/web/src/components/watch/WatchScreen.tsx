@@ -4,8 +4,7 @@ import {
   type AtomCommandResult,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { m } from "~/i18n/messages";
-import { msg, T, useGT, plural, part } from "gt-react";
+import { msg, T, useGT, plural, part, useMessages, type M } from "gt-react";
 import { isWatchPageRevisionConflict } from "@t3tools/client-runtime/state/watch";
 import {
   buildWatchWidgetAddInput,
@@ -73,7 +72,7 @@ import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { registerCommands } from "~/shortcuts/dispatcher";
 import { readLocalApi } from "~/localApi";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { useProjects, useServerConfigs, useThreadShells } from "~/state/entities";
+import { useProjects, useServerConfigs, useVisibleThreadShells } from "~/state/entities";
 import { useEnvironmentSettings } from "~/hooks/useSettings";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import {
@@ -150,7 +149,7 @@ function WatchLiveBoard(props: {
   const serverConfig = useServerConfigs().get(props.environmentId);
   const snoozeSupported = serverConfig?.environment.capabilities?.threadSnooze === true;
   const providers = useEnvironmentProviders().get(props.environmentId) ?? [];
-  const threads = useThreadShells().filter(
+  const threads = useVisibleThreadShells().filter(
     (thread) => thread.environmentId === props.environmentId,
   );
   const projects = useProjects().filter(
@@ -377,7 +376,7 @@ function WatchBoardSkeleton() {
  * keeps its dedicated warning — `revisionCheckedCommand` already flagged
  * the page's inline reload banner — while every other failure (layout
  */
-export function reportWatchWriteResult(result: AtomCommandResult<unknown, unknown>): void {
+export function reportWatchWriteResult(result: AtomCommandResult<unknown, unknown>, m: M): void {
   if (AsyncResult.isSuccess(result) || Cause.hasInterruptsOnly(result.cause)) return;
   const failure = squashAtomCommandFailure(result);
   if (isWatchPageRevisionConflict(failure)) {
@@ -408,9 +407,10 @@ export function reportWatchWriteResult(result: AtomCommandResult<unknown, unknow
 export function settleWatchWidgetConfigure(
   write: Promise<AtomCommandResult<unknown, unknown>>,
   onClose: () => void,
+  m: M,
 ): void {
   void write.then((result) => {
-    reportWatchWriteResult(result);
+    reportWatchWriteResult(result, m);
     if (AsyncResult.isSuccess(result)) onClose();
   });
 }
@@ -418,6 +418,7 @@ export function settleWatchWidgetConfigure(
 export function WatchScreen() {
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const gt = useGT();
+  const m = useMessages();
   const { environments } = useEnvironments();
   // Mirror the mobile entry point: open the first environment that advertises
   // the watch screen, falling back to primary so the unsupported state renders.
@@ -528,7 +529,7 @@ export function WatchScreen() {
           : { scope: "project" as const, projectId }),
       },
     }).then((result) => {
-      reportWatchWriteResult(result);
+      reportWatchWriteResult(result, m);
       if (!AsyncResult.isSuccess(result)) return;
       setSelectedPageId(result.value.page.id);
       setRenamingPageId(result.value.page.id);
@@ -539,7 +540,9 @@ export function WatchScreen() {
   const handleRenameCommit = (pageId: WatchPageId, name: string) => {
     setRenamingPageId(null);
     if (environmentId === null) return;
-    void renamePage({ environmentId, input: { pageId, name } }).then(reportWatchWriteResult);
+    void renamePage({ environmentId, input: { pageId, name } }).then((result) =>
+      reportWatchWriteResult(result, m),
+    );
   };
 
   const handleDeletePage = (pageId: WatchPageId) => {
@@ -552,7 +555,9 @@ export function WatchScreen() {
       })
       .then((confirmed) => {
         if (!confirmed) return;
-        void deletePage({ environmentId, input: { pageId } }).then(reportWatchWriteResult);
+        void deletePage({ environmentId, input: { pageId } }).then((result) =>
+          reportWatchWriteResult(result, m),
+        );
       });
   };
 
@@ -563,7 +568,7 @@ export function WatchScreen() {
       environmentId,
       input: watchGalleryInstantiateInput(template),
     }).then((result) => {
-      reportWatchWriteResult(result);
+      reportWatchWriteResult(result, m);
       if (!AsyncResult.isSuccess(result)) return;
       setSelectedPageId(result.value.page.id);
     });
@@ -575,7 +580,7 @@ export function WatchScreen() {
     void addWidget({
       environmentId,
       input: buildWatchWidgetAddInput(selectedPage, selectedWidgets, spec.kind),
-    }).then(reportWatchWriteResult);
+    }).then((result) => reportWatchWriteResult(result, m));
   };
 
   const handlePickPackSource = (source: WatchPackWidgetSource) => {
@@ -595,7 +600,7 @@ export function WatchScreen() {
         source,
         instanceId === undefined ? {} : { instanceId },
       ),
-    }).then(reportWatchWriteResult);
+    }).then((result) => reportWatchWriteResult(result, m));
   };
 
   // One committed placement per gesture — the board only calls this for
@@ -610,7 +615,7 @@ export function WatchScreen() {
     void setLayout({
       environmentId,
       input: buildWatchWidgetSetLayoutInput(selectedPage, widgetId, placement),
-    }).then(reportWatchWriteResult);
+    }).then((result) => reportWatchWriteResult(result, m));
   };
 
   const handleConfigureSave = (widget: WatchWidget, config: WatchWidgetConfig) => {
@@ -621,6 +626,7 @@ export function WatchScreen() {
         input: buildWatchWidgetConfigureInput(widget, config),
       }),
       () => setConfiguringWidgetId(null),
+      m,
     );
   };
 
@@ -710,7 +716,7 @@ export function WatchScreen() {
       void addWidget({
         environmentId,
         input: buildWatchWidgetDuplicateInput(page, selectedWidgets, widget),
-      }).then(reportWatchWriteResult);
+      }).then((result) => reportWatchWriteResult(result, m));
       return;
     }
     if (action === "export-copy" || action === "export-download") {
@@ -762,7 +768,7 @@ export function WatchScreen() {
       void removeWidget({
         environmentId,
         input: { pageId: page.id, widgetId: widget.id, expectedRevision: page.revision },
-      }).then(reportWatchWriteResult);
+      }).then((result) => reportWatchWriteResult(result, m));
       return;
     }
     if (action.startsWith("move-to:")) {
@@ -774,7 +780,7 @@ export function WatchScreen() {
       void moveWidgetToPage({
         environmentId,
         input: buildWatchWidgetMoveToPageInput(widget, page, destination, destinationWidgets),
-      }).then(reportWatchWriteResult);
+      }).then((result) => reportWatchWriteResult(result, m));
     }
   };
 
@@ -904,7 +910,7 @@ export function WatchScreen() {
               onDuplicatePage={(pageId) => {
                 if (environmentId === null) return;
                 void duplicatePage({ environmentId, input: { pageId } }).then((result) => {
-                  reportWatchWriteResult(result);
+                  reportWatchWriteResult(result, m);
                   if (AsyncResult.isSuccess(result)) setSelectedPageId(result.value.page.id);
                 });
               }}
@@ -912,7 +918,7 @@ export function WatchScreen() {
               onRestorePage={(pageId) => {
                 if (environmentId === null) return;
                 void restorePage({ environmentId, input: { pageId } }).then((result) => {
-                  reportWatchWriteResult(result);
+                  reportWatchWriteResult(result, m);
                   if (AsyncResult.isSuccess(result)) setSelectedPageId(result.value.page.id);
                 });
               }}
@@ -925,12 +931,12 @@ export function WatchScreen() {
                     scope,
                     ...(projectId === undefined ? {} : { projectId }),
                   },
-                }).then(reportWatchWriteResult);
+                }).then((result) => reportWatchWriteResult(result, m));
               }}
               onReorderPage={(pageId, beforePageId) => {
                 if (environmentId === null) return;
                 void reorderPage({ environmentId, input: { pageId, beforePageId } }).then(
-                  reportWatchWriteResult,
+                  (result) => reportWatchWriteResult(result, m),
                 );
               }}
               onStartRename={(pageId) => setRenamingPageId(pageId)}

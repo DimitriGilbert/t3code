@@ -23,7 +23,6 @@ import { Button } from "~/components/ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { toastManager } from "~/components/ui/toast";
 import { useNowMinute } from "~/hooks/useNowMinute";
-import { m } from "~/i18n/messages";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useOrchestrationCommand } from "~/state/use-orchestration-command";
 import { threadEnvironment } from "~/state/threads";
@@ -75,9 +74,9 @@ function ActiveWorkRow(props: {
       const error = squashAtomCommandFailure(result);
       toastManager.add({
         type: "error",
-        title: m(msg("Could not stop the thread")),
+        title: messages(msg("Could not stop the thread")),
         description:
-          error instanceof Error ? error.message : m(msg("The interrupt request failed.")),
+          error instanceof Error ? error.message : messages(msg("The interrupt request failed.")),
       });
     }
   };

@@ -98,6 +98,7 @@ it.layer(NodeServices.layer)("service preflight database", (it) => {
         { upstreamLast: 110, watchFirst: 111 },
         { upstreamLast: 118, watchFirst: 119 },
         { upstreamLast: 135, watchFirst: 136 },
+        { upstreamLast: 144, watchFirst: 145 },
       ]) {
         const forkWatch = path.join(path.dirname(databasePath), `fork-watch-${watchFirst}.sqlite`);
         const forkWatchDb = new NodeSqlite.DatabaseSync(forkWatch);

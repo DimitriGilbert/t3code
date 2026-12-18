@@ -5,6 +5,7 @@ import {
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
+import { mSource } from "gt-react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 const state = vi.hoisted(() => ({ toast: vi.fn() }));
@@ -45,13 +46,13 @@ afterEach(() => {
 
 describe("reportWatchWriteResult", () => {
   it("keeps the dedicated warning toast for a revision conflict", () => {
-    reportWatchWriteResult(conflictResult());
+    reportWatchWriteResult(conflictResult(), mSource);
     expect(state.toast).toHaveBeenCalledTimes(1);
     expect(state.toast).toHaveBeenCalledWith(expect.objectContaining({ type: "warning" }));
   });
 
   it("surfaces a non-conflict write failure as an error toast", () => {
-    reportWatchWriteResult(collisionResult());
+    reportWatchWriteResult(collisionResult(), mSource);
     expect(state.toast).toHaveBeenCalledTimes(1);
     const toast = state.toast.mock.calls[0]![0] as { type: string; description?: string };
     expect(toast.type).toBe("error");
@@ -59,14 +60,14 @@ describe("reportWatchWriteResult", () => {
   });
 
   it("toasts transport-level failures too", () => {
-    reportWatchWriteResult(AsyncResult.failure(Cause.fail(new Error("socket closed"))));
+    reportWatchWriteResult(AsyncResult.failure(Cause.fail(new Error("socket closed"))), mSource);
     const toast = state.toast.mock.calls[0]![0] as { type: string; description?: string };
     expect(toast.type).toBe("error");
     expect(toast.description).toBe("socket closed");
   });
 
   it("stays silent on success", () => {
-    reportWatchWriteResult(AsyncResult.success(undefined));
+    reportWatchWriteResult(AsyncResult.success(undefined), mSource);
     expect(state.toast).not.toHaveBeenCalled();
   });
 });
@@ -74,7 +75,7 @@ describe("reportWatchWriteResult", () => {
 describe("settleWatchWidgetConfigure", () => {
   it("closes the form only once the write lands", async () => {
     const onClose = vi.fn();
-    settleWatchWidgetConfigure(Promise.resolve(AsyncResult.success(undefined)), onClose);
+    settleWatchWidgetConfigure(Promise.resolve(AsyncResult.success(undefined)), onClose, mSource);
     await flush();
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(state.toast).not.toHaveBeenCalled();
@@ -82,7 +83,7 @@ describe("settleWatchWidgetConfigure", () => {
 
   it("keeps the draft mounted on a revision conflict", async () => {
     const onClose = vi.fn();
-    settleWatchWidgetConfigure(Promise.resolve(conflictResult()), onClose);
+    settleWatchWidgetConfigure(Promise.resolve(conflictResult()), onClose, mSource);
     await flush();
     expect(onClose).not.toHaveBeenCalled();
     expect(state.toast).toHaveBeenCalledTimes(1);
@@ -91,7 +92,7 @@ describe("settleWatchWidgetConfigure", () => {
 
   it("keeps the draft mounted on other failures", async () => {
     const onClose = vi.fn();
-    settleWatchWidgetConfigure(Promise.resolve(collisionResult()), onClose);
+    settleWatchWidgetConfigure(Promise.resolve(collisionResult()), onClose, mSource);
     await flush();
     expect(onClose).not.toHaveBeenCalled();
     expect(state.toast).toHaveBeenCalledTimes(1);

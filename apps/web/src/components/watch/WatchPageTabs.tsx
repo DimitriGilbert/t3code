@@ -16,7 +16,7 @@ import {
   watchPageShowsProjectBadge,
 } from "@t3tools/client-runtime/state/watch-pages";
 import type { ProjectId, WatchPage, WatchPageId, WatchPageScope } from "@t3tools/contracts";
-import { msg, T, useGT } from "gt-react";
+import { msg, T, useGT, getMessages } from "gt-react";
 import { CheckIcon, ChevronDownIcon, FolderIcon, PlusIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
@@ -37,7 +37,6 @@ import {
   MenuTrigger,
 } from "~/components/ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
-import { m } from "~/i18n/messages";
 import { readLocalApi } from "~/localApi";
 import { cn } from "~/lib/utils";
 
@@ -64,6 +63,7 @@ async function showPageContextMenu(
 ): Promise<PageMenuAction | null> {
   const api = readLocalApi();
   if (!api) return null;
+  const m = await getMessages();
   const moveLeft = watchPageReorderBefore(orderedPages, page.id, "left");
   const moveRight = watchPageReorderBefore(orderedPages, page.id, "right");
   return api.contextMenu.show<PageMenuAction>(

@@ -638,8 +638,6 @@
     ["free"],
     "。空间用尽后智能体会失败。请删除不再需要的工作树。"
   ],
-  "79c1175191d93fb9": "大部分时间工作都在等待空闲的 CPU，因此智能体和构建运行缓慢。",
-  "a6932d527b6e3772": "大部分时间工作都在等待磁盘读写，因此智能体运行缓慢。",
   "8331636ba4228be0": [["agent"], "（共享）"],
   "c1063e828b48acfd": "无法强制停止智能体",
   "64fc680292b5ee66": "强制停止智能体？",
@@ -677,7 +675,6 @@
   ],
   "1f2a2df3d9d79339": [["section"], "（", ["count"], "）"],
   "d5b0e09ba936e07b": "工作中",
-  "e383e5fef833243b": "重命名分组",
   "016a8894ec3445da": "取消分组",
   "0d3c18666db35887": ["分组「", ["name"], "」的操作"],
   "9d9449dceadb1b2c": [
@@ -3620,7 +3617,6 @@
   "63fb55da2b0d1aa9": "正在编辑排队消息",
   "13f7bdd4cffdd47c": "模型不可用。打开模型设置。",
   "d718fdf33b5ef28a": "你的下一条消息将以全新上下文开始。智能体不会看到此会话中较早的消息。",
-  "4fd2650e76e97386": "正在转写",
   "771962ef67527f6f": "按空格使用",
   "59d08d0655f9c685": "此连接无法控制此任务。你仍可编辑草稿。",
   "0fd616f271df36e3": "开放",
@@ -3846,8 +3842,6 @@
   ],
   "20102b1884591f73": "还没有智能体",
   "c0ba1ec68e4e3faf": "命令",
-  "56a4f42d7088ad75": "监控",
-  "51501c6c2d5a471e": "后台任务",
   "5caab9cd43475707": ["等待你操作 · ", ["kind"]],
   "d5fc26bc0e251a53": "后台没有正在运行的内容。",
   "52dc93a40982a2a0": "无法更新会话",
@@ -4607,11 +4601,6 @@
   "dd55ffa14363ed2b": [["organization"], " 的策略不允许导入浏览器 Cookie。"],
   "dd955cc248d3f3c2": [["organization"], " 的策略不允许在其他设备上打开此机器的本地服务器。"],
   "dd51c3de69b95eeb": [["organization"], " 的策略不允许使用项目的工作树布局命令。"],
-  "7f077a6f7a5a8548": [
-    "当智能体使用 ",
-    ["providers"],
-    " 工作时准备上下文。在 Codex 测试中，暂停时间从 7–8 秒缩短至约 20 毫秒。Codex 需要远程压缩 v2，更改从下一轮生效。"
-  ],
   "5d32a2f2dc3fa825": "使用默认值",
   "9166fb07e13f1ba7": "在你回来后",
   "6df173423afc9e8e": "缓存过期前（测试版）",
@@ -6858,6 +6847,50 @@
       }
     ]
   ],
+  "5f6fbcd17abd992e": "Listed watch pages",
+  "0034139fe2686dbb": "Tried to list watch pages",
+  "c16115ea2725d758": "Listed watch connectors",
+  "7927559f4bba48a8": "Tried to list watch connectors",
+  "7cc409ebcdcf33b9": "Added watch connectors",
+  "d8f48ce33f263d0f": "Tried to add watch connectors",
+  "a486a2e8bb96546f": "Updated watch connectors",
+  "e815f5d27ce84c54": "Tried to update watch connectors",
+  "1ee5eec728351cbe": "Removed watch connectors",
+  "1c38048d9549c8e0": "Tried to remove watch connectors",
+  "d6a190a5ebf7480b": "Configured watch connectors",
+  "85a824d9b2381cb3": "Tried to configure watch connectors",
+  "beb93f7e62076aef": "Installed watch connectors",
+  "4b5d876ca52ea8a1": "Tried to install watch connectors",
+  "f98fdd27d6e1113c": "Rolled back watch connectors",
+  "5d79a251275dc0d7": "Tried to roll back watch connectors",
+  "2601463bc1318367": "Uninstalled watch connectors",
+  "647fd5f91c7fd5d5": "Tried to uninstall watch connectors",
+  "df33b481849c0ff6": "Read watch notifications",
+  "7db88a17f5d02077": "Tried to read watch notifications",
+  "6fe7c975dc1b61c2": "Updated watch notification preferences",
+  "73b852032602a147": "Tried to update watch notification preferences",
+  "3e9bdc5a1078a359": "Exported watch widgets",
+  "0663ec24775e4ef5": "Tried to export watch widgets",
+  "4f518a9a35af35d7": "Imported watch widgets",
+  "276d7ddd5b7a1c0a": "Tried to import watch widgets",
+  "a23eede534e7e334": "Published watch widgets",
+  "49cfeeb2efb2cda0": "Tried to publish watch widgets",
+  "e86a5b8d55b5cc31": "Listed clanker workflows",
+  "6bae078e149d33a6": "Tried to list clanker workflows",
+  "8556f188e32e3212": "Read clanker workflows",
+  "2208c1023b9850e5": "Tried to read clanker workflows",
+  "724fd1db43b040be": "Validated clanker workflows",
+  "9fb2cb071054bea9": "Tried to validate clanker workflows",
+  "6972b93b55969066": "Listed clanker runs",
+  "f777d8fdbc13067d": "Tried to list clanker runs",
+  "768323d231f1a8ba": "Read clanker runs",
+  "a5b119bab7afe05c": "Tried to read clanker runs",
+  "1b56215d90ccf5f1": "Started clanker runs",
+  "b3db8a34f38c0ae6": "Tried to start clanker runs",
+  "698a289f4c7ac3da": "Resumed clanker runs",
+  "34b9ee43d5fb2fd9": "Tried to resume clanker runs",
+  "eb5d937958246d1f": "Cancelled clanker runs",
+  "1202e497cbee0ad3": "Tried to cancel clanker runs",
   "5887433c45d03e78": "已复制会话",
   "f8dd92a3549f906f": "无法复制会话",
   "86dc00963b0c0848": "已复制 PR 链接",
@@ -6927,7 +6960,6 @@
   "fa8574804caba656": ["在 ", ["step"], " 休眠中"],
   "2f83677044ff3a39": ["正在排队等待 ", ["pool"]],
   "9857884318f5d36c": ["运行 ", ["run"]],
-  "b587ba15d20394a8": [["count"], " 个运行进行中"],
   "6826ad7049c1da32": "等待中",
   "3f4c4394275ba960": ["正在等待 ", ["step"]],
   "96e261ec462ae465": "已完成",
@@ -8176,7 +8208,6 @@
     ]
   ],
   "55be5bf2ac6ed38e": [["first"], " 和 ", ["second"]],
-  "b3b574a4fc90cc14": [["items"], " 和 ", ["last"]],
   "645318050ff9cf71": "已思考",
   "fa44b4c161a9e427": ["已思考（×", ["count"], "）"],
   "db156f54150910d9": [
@@ -10109,36 +10140,6 @@
   "83f1507db48c66df": "已到重置时间",
   "39adbae8d6cc5a6e": ["还需 ", ["duration"]],
   "ef8e07afd76da1f0": ["↻ ", ["duration"]],
-  "b3f11f03195b5d6b": "每周",
-  "e55b6868eba798d4": "会话",
-  "9cdef6d684681d39": "每月",
-  "bc16681dd895f297": ["当前可用 ", ["ready"], "/", ["total"]],
-  "1d3c43da6f19c73b": "需要刷新",
-  "e3850871b1b234e2": "数据不完整",
-  "fc18083961f52b71": "部分模型可用",
-  "2b6ecc8373491465": ["已达到", ["limit"], "限额"],
-  "9977241166f6d901": "当前可用",
-  "8d5e528dbc9f8bd6": [["percent"], "% 已锁定"],
-  "6fbe3421e2527dd8": "重置时间未知",
-  "c869bd16674a6906": [["ready"], " 个可用 · ", ["blocked"], " 个受限"],
-  "c56ece1ac6850be6": ["已上报 ", ["current"], "/", ["accounts"]],
-  "ee67c737bd70c2ea": ["可用 ", ["ready"], "/", ["accounts"]],
-  "c89b3fb569acc63f": ["最新数据 ", ["current"], "/", ["accounts"]],
-  "d6139ba34dc6f626": [["percent"], "% 可用"],
-  "ccef55b7b4072319": ["按 ", ["plan"], " 套餐折算为 ", ["amount"], "/", ["capacity"], " 个账号"],
-  "de16fd676666f667": ["相当于单个账号全部额度的 ", ["amount"], " 倍"],
-  "306dd5e42c1a131d": "按套餐加权",
-  "3072c40642c7d8b0": ["最新 ", ["current"], "/", ["accounts"]],
-  "97c571f70aed6998": "上次上报",
-  "0f0acb687c7477c6": [["time"], "解锁"],
-  "5fa0a44d11531c75": "解锁时间未知",
-  "4bf6211e5871f29b": [["time"], "恢复"],
-  "6bbf019322d4310a": "上限 0 美元",
-  "bb6aa9672acc773d": "重置时间晚于平时",
-  "864a3c4e018e6a72": "余额低",
-  "ee52e0a89639448b": "消耗过快",
-  "5cbeab7bc06cd98b": "解锁",
-  "9119efe941b9fc8c": "已锁定",
   "816a5b426cba009e": "归档",
   "16da8b4d8924a6a2": "聊天",
   "e16a5f04ad34bea6": "编辑定时任务",
@@ -12301,7 +12302,6 @@
   "7f26d39b2e4645a9": "加载中",
   "b655b62eded46c1a": "无法加载更早的会话，点击重试",
   "aa485acaeb072b16": "拖动会话可调整顺序、置顶或标为已搞定。松开时保存更改。",
-  "f23bdd9e60895d3b": ["打开子智能体 ", ["label"]],
   "c3ae82e703d6e80b": "后台没有正在运行的内容。",
   "ece450a743ee54dc": [
     "等待你操作 · ",
@@ -12596,15 +12596,6 @@
       }
     ]
   ],
-  "079c938b15263152": [
-    [
-      "count",
-      "plural",
-      {
-        "other": [["shown"], "个包含拉取请求的线程"]
-      }
-    ]
-  ],
   "3e9a8eef15d24479": "显示分组中的会话。",
   "5de57696f3ecc2e5": "隐藏分组中的会话。",
   "2901319785f41e37": ["丢弃 ", ["title"]],
@@ -12758,29 +12749,10 @@
   "20b2af0ee024aed5": [["environment"], " · ", ["detail"]],
   "a4620bf76d66be52": "允许",
   "25c7d7571a5d3ccf": "不允许",
-  "276acd81f29d4716": "已用时间",
-  "167d2f02c9a0f1d7": "剩余时间",
-  "bf936b6d699babfd": [["provider"], " · 时间表"],
-  "52e452daee895624": "时间表",
-  "5eb8c8980296dbfb": "下一次",
-  "1457610d73b621a6": "假设不再使用",
-  "b1f90e0f1b4b84fc": "额度池平均值",
-  "380fb413605f5c81": "查找账号",
+  "5eb8c8980296dbfb": "下一页",
   "94cdb67e3a37baf6": "显示账户详情",
-  "8f9fffc1bb483d73": [["count"], " 台设备"],
-  "194095a54a185d97": ["最新数据来自 ", ["machine"]],
-  "ccb97879b506c43f": "没有匹配的账号",
-  "e8a75e18a8125e39": ["显示全部 ", ["count"], " 个账号"],
-  "87d200a35fe8a47f": "隐藏邮箱",
-  "1c398ff47bd0c86e": "显示邮箱",
-  "77b53011404ee47b": "已用额度",
-  "4dfd4d0da31e7372": "剩余额度",
-  "b56f8aa608e67c48": "重置时间",
-  "ea9e126a6642207e": "倒计时",
   "d0fa717d49d42313": "隐藏账户邮箱",
   "9028c87074e02483": "显示账户邮箱",
-  "82a7e6d3551f8e04": "已计入",
-  "56391cb324474b10": "其他读数",
   "ef6f24ec951d5f6b": [
     {
       "i": 1,
@@ -13165,5 +13137,456 @@
   "1ab119761e56e578": "同时设置浅色和深色外观",
   "24acaf6376f08666": [["theme"], " 主题"],
   "fc81bc22e1922b68": [["mode"], " 外观"],
-  "8d545d54c0a9e950": "隐藏智能体执行的命令、编辑和搜索。“隐藏成功的调用”仍保留失败项；“专注模式”仅显示最终回答。审批、提问和错误始终显示。"
+  "8d545d54c0a9e950": "隐藏智能体执行的命令、编辑和搜索。“隐藏成功的调用”仍保留失败项；“专注模式”仅显示最终回答。审批、提问和错误始终显示。",
+  "8e13d7c081a05ceb": "编辑分组",
+  "f18e7c514079a1a3": "轻点拍照，长按录制有声视频",
+  "5941295d99a5750d": [["count"], " 台机器上有任务正在等待磁盘 I/O"],
+  "761dcc4ab9495a43": "等待磁盘 I/O",
+  "7a223883fd320bba": [["name"], " 上有任务正在等待磁盘 I/O"],
+  "a2ef71d438eccb33": "部分任务正在等待空闲的 CPU。",
+  "17fa2f20e4ca5c3f": "部分任务正在等待磁盘读取或写入完成。",
+  "0f5b427987aa98b9": "草稿",
+  "21143872c444ccc5": "无法加载构件",
+  "3a72b1fe5eb40903": "此版本没有构件",
+  "bbb056dfb2f5537f": "构件",
+  "8a1f9bbe21d7c3c8": "上一页",
+  "48a6fa34da982072": "请在设置中允许访问麦克风，以录制有声视频。",
+  "c3634a39f8c033a6": "撤销",
+  "fffe0c4762768026": "全部重置",
+  "87fb3f6be3f8e816": ["撤销对 ", ["tool"], " 的批准"],
+  "d6515e16e908a762": "拍照或录像",
+  "95937b8d260b6a03": ["窗口剩余 ", ["timeLeft"], "%"],
+  "b13dfb8a465528df": [
+    "当智能体使用 ",
+    ["providers"],
+    " 工作时准备上下文。对于 ",
+    ["openCode"],
+    "，更改将在 T3 Code 下次启动服务器时生效。在 Codex 测试中，暂停时间从 7–8 秒缩短至约 20 毫秒。Codex 需要远程压缩 v2，更改从下一轮生效。"
+  ],
+  "9f218771174cc38d": "字母图标",
+  "e6923dd37872e51a": "灰色",
+  "f49d6ba6c406a5f7": "红色",
+  "0785d19a6f4077ec": "橙色",
+  "a00d971844a867cc": "琥珀色",
+  "8c80d344438840fa": "黄色",
+  "8eb77e1d870796b9": "青柠色",
+  "dc615616e350315f": "绿色",
+  "07002b88ac8fb6b8": "翠绿色",
+  "262b629fedc268a3": "蓝绿色",
+  "40a5dc7485c8277f": "青色",
+  "57e9fd618c72e663": "天蓝色",
+  "6e7978865df6e703": "蓝色",
+  "7994d267536a0f7b": "靛蓝色",
+  "f673f3346658d88e": "紫罗兰色",
+  "36e77667a9ed5c1a": "紫色",
+  "9bd3a944bac22f40": "紫红色",
+  "4650289399883fd1": "粉色",
+  "24ad1d8afab5ea75": "玫红色",
+  "9be4e622660e62f6": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " 个运行进行中"]
+      }
+    ]
+  ],
+  "806f44c2bf6a1aa6": "T3 Code 工具",
+  "4794fd5ae2302a97": ["始终允许 ", ["count"], " 项"],
+  "c28f422543af48ca": "在此项目中始终允许",
+  "5ef0f0c490befdec": ["已拒绝 · ", ["label"]],
+  "dd7a0e610bf902ea": ["已停止 · ", ["label"]],
+  "9853fc48123a72bc": ["失败 · ", ["label"]],
+  "07376fb60aafbb40": ["已拒绝 · ", ["path"]],
+  "fab434b13ad60559": ["已停止 · ", ["path"]],
+  "ab679a5ba95bf9b2": ["未能创建 ", ["label"]],
+  "ff98175d9ea0ed3b": ["未能编辑 ", ["label"]],
+  "2c35be7a859941f0": ["正在创建 ", ["label"]],
+  "be81ceabbb653b72": ["正在编辑 ", ["label"]],
+  "0f8f5455c3cd666f": ["已创建 ", ["label"]],
+  "e33b2780c2056117": ["已编辑 ", ["label"]],
+  "1fa5fc7da32a345d": "Open VSX 返回了格式错误的主题详情。",
+  "c2e3c3c3b63ea680": "Open VSX 响应超时。",
+  "027f403ccd41459f": "Open VSX 搜索当前不可用。",
+  "4d61476f04edf4a9": "Open VSX 返回的响应过大。",
+  "2e694fc04d46f45a": "Open VSX 返回了无法读取的响应。",
+  "84f1da06fe6a969e": "Open VSX 返回了无法读取的搜索响应。",
+  "ec69f8d97868d1c4": "Open VSX 主题详情不可用。",
+  "6319cbefc79efd83": "Open VSX 返回的详情响应过大。",
+  "ebae9b409a1fa046": "Open VSX 返回的清单过大。",
+  "2d4b659296aa63ad": "扩展清单",
+  "f6984f01415c7949": "Open VSX 返回了无法读取的主题详情。",
+  "97bc0c1adce990b6": "Open VSX 主题详情当前不可用。",
+  "b1af34ecfb358375": [["description"], " 不是有效的 JSON。"],
+  "d7c1bbca6cd628f4": "主题路径不是安全的相对包路径。",
+  "ce1beeedeb1b46a6": "主题路径超出了扩展包范围。",
+  "9c16b6c4dda2ddbd": "该扩展包缺少 ZIP 目录。",
+  "8960d0b3fbb841c4": "该扩展包的 ZIP 目录无效。",
+  "037fb626ffb2a749": "该扩展包包含的文件过多。",
+  "71a445a24349db4f": "该扩展包包含不支持的 ZIP64 元数据。",
+  "470973131e369710": "该扩展包解压后超出安全导入上限。",
+  "d433b9cbdfdd059a": "该扩展包的压缩比不安全。",
+  "1c56b4b9364b22d4": ["扩展包中缺少 ", ["description"], "。"],
+  "95745db4630ee73f": [["description"], " 的大小元数据无法读取。"],
+  "9d8ceefbe758be27": [["description"], " 过大。"],
+  "331d927b0401fd43": "主题的包含层级过深。",
+  "a9fea5530c531a91": "主题的包含关系存在循环。",
+  "fecee82bdd64ccc9": "该扩展引用的主题文件过多。",
+  "91c6c1ad2a9d6a9c": "无法下载该 Open VSX 主题。",
+  "4af9ddcb8e34d86e": "该主题扩展过大，无法安全导入。",
+  "a70a730797ff0829": "Open VSX 扩展的清单无法读取。",
+  "1c63acc81dd47294": "Open VSX 扩展的清单过大。",
+  "7f5db54c4b687546": "该扩展不包含配色主题。",
+  "89d828d37f0323e9": "该扩展包含的配色主题过多，无法安全导入。",
+  "75c450c2fa57ab13": "Open VSX 主题的校验和无法读取。",
+  "0e3160abf579fbe3": "该 Open VSX 校验和响应无效。",
+  "d714ff16813afa89": "该 Open VSX 主题的校验和无效。",
+  "5567f39cde88160b": "该 Open VSX 主题未通过完整性检查。",
+  "4d514e1225a5edba": "无法打开该 Open VSX 扩展包。",
+  "fa5e7cd6b78fa81f": "该扩展包与所选的 Open VSX 主题不匹配。",
+  "db8f903a7fe7f4bc": "该扩展包与其声明的许可证不匹配。",
+  "1e04834c2ea257b5": "该扩展中有一个或多个配色主题无法安全导入。",
+  "c6b2ce032370ce8d": "该扩展没有可用的配色主题。",
+  "ad2f325760285323": ["“", ["role"], "”的颜色必须是字面量 CSS 颜色，例如 oklch(0.62 0.2 280)。"],
+  "d5dfb268e502f3b3": "主题颜色必须是对象。",
+  "dd60a46ac888eaea": ["“", ["role"], "”不是受支持的主题颜色角色。"],
+  "8a864eb35972718e": "主题文件至少要添加一个颜色角色。",
+  "e2d0451ba6d5d4b9": ["主题的“", ["name"], "”必须是字面量 CSS 颜色。"],
+  "3dd8c94d9649c4fd": "主题文件必须包含 JSON 对象。",
+  "707881616f159f66": ["此主题文件使用了不受支持的版本，需要 ", ["version"], "。"],
+  "5b6419104919e4c6": "主题文件需要名称（最多 48 个字符）。",
+  "fca3d4d32e9d71cf": "主题文件需要指定外观：“light”或“dark”。",
+  "5333882d6c788a59": "主题文件需要 colors 对象。",
+  "0e8dde6012141c76": "主题 ID 只能包含小写字母、数字和连字符。",
+  "3d51a008799623ef": ["主题 ID “", ["id"], "”为保留名称。"],
+  "1b5616c4e07395de": "主题集合需要有效的 ID 和名称。",
+  "ba7d611583efec3f": ["主题 CSS 必须是不超过 ", ["max"], " 个字符的文本。"],
+  "2824b01c94cdc642": "主题变体必须是对象。",
+  "cae547f9f04e2b93": "主题变体只能命名为“light”或“dark”。",
+  "52655ea85f8fb5ab": ["主题变体不能重复基础外观“", ["appearance"], "”。"],
+  "5a9071da109c45cb": "主题文件不是有效的 JSON。",
+  "891e0ec4c7b45484": "VS Code 主题",
+  "a7bcc4ed3e4e3383": "该 VS Code 主题没有“editor.background”颜色，无法据此生成配色。",
+  "99787fcc8906b220": "表情",
+  "aa0df4eab06f5182": "字母",
+  "9a471246c0b75e69": "子代理",
+  "9aea90dd2673afd1": "调整命令输出高度",
+  "a97a2bca7216d622": "打开审批",
+  "820ab9da43259b4a": "打开问题",
+  "ab1e5c251a7e98be": ["分段 ", ["index"], "，", ["account"], "，剩余 ", ["remaining"], "%"],
+  "10dd7f02db88e9bd": [
+    "分段 ",
+    ["index"],
+    "，",
+    ["account"],
+    "，剩余 ",
+    ["remaining"],
+    "%，窗口剩余 ",
+    ["timeLeft"],
+    "%"
+  ],
+  "4dc2eff55b627972": [
+    "分段 ",
+    ["index"],
+    "，",
+    ["account"],
+    "，剩余 ",
+    ["remaining"],
+    "%，",
+    ["resetsIn"],
+    "，",
+    [
+      "credits",
+      "plural",
+      {
+        "other": ["已存有 ", ["credits"], " 个重置额度"]
+      }
+    ]
+  ],
+  "b25a746a5575150c": [
+    "分段 ",
+    ["index"],
+    "，",
+    ["account"],
+    "，剩余 ",
+    ["remaining"],
+    "%，",
+    ["resetsIn"]
+  ],
+  "c305b8ae86a6c84e": [
+    "分段 ",
+    ["index"],
+    "，",
+    ["account"],
+    "，剩余 ",
+    ["remaining"],
+    "%，",
+    [
+      "credits",
+      "plural",
+      {
+        "other": ["已存有 ", ["credits"], " 个重置额度"]
+      }
+    ]
+  ],
+  "1d5449700a1a967e": [
+    "重置",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "d0c561575b60fb4c": [
+    "均匀进度：此时应剩余 ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "%"
+  ],
+  "f0dc6d49a7bbbd01": [
+    "恢复池的 ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "%"
+  ],
+  "76d55f86413808ad": "分组颜色背景",
+  "5ca008b1629ffacb": ["PR：", ["count"]],
+  "908656813038aaad": "移除图标",
+  "929573e3cfc82ae9": "一次只能下载或更改一个模型。请等待当前操作完成后重试。",
+  "140118abcfb24271": "正在录像",
+  "551ac50634a4b00e": "录制视频",
+  "3191668c53a48a74": "停止录像",
+  "38d68ba0b865e92e": ["分段 ", ["index"], "，", ["account"], "，已用 ", ["used"], "%"],
+  "97ae0f5d60afd341": [
+    "分段 ",
+    ["index"],
+    "，",
+    ["account"],
+    "，已用 ",
+    ["used"],
+    "%，窗口剩余 ",
+    ["timeLeft"],
+    "%"
+  ],
+  "9bf9b364249a5911": [
+    "分段 ",
+    ["index"],
+    "，",
+    ["account"],
+    "，已用 ",
+    ["used"],
+    "%，",
+    ["resetsIn"],
+    "，",
+    [
+      "credits",
+      "plural",
+      {
+        "other": ["已存有 ", ["credits"], " 个重置额度"]
+      }
+    ]
+  ],
+  "de9f2cc636afcbcc": [
+    "分段 ",
+    ["index"],
+    "，",
+    ["account"],
+    "，已用 ",
+    ["used"],
+    "%，",
+    ["resetsIn"]
+  ],
+  "e5335fa1b7001d1d": [
+    "分段 ",
+    ["index"],
+    "，",
+    ["account"],
+    "，已用 ",
+    ["used"],
+    "%，",
+    [
+      "credits",
+      "plural",
+      {
+        "other": ["已存有 ", ["credits"], " 个重置额度"]
+      }
+    ]
+  ],
+  "e38451cf750023a4": [
+    "均匀进度：此时应已用 ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "%"
+  ],
+  "b7a6a8d6c37949f6": ["将 ", ["name"], " 移到另一台机器"],
+  "d181b3bad4079daa": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["已撰写 ", ["count"], " 份 T3 反馈"]
+      }
+    ]
+  ],
+  "e7c9da1231bedb7a": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["尝试撰写 ", ["count"], " 份 T3 反馈"]
+      }
+    ]
+  ],
+  "99d5c1ebf7b55fa5": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "已撰写 T3 反馈",
+        "declined": "已拒绝撰写 T3 反馈",
+        "failed": "撰写 T3 反馈失败",
+        "inProgress": "正在撰写 T3 反馈",
+        "other": "正在撰写 T3 反馈",
+        "stopped": "已停止撰写 T3 反馈"
+      }
+    ]
+  ],
+  "7691b8f075264bbf": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["已搜索 T3 工具 ", ["count"], " 次"]
+      }
+    ]
+  ],
+  "8da6d26f2524bdc3": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["尝试搜索 T3 工具 ", ["count"], " 次"]
+      }
+    ]
+  ],
+  "0bbbf11cb77ddc50": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "已搜索 T3 工具",
+        "declined": "已拒绝搜索 T3 工具",
+        "failed": "搜索 T3 工具失败",
+        "inProgress": "正在搜索 T3 工具",
+        "other": "正在搜索 T3 工具",
+        "stopped": "已停止搜索 T3 工具"
+      }
+    ]
+  ],
+  "5743338afcf5b9ca": "让 T3 Code 中的智能体制作一个小组件",
+  "16c8e9fab922a117": "此小组件已被删除",
+  "78ec8705c8d14b46": "更新于 {time}",
+  "90edb9eecfedfd91": "主屏幕小组件",
+  "ae51556a21bc11d2": "向智能体请求一个小组件，例如“显示我未关闭 PR 的小组件”。然后将 T3 Code 小组件添加到主屏幕并选择它。",
+  "c543325e531ea56f": "小组件加载完成前连接已断开。",
+  "4d7489f5c0d58939": "此环境的服务器尚不支持主屏幕小组件。",
+  "1a6d5148c6afc7b2": "正在加载小组件…",
+  "ddec2a75ea2105f3": "还没有小组件。",
+  "872dfeaefa15511e": "删除小组件？",
+  "d0851f9b44862d3e": "无法删除小组件",
+  "e4d992a3791defa9": "小组件",
+  "b4ed5e8267765416": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["已设置主屏幕小组件 ", ["count"], " 次"]
+      }
+    ]
+  ],
+  "47aa325158f38dbc": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["尝试设置主屏幕小组件 ", ["count"], " 次"]
+      }
+    ]
+  ],
+  "b987a78de71290c0": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["已列出主屏幕小组件 ", ["count"], " 次"]
+      }
+    ]
+  ],
+  "a08fea400d088350": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["尝试列出主屏幕小组件 ", ["count"], " 次"]
+      }
+    ]
+  ],
+  "08021c171417a26b": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["已删除主屏幕小组件 ", ["count"], " 次"]
+      }
+    ]
+  ],
+  "e80093ecda79faa5": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["尝试删除主屏幕小组件 ", ["count"], " 次"]
+      }
+    ]
+  ],
+  "c2b9464a71145c2c": "选择小组件",
+  "25bccb6a4e3571f5": "无法加载该线程。请检查其环境是否已连接。",
+  "159da61a487ae4d0": ["已发送到 ", ["title"], "。"],
+  "200b4b8a0e780bff": "无法加载该项目。请检查其环境是否已连接。",
+  "bde35a67a94a3e42": ["已在 ", ["project"], " 中保存对话。环境连接后即会开始。"],
+  "6310de4b0aa9e385": ["已在 ", ["project"], " 中开始对话。"],
+  "af14d98ea14638ce": ["已开始 ", ["title"], "。"],
+  "96443cf98fb8d972": "T3 Code 无法执行此操作。",
+  "d1ff4e050cceab22": "耗时过长，因此 T3 Code 没有执行。请重试。",
+  "62fbb03140bb2a52": "T3 Code 无法读取项目的分支。请重试。",
+  "f4b11cba3f95acdb": "主屏幕小组件",
+  "3de27c47288a73e8": "正在加载小组件…",
+  "79660b93d914e497": "此小组件已被删除。",
+  "c9dfe145a351c5d0": "主屏幕小组件",
+  "2c8c9a369371dbc7": "此应用不支持主屏幕小组件。",
+  "6759f4c70136add9": "添加到主屏幕",
+  "24efeff49e81ac53": [
+    "在主屏幕的空白处长按，轻点“编辑”，然后轻点“添加小组件”。搜索 T3 Code 并添加 Custom Widget。然后长按该小组件，轻点“编辑小组件”，选择“",
+    ["title"],
+    "”。"
+  ],
+  "4db0f99622091c2c": "无法加载此小组件。请检查其环境是否已连接。",
+  "443675ffe9650859": [
+    "在主屏幕的空白处长按，轻点“微件”，然后添加 T3 Code 的 Custom Widget。再选择“",
+    ["title"],
+    "”。"
+  ],
+  "1d39176684bf17b3": "无法插入技能说明。请选择完整且可读的本地技能文件。",
+  "184a922d82984a2b": "插入这些技能说明会使消息过长而无法发送。请缩短草稿或选择更短的技能。",
+  "0a0aefcbfebac904": [["hop"], " · 失败"],
+  "1200e62a6d540c14": [["hop"], " · 未检查"],
+  "35191466396e93e0": ["现在 +", ["percent"], "%"],
+  "eb1790e015a8b351": ["+", ["percent"], "% 即将重置"],
+  "8e371011c030c973": [["duration"], " 后 +", ["percent"], "%"]
 }

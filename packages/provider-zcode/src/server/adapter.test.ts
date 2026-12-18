@@ -2565,7 +2565,7 @@ it.layer(
         } as never,
       });
       const events = yield* Queue.unbounded<
-        ProviderAdapter.ProviderAdapterV2Event & {
+        ProviderAdapter.ProviderAdapterEvent & {
           providerThread?: OrchestrationV2ProviderThread;
           providerTurn?: { id: string };
         }
@@ -4391,12 +4391,12 @@ it.layer(
           nativeThreadId: "child-1",
           providerInstanceId: "zcode-test" as never,
         });
-        const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+        const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
         yield* Stream.runForEach(runtime.events, (event) => Queue.offer(seen, event)).pipe(
           Effect.forkScoped,
         );
         const awaitEvent = Effect.fnUntraced(function* (
-          predicate: (event: ProviderAdapter.ProviderAdapterV2Event) => boolean,
+          predicate: (event: ProviderAdapter.ProviderAdapterEvent) => boolean,
         ) {
           for (;;) {
             const event = yield* Queue.take(seen);
@@ -4730,12 +4730,12 @@ it.layer(
         .openSession({ ...sessionOpenInput, providerSessionId: "psE" as never })
         .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
       const providerThread = yield* runtime.ensureThread(sessionOpenInput);
-      const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+      const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
       yield* Stream.runForEach(runtime.events, (event) => Queue.offer(seen, event)).pipe(
         Effect.forkScoped,
       );
       const awaitEvent = Effect.fnUntraced(function* (
-        predicate: (event: ProviderAdapter.ProviderAdapterV2Event) => boolean,
+        predicate: (event: ProviderAdapter.ProviderAdapterEvent) => boolean,
       ) {
         for (;;) {
           const event = yield* Queue.take(seen);
@@ -5059,7 +5059,7 @@ it.layer(
         .openSession({ ...sessionOpenInput, providerSessionId: "psR" as never })
         .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
       const providerThread = yield* runtime.ensureThread(sessionOpenInput);
-      const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+      const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
       const subagentStatuses = yield* Ref.make<Array<string>>([]);
       yield* Stream.runForEach(runtime.events, (event) =>
         Effect.suspend(() => {
@@ -5070,7 +5070,7 @@ it.layer(
         }).pipe(Effect.andThen(Queue.offer(seen, event))),
       ).pipe(Effect.forkScoped);
       const awaitEvent = Effect.fnUntraced(function* (
-        predicate: (event: ProviderAdapter.ProviderAdapterV2Event) => boolean,
+        predicate: (event: ProviderAdapter.ProviderAdapterEvent) => boolean,
       ) {
         for (;;) {
           const event = yield* Queue.take(seen);
@@ -5292,12 +5292,12 @@ it.layer(
           runtime.hasPendingBackgroundWorkForThread ?? (() => Effect.succeed(false));
         assert.isFalse(yield* hasPending);
         assert.isFalse(yield* forThread(providerThread));
-        const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+        const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
         yield* Stream.runForEach(runtime.events, (event) => Queue.offer(seen, event)).pipe(
           Effect.forkScoped,
         );
         const awaitEvent = Effect.fnUntraced(function* (
-          predicate: (event: ProviderAdapter.ProviderAdapterV2Event) => boolean,
+          predicate: (event: ProviderAdapter.ProviderAdapterEvent) => boolean,
         ) {
           for (;;) {
             const event = yield* Queue.take(seen);
@@ -5638,12 +5638,12 @@ it.layer(
           .openSession({ ...sessionOpenInput, providerSessionId: "psZ" as never })
           .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
         const providerThread = yield* runtime.ensureThread(sessionOpenInput);
-        const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+        const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
         yield* Stream.runForEach(runtime.events, (event) => Queue.offer(seen, event)).pipe(
           Effect.forkScoped,
         );
         const awaitEvent = Effect.fnUntraced(function* (
-          predicate: (event: ProviderAdapter.ProviderAdapterV2Event) => boolean,
+          predicate: (event: ProviderAdapter.ProviderAdapterEvent) => boolean,
         ) {
           for (;;) {
             const event = yield* Queue.take(seen);
@@ -5799,12 +5799,12 @@ it.layer(
         .openSession({ ...sessionOpenInput, providerSessionId: "psA" as never })
         .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
       const providerThread = yield* runtime.ensureThread(sessionOpenInput);
-      const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+      const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
       yield* Stream.runForEach(runtime.events, (event) => Queue.offer(seen, event)).pipe(
         Effect.forkScoped,
       );
       const awaitEvent = Effect.fnUntraced(function* (
-        predicate: (event: ProviderAdapter.ProviderAdapterV2Event) => boolean,
+        predicate: (event: ProviderAdapter.ProviderAdapterEvent) => boolean,
       ) {
         for (;;) {
           const event = yield* Queue.take(seen);
@@ -5818,7 +5818,7 @@ it.layer(
       assert.equal(offer.threadId, "thread-1");
       assert.equal(offer.providerThreadId, providerThread.id);
       assert.equal(offer.driver, "zcode");
-      const beforeAdoption: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+      const beforeAdoption: Array<ProviderAdapter.ProviderAdapterEvent> = [];
       for (;;) {
         const next = yield* Queue.poll(seen);
         if (Option.isNone(next)) break;
@@ -5974,12 +5974,12 @@ it.layer(
         .openSession({ ...sessionOpenInput, providerSessionId: "psB" as never })
         .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
       const providerThread = yield* runtime.ensureThread(sessionOpenInput);
-      const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+      const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
       yield* Stream.runForEach(runtime.events, (event) => Queue.offer(seen, event)).pipe(
         Effect.forkScoped,
       );
       const awaitEvent = Effect.fnUntraced(function* (
-        predicate: (event: ProviderAdapter.ProviderAdapterV2Event) => boolean,
+        predicate: (event: ProviderAdapter.ProviderAdapterEvent) => boolean,
       ) {
         for (;;) {
           const event = yield* Queue.take(seen);
@@ -6256,12 +6256,12 @@ it.layer(
         .openSession({ ...sessionOpenInput, providerSessionId: "psG" as never })
         .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
       const providerThread = yield* runtime.ensureThread(sessionOpenInput);
-      const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+      const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
       yield* Stream.runForEach(runtime.events, (event) => Queue.offer(seen, event)).pipe(
         Effect.forkScoped,
       );
       const awaitEvent = Effect.fnUntraced(function* (
-        predicate: (event: ProviderAdapter.ProviderAdapterV2Event) => boolean,
+        predicate: (event: ProviderAdapter.ProviderAdapterEvent) => boolean,
       ) {
         for (;;) {
           const event = yield* Queue.take(seen);
@@ -6434,7 +6434,7 @@ it.layer(
         .openSession({ ...sessionOpenInput, providerSessionId: "ps9" as never })
         .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
       const providerThread = yield* runtime.ensureThread(sessionOpenInput);
-      const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+      const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
       yield* Stream.runForEach(runtime.events, (event) => Queue.offer(seen, event)).pipe(
         Effect.forkScoped,
       );
@@ -6624,7 +6624,7 @@ it.layer(
           .openSession({ ...sessionOpenInput, providerSessionId: "ps10" as never })
           .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
         const providerThread = yield* runtime.ensureThread(sessionOpenInput);
-        const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+        const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
         yield* Stream.runForEach(runtime.events, (event) => Queue.offer(seen, event)).pipe(
           Effect.forkScoped,
         );
@@ -6960,12 +6960,12 @@ it.layer(
         .openSession({ ...sessionOpenInput, providerSessionId: "psR" as never })
         .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
       const providerThread = yield* runtime.ensureThread(sessionOpenInput);
-      const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+      const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
       yield* Stream.runForEach(runtime.events, (event) => Queue.offer(seen, event)).pipe(
         Effect.forkScoped,
       );
       const awaitEvent = Effect.fnUntraced(function* (
-        predicate: (event: ProviderAdapter.ProviderAdapterV2Event) => boolean,
+        predicate: (event: ProviderAdapter.ProviderAdapterEvent) => boolean,
       ) {
         for (;;) {
           const event = yield* Queue.take(seen);
@@ -7071,7 +7071,7 @@ it.layer(
         .openSession({ ...sessionOpenInput, providerSessionId: "psG" as never })
         .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
       yield* runtime.ensureThread(sessionOpenInput);
-      const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+      const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
       yield* Stream.runForEach(runtime.events, (event) => Queue.offer(seen, event)).pipe(
         Effect.forkScoped,
       );
@@ -7285,7 +7285,7 @@ it.layer(
         .openSession({ ...sessionOpenInput, providerSessionId: "psI" as never })
         .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
       const providerThread = yield* runtime.ensureThread(sessionOpenInput);
-      const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+      const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
       yield* Stream.runForEach(runtime.events, (event) => Queue.offer(seen, event)).pipe(
         Effect.forkScoped,
       );
@@ -7403,7 +7403,7 @@ it.layer(
         .openSession({ ...sessionOpenInput, providerSessionId: "psW" as never })
         .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
       const providerThread = yield* runtime.ensureThread(sessionOpenInput);
-      const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+      const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
       yield* Stream.runForEach(runtime.events, (event) => Queue.offer(seen, event)).pipe(
         Effect.forkScoped,
       );

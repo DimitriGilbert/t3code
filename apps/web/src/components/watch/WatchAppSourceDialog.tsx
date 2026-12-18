@@ -1,5 +1,5 @@
 import type { WatchWidgetSourceRecord } from "@t3tools/contracts";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { useRef } from "react";
 
@@ -30,10 +30,11 @@ export function WatchAppSourceDialog(props: {
   readonly onOpenChange: (open: boolean) => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const copyButtonRef = useRef<HTMLButtonElement | null>(null);
   const { copyToClipboard, isCopied } = useCopyToClipboard<void>({
-    onCopy: () => showAnchoredCopySuccessToast(copyButtonRef),
-    onError: (error: Error) => showAnchoredCopyErrorToast(copyButtonRef, error),
+    onCopy: () => showAnchoredCopySuccessToast(copyButtonRef, m),
+    onError: (error: Error) => showAnchoredCopyErrorToast(copyButtonRef, error, m),
     timeout: ANCHORED_COPY_TOAST_TIMEOUT_MS,
   });
 

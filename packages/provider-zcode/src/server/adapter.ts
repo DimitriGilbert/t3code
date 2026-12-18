@@ -1,6 +1,6 @@
 // oxlint-disable effecttsgo/node-builtin-import -- session and request ids are randomUUIDs minted outside an Effect runtime
 /**
- * ZCode's orchestration-v2 adapter: `ProviderAdapterV2` over
+ * ZCode's orchestration-v2 adapter: `ProviderAdapter` over
  * `zcode app-server --stdio` (Protocol v4). One process per provider session;
  * conversations multiplex via `conversation/<sessionId>` subscriptions.
  *
@@ -286,13 +286,13 @@ interface ActiveZcodeTurn {
   // `null` for observed turns — turns upstream started without a T3 input
   // (provider-native subagent child sessions). They project onto the child
   // thread with runId:null and never emit the run-scoped `turn.terminal`.
-  readonly input: ProviderAdapter.ProviderAdapterV2TurnInput | null;
+  readonly input: ProviderAdapter.ProviderAdapterTurnInput | null;
   readonly nativeTurnId: string;
   readonly providerTurnId: ProviderTurnId;
   readonly providerThread: OrchestrationV2ProviderThread;
   readonly providerTurnOrdinal: number;
   readonly projectionThreadId: ThreadId;
-  readonly projectionRunId: ProviderAdapter.ProviderAdapterV2TurnInput["runId"] | null;
+  readonly projectionRunId: ProviderAdapter.ProviderAdapterTurnInput["runId"] | null;
   readonly rootNodeId: NodeId;
   // The sendText/compact commandId that admitted this turn — matches
   // `control.activeWorks[].sourceCommandId`, which is how a late stop
@@ -360,9 +360,9 @@ interface ZcodeConversation {
   backgroundWorks: ReadonlyArray<ZCodeSchema.BackgroundWorkSummary>;
   subagents: ZCodeSchema.SubagentProjectionState | undefined;
   goal: ZCodeSchema.GoalState | null;
-  readonly firstSnapshot: Deferred.Deferred<void, ProviderAdapter.ProviderAdapterV2Error>;
+  readonly firstSnapshot: Deferred.Deferred<void, ProviderAdapter.ProviderAdapterError>;
   readonly turns: Map<string, ActiveZcodeTurn>;
-  readonly pendingInputs: Map<string, ProviderAdapter.ProviderAdapterV2TurnInput>;
+  readonly pendingInputs: Map<string, ProviderAdapter.ProviderAdapterTurnInput>;
   readonly pendingRows: Map<string, Array<ZCodeSchema.ConversationRow>>;
   readonly interactions: Map<string, PendingInteractionRecord>;
   // sendText guide commands whose ACK admitted "queue" are ambiguous: the
@@ -427,7 +427,7 @@ const isZcodeChildConversation = (conversation: ZcodeConversation): boolean =>
   conversation.providerThread.ownerNodeId !== null;
 
 const isZcodeProviderContinuationTurn = (
-  input: ProviderAdapter.ProviderAdapterV2TurnInput,
+  input: ProviderAdapter.ProviderAdapterTurnInput,
 ): boolean => input.message.createdBy === "agent" && input.message.creationSource === "provider";
 
 /**
@@ -512,13 +512,13 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
     });
   });
 
-  return ProviderAdapter.ProviderAdapterV2.of({
+  return ProviderAdapter.ProviderAdapter.of({
     instanceId: adapterOptions.instanceId,
     driver: ZCODE_PROVIDER,
-    getCapabilities: Effect.fn("ProviderAdapter.ProviderAdapterV2.getCapabilities")(() =>
+    getCapabilities: Effect.fn("ProviderAdapter.ProviderAdapter.getCapabilities")(() =>
       Effect.succeed(ZcodeProviderCapabilitiesV2),
     ),
-    planSelectionTransition: Effect.fn("ProviderAdapter.ProviderAdapterV2.planSelectionTransition")(
+    planSelectionTransition: Effect.fn("ProviderAdapter.ProviderAdapter.planSelectionTransition")(
       () => Effect.succeed(turnScopedSelectionTransition()),
     ),
     openSession: Effect.fn("ZcodeAdapterV2.openSession")(
@@ -701,8 +701,8 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
           updatedAt: now,
           lastError: null,
         };
-        const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
-        const emit = (event: ProviderAdapter.ProviderAdapterV2Event) =>
+        const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
+        const emit = (event: ProviderAdapter.ProviderAdapterEvent) =>
           Queue.offer(events, event).pipe(Effect.asVoid);
         // childSessionIds already given a T3 thread/provider thread pair.
         // The stored handles let a released child re-subscribe when the
@@ -1059,7 +1059,7 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
 
         const adoptTurn = Effect.fnUntraced(function* (
           conversation: ZcodeConversation,
-          turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
+          turnInput: ProviderAdapter.ProviderAdapterTurnInput,
           nativeTurnId: string,
           startedAt: DateTime.Utc,
           sourceCommandId?: string,
@@ -1209,7 +1209,7 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
         // turn to that run, replaying its buffered rows under the run's ids.
         const adoptWakeTurn = Effect.fnUntraced(function* (
           conversation: ZcodeConversation,
-          turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
+          turnInput: ProviderAdapter.ProviderAdapterTurnInput,
           nativeTurnId: string,
         ) {
           const latchedAt =
@@ -2818,7 +2818,7 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
             goal: null,
             steerDeliveryWatch: new Map(),
             foreignStartCancels: new Set(),
-            firstSnapshot: yield* Deferred.make<void, ProviderAdapter.ProviderAdapterV2Error>(),
+            firstSnapshot: yield* Deferred.make<void, ProviderAdapter.ProviderAdapterError>(),
             turns: new Map(),
             pendingInputs: new Map(),
             pendingRows: new Map(),
@@ -2993,7 +2993,7 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
         // model's native image input.
         const prepareSendTextInput = Effect.fnUntraced(function* (
           conversation: ZcodeConversation,
-          message: ProviderAdapter.ProviderAdapterV2TurnMessage,
+          message: ProviderAdapter.ProviderAdapterTurnMessage,
         ) {
           if (message.attachments.length === 0) {
             return { text: message.text, attachments: [] };
@@ -3022,7 +3022,7 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
             readonly text: string;
             readonly attachments?: ReadonlyArray<ZCodeSchema.AttachmentRef>;
             readonly requestedDelivery: "startNow" | "queue" | "guide";
-            readonly runtimePolicy?: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
+            readonly runtimePolicy?: ProviderAdapter.ProviderAdapterRuntimePolicy;
             readonly resolved?: ReturnType<typeof zcodeResolveModelSelection>;
             readonly heldQueueDisposition?: "clearQueueAndSend" | "keepQueueAndSend";
           },
@@ -3056,7 +3056,7 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
         // noop/stale ACKs are benign: concurrent frames refresh the config.
         const syncSessionConfig = Effect.fn("ZcodeAdapterV2.syncSessionConfig")(function* (
           conversation: ZcodeConversation,
-          runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
+          runtimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy,
           resolved: ReturnType<typeof zcodeResolveModelSelection>,
         ) {
           const config = conversation.config;
@@ -3194,7 +3194,7 @@ export const makeZcodeAdapterV2 = Effect.fn("makeZcodeAdapterV2")(function* (
           return result.sessionId;
         });
 
-        const runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime = {
+        const runtime: ProviderAdapter.ProviderAdapterSessionRuntime = {
           instanceId: adapterOptions.instanceId,
           driver: ZCODE_PROVIDER,
           providerSessionId: input.providerSessionId,

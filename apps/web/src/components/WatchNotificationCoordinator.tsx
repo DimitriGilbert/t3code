@@ -19,16 +19,15 @@ import {
 import { useNavigate, useParams } from "@tanstack/react-router";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
-import { msg } from "gt-react";
+import { msg, useMessages, type M } from "gt-react";
 import { useEffect, useRef } from "react";
 
 import { getClientSettings, useClientSettings } from "../hooks/useSettings";
-import { m } from "../i18n/messages";
 import { randomUUID } from "../lib/utils";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentSummaries } from "../state/presentation";
 import { useEnvironmentQuery } from "../state/query";
-import { useServerConfigs, useThreadShells } from "../state/entities";
+import { useServerConfigs, useVisibleThreadShells } from "../state/entities";
 import { watchEnvironment } from "../state/watch";
 import {
   hasDesktopNotifications,
@@ -184,7 +183,8 @@ function WatchEnvironmentNotifications(props: {
   const { environmentId: activeEnvironmentId, threadId: activeThreadId } = useParams({
     strict: false,
   });
-  const threads = useThreadShells();
+  const m = useMessages();
+  const threads = useVisibleThreadShells();
   // Connector instances label connector-scoped events ("Connector down: prod-db").
   const connectors = useEnvironmentQuery(
     watchEnvironment.connectorsLive({ environmentId, input: {} }),
@@ -198,11 +198,13 @@ function WatchEnvironmentNotifications(props: {
     threadTitles: ReadonlyMap<ThreadId, string>;
     instanceLabels: ReadonlyMap<WatchConnectorInstanceId, string>;
     navigateToThread: (threadId: ThreadId) => void;
+    m: M;
   }>({
     viewingThreadId: undefined,
     threadTitles: new Map(),
     instanceLabels: new Map(),
     navigateToThread: () => undefined,
+    m,
   });
   // Ref write in an effect: the stream callback reads it lazily at emission
   // time, after commit, so it always sees the latest lookups.
@@ -229,6 +231,7 @@ function WatchEnvironmentNotifications(props: {
           params: { environmentId, threadId },
         });
       },
+      m,
     };
   });
 
@@ -273,7 +276,7 @@ function WatchEnvironmentNotifications(props: {
             threadTitle,
             instanceLabel,
           },
-          m,
+          context.m,
         );
         if (presentation === null) return;
         const delivery = resolveWatchNotificationDelivery({
@@ -309,6 +312,7 @@ function WatchEnvironmentNotifications(props: {
           environmentId,
           navigateToThread: context.navigateToThread,
           onNativeNotification: props.onNativeNotification,
+          m: context.m,
         });
       }),
     [streamAtom, environmentId, props.onNativeNotification],
@@ -325,8 +329,9 @@ function deliverNotification(input: {
   readonly environmentId: EnvironmentId;
   readonly navigateToThread: (threadId: ThreadId) => void;
   readonly onNativeNotification: (environmentId: EnvironmentId, notification: Notification) => void;
+  readonly m: M;
 }) {
-  const { delivery, presentation, notification, threadId, environmentId } = input;
+  const { delivery, presentation, notification, threadId, environmentId, m } = input;
   const settings = getClientSettings();
 
   // The unread badge is the lowest-intrusion surface: every notification a

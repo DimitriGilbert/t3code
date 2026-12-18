@@ -1,7 +1,8 @@
+import { mSource } from "gt-react";
 import { describe, expect, it } from "vite-plus/test";
 import { parse as parseYaml } from "yaml";
 
-import { m, type MessageResolver } from "~/i18n/messages";
+import { type MessageResolver } from "~/i18n/messages";
 
 import {
   clankerDefaultsAreSet,
@@ -95,7 +96,7 @@ steps:
 `;
 
 function draftOf(content: string): ClankerWorkflowDraft {
-  const parsed = parseClankerWorkflowDraft(content);
+  const parsed = parseClankerWorkflowDraft(content, mSource);
   if (!parsed.ok) throw new Error(`expected a parsable workflow, got: ${parsed.error}`);
   return parsed.draft;
 }
@@ -234,20 +235,20 @@ steps:
   });
 
   it("rejects documents the form cannot represent", () => {
-    expect(parseClankerWorkflowDraft("name: [unclosed")).toMatchObject({ ok: false });
-    expect(parseClankerWorkflowDraft("- just\n- a list")).toMatchObject({
+    expect(parseClankerWorkflowDraft("name: [unclosed", mSource)).toMatchObject({ ok: false });
+    expect(parseClankerWorkflowDraft("- just\n- a list", mSource)).toMatchObject({
       ok: false,
       error: "The workflow file must be a YAML object.",
     });
-    expect(parseClankerWorkflowDraft("steps: nope")).toMatchObject({
+    expect(parseClankerWorkflowDraft("steps: nope", mSource)).toMatchObject({
       ok: false,
       error: "`steps` must be a list of steps.",
     });
-    expect(parseClankerWorkflowDraft("steps:\n  - just a string")).toMatchObject({
+    expect(parseClankerWorkflowDraft("steps:\n  - just a string", mSource)).toMatchObject({
       ok: false,
       error: "Every entry in `steps` must be an object.",
     });
-    expect(parseClankerWorkflowDraft("steps:\n  - null")).toMatchObject({
+    expect(parseClankerWorkflowDraft("steps:\n  - null", mSource)).toMatchObject({
       ok: false,
       error: "Every entry in `steps` must be an object.",
     });
@@ -344,7 +345,7 @@ steps:
   });
 
   it("reads an empty document as an empty draft", () => {
-    const parsed = parseClankerWorkflowDraft("");
+    const parsed = parseClankerWorkflowDraft("", mSource);
     expect(parsed.ok).toBe(true);
     expect(parsed.ok && parsed.draft.steps).toEqual([]);
   });
@@ -807,7 +808,7 @@ steps:
       };
     });
 
-    expect(clankerDraftJsonIssues(edited).map((issue) => issue.path)).toEqual([
+    expect(clankerDraftJsonIssues(edited, mSource).map((issue) => issue.path)).toEqual([
       "steps[0].conditions[0]",
       "steps[0].run.args",
       "steps[0].workflow.steps[0].workflow.steps[0].prompts[0].context",
@@ -818,16 +819,16 @@ steps:
     >;
     expect(steps[0]?.["conditions"]).toEqual(["{oops"]);
     expect(steps[0]?.["run"]).toMatchObject({ args: "[1]" });
-    expect(clankerDraftJsonIssues(draft)).toEqual([]);
+    expect(clankerDraftJsonIssues(draft, mSource)).toEqual([]);
   });
 
   it("accepts only JSON objects", () => {
-    expect(clankerJsonRecordError("")).toBeNull();
-    expect(clankerJsonRecordError("   ")).toBeNull();
-    expect(clankerJsonRecordError('{"a": 1}')).toBeNull();
-    expect(clankerJsonRecordError("[1]")).toBe("Expected a JSON object.");
-    expect(clankerJsonRecordError("1")).toBe("Expected a JSON object.");
-    expect(clankerJsonRecordError("{oops")).not.toBeNull();
+    expect(clankerJsonRecordError("", mSource)).toBeNull();
+    expect(clankerJsonRecordError("   ", mSource)).toBeNull();
+    expect(clankerJsonRecordError('{"a": 1}', mSource)).toBeNull();
+    expect(clankerJsonRecordError("[1]", mSource)).toBe("Expected a JSON object.");
+    expect(clankerJsonRecordError("1", mSource)).toBe("Expected a JSON object.");
+    expect(clankerJsonRecordError("{oops", mSource)).not.toBeNull();
   });
 
   it("shows the engine's parse error verbatim and resolves only its own message", () => {
@@ -840,11 +841,11 @@ steps:
       throw new Error(`expected malformed JSON, got: ${text}`);
     };
     // Marked so resolved text is told apart from text passed through untouched.
-    const resolve = ((message: string) => `[${m(message)}]`) as MessageResolver;
+    const resolve = ((message: string) => `[${mSource(message)}]`) as MessageResolver;
     const malformed = ["{oops", '{"a": 1,}', '{"a": }'];
     const verbatim = malformed.map(engineError);
 
-    expect(malformed.map((text) => clankerJsonRecordError(text))).toEqual(verbatim);
+    expect(malformed.map((text) => clankerJsonRecordError(text, mSource))).toEqual(verbatim);
     expect(malformed.map((text) => clankerJsonRecordError(text, resolve))).toEqual(verbatim);
     expect(clankerJsonRecordError("42", resolve)).toBe("[Expected a JSON object.]");
   });

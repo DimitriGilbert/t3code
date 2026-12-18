@@ -37,7 +37,7 @@ import {
 import { toastManager } from "~/components/ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useNowMinute } from "~/hooks/useNowMinute";
-import { m, type MessageResolver } from "~/i18n/messages";
+import { type MessageResolver } from "~/i18n/messages";
 import { readLocalApi } from "~/localApi";
 import { useOrchestrationCommand } from "~/state/use-orchestration-command";
 import { watchEnvironment } from "~/state/watch";
@@ -152,7 +152,7 @@ function ConnectorRow(props: {
       type: "error",
       title,
       description:
-        failure instanceof Error ? failure.message : m(msg("The connector request failed.")),
+        failure instanceof Error ? failure.message : messages(msg("The connector request failed.")),
     });
   };
 
@@ -178,10 +178,10 @@ function ConnectorRow(props: {
     reportFailure(
       result,
       intent === "secrets"
-        ? m(msg("Could not update secrets"))
+        ? messages(msg("Could not update secrets"))
         : intent === "config"
-          ? m(msg("Could not save config"))
-          : m(msg("Could not reconnect")),
+          ? messages(msg("Could not save config"))
+          : messages(msg("Could not reconnect")),
     );
   };
 
@@ -190,7 +190,7 @@ function ConnectorRow(props: {
     void rollbackConnector({
       environmentId: props.environmentId,
       input: { instanceId: instance.id, schemaVersion },
-    }).then((result) => reportFailure(result, m(msg("Could not roll back"))));
+    }).then((result) => reportFailure(result, messages(msg("Could not roll back"))));
   };
 
   // Uninstall is pack-level and soft: it archives the pack and every instance
@@ -210,7 +210,7 @@ function ConnectorRow(props: {
         void uninstallConnector({
           environmentId: props.environmentId,
           input: { packId: instance.packId },
-        }).then((result) => reportFailure(result, m(msg("Could not uninstall"))));
+        }).then((result) => reportFailure(result, messages(msg("Could not uninstall"))));
       });
   };
 

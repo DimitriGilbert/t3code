@@ -31,7 +31,6 @@ import { msg, T, useMessages } from "gt-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useMediaQuery } from "~/hooks/useMediaQuery";
-import { m } from "~/i18n/messages";
 import { cn } from "~/lib/utils";
 
 import { WatchWidgetShell } from "./WatchWidgetShell";
@@ -265,7 +264,9 @@ export function WatchBoard(props: {
     onDragCancel: () => {
       const finished = gestureOutcome();
       const title = widgetTitleForId(finished?.widgetId);
-      return title === null ? m(msg("Gesture cancelled.")) : `${title} returned to its place.`;
+      return title === null
+        ? messages(msg("Gesture cancelled."))
+        : `${title} returned to its place.`;
     },
   };
 

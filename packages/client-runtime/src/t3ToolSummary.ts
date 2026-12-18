@@ -1,4 +1,4 @@
-import { mFallback, msg, plural, part } from "gt-i18n";
+import { mSource, msg, plural, part } from "gt-i18n";
 import type { M } from "gt-i18n";
 import type { T3McpToolSummaryAction } from "@t3tools/shared/t3McpToolPresentation";
 
@@ -74,7 +74,7 @@ export function t3ToolResultIndicatesFailure(output: unknown): boolean {
 export function t3ToolOutcomeLabel(
   action: T3McpToolSummaryAction,
   call: T3ToolSummaryCall,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): string | undefined {
   if (
     action !== "create-pr" &&
@@ -130,7 +130,7 @@ function pullRequestCount(
 export function summarizeT3ToolCalls(
   action: T3McpToolSummaryAction,
   calls: ReadonlyArray<T3ToolSummaryCall>,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): { label: string; failedCount: number } {
   const results = calls.map((call) => {
     const result = readResult(call.output);
@@ -1159,6 +1159,53 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    // In on-request mode the user still decides whether to send, so this says "wrote", not "sent".
+    case "feedback": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Wrote ${{ count }} T3 feedback report`,
+                other: part`Wrote ${{ count }} T3 feedback reports`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to write ${{ count }} T3 feedback report`,
+                other: part`Tried to write ${{ count }} T3 feedback reports`,
+              },
+            )}`,
+          );
+      break;
+    }
+    case "tool-search": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Searched T3 tools ${{ count }} time`,
+                other: part`Searched T3 tools ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to search T3 tools ${{ count }} time`,
+                other: part`Tried to search T3 tools ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
     case "thread-list": {
       const count = selected.length;
       label = done
@@ -1545,6 +1592,75 @@ export function summarizeT3ToolCalls(
               {
                 one: part`Tried to check themes ${{ count }} time`,
                 other: part`Tried to check themes ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
+    case "widget-set": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Set a Home Screen widget ${{ count }} time`,
+                other: part`Set Home Screen widgets ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to set a Home Screen widget ${{ count }} time`,
+                other: part`Tried to set Home Screen widgets ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
+    case "widget-list": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Listed Home Screen widgets ${{ count }} time`,
+                other: part`Listed Home Screen widgets ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to list Home Screen widgets ${{ count }} time`,
+                other: part`Tried to list Home Screen widgets ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
+    case "widget-delete": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Deleted a Home Screen widget ${{ count }} time`,
+                other: part`Deleted Home Screen widgets ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to delete a Home Screen widget ${{ count }} time`,
+                other: part`Tried to delete Home Screen widgets ${{ count }} times`,
               },
             )}`,
           );
@@ -2600,6 +2716,102 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    // Fork: the watch screen's connector, notification, and widget tools.
+    case "watch-pages-list":
+      label = resolve(done ? msg("Listed watch pages") : msg("Tried to list watch pages"));
+      break;
+    case "watch-connector-list":
+      label = resolve(
+        done ? msg("Listed watch connectors") : msg("Tried to list watch connectors"),
+      );
+      break;
+    case "watch-connector-create":
+      label = resolve(done ? msg("Added watch connectors") : msg("Tried to add watch connectors"));
+      break;
+    case "watch-connector-update":
+      label = resolve(
+        done ? msg("Updated watch connectors") : msg("Tried to update watch connectors"),
+      );
+      break;
+    case "watch-connector-delete":
+      label = resolve(
+        done ? msg("Removed watch connectors") : msg("Tried to remove watch connectors"),
+      );
+      break;
+    case "watch-connector-configure":
+      label = resolve(
+        done ? msg("Configured watch connectors") : msg("Tried to configure watch connectors"),
+      );
+      break;
+    case "watch-connector-install":
+      label = resolve(
+        done ? msg("Installed watch connectors") : msg("Tried to install watch connectors"),
+      );
+      break;
+    case "watch-connector-rollback":
+      label = resolve(
+        done ? msg("Rolled back watch connectors") : msg("Tried to roll back watch connectors"),
+      );
+      break;
+    case "watch-connector-uninstall":
+      label = resolve(
+        done ? msg("Uninstalled watch connectors") : msg("Tried to uninstall watch connectors"),
+      );
+      break;
+    case "watch-notifications-read":
+      label = resolve(
+        done ? msg("Read watch notifications") : msg("Tried to read watch notifications"),
+      );
+      break;
+    case "watch-notifications-update":
+      label = resolve(
+        done
+          ? msg("Updated watch notification preferences")
+          : msg("Tried to update watch notification preferences"),
+      );
+      break;
+    case "watch-widget-export":
+      label = resolve(done ? msg("Exported watch widgets") : msg("Tried to export watch widgets"));
+      break;
+    case "watch-widget-import":
+      label = resolve(done ? msg("Imported watch widgets") : msg("Tried to import watch widgets"));
+      break;
+    case "watch-widget-publish":
+      label = resolve(
+        done ? msg("Published watch widgets") : msg("Tried to publish watch widgets"),
+      );
+      break;
+    // Fork: the clanker workflow tools.
+    case "clanker-workflow-list":
+      label = resolve(
+        done ? msg("Listed clanker workflows") : msg("Tried to list clanker workflows"),
+      );
+      break;
+    case "clanker-workflow-read":
+      label = resolve(
+        done ? msg("Read clanker workflows") : msg("Tried to read clanker workflows"),
+      );
+      break;
+    case "clanker-workflow-validate":
+      label = resolve(
+        done ? msg("Validated clanker workflows") : msg("Tried to validate clanker workflows"),
+      );
+      break;
+    case "clanker-run-list":
+      label = resolve(done ? msg("Listed clanker runs") : msg("Tried to list clanker runs"));
+      break;
+    case "clanker-run-read":
+      label = resolve(done ? msg("Read clanker runs") : msg("Tried to read clanker runs"));
+      break;
+    case "clanker-run-start":
+      label = resolve(done ? msg("Started clanker runs") : msg("Tried to start clanker runs"));
+      break;
+    case "clanker-run-resume":
+      label = resolve(done ? msg("Resumed clanker runs") : msg("Tried to resume clanker runs"));
+      break;
+    case "clanker-run-cancel":
+      label = resolve(done ? msg("Cancelled clanker runs") : msg("Tried to cancel clanker runs"));
+      break;
   }
   return { label, failedCount };
 }

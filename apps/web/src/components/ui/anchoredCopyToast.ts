@@ -1,12 +1,11 @@
 import type { RefObject } from "react";
-import { msg } from "gt-react";
+import { type M, msg } from "gt-react";
 
-import { m } from "~/i18n/messages";
 import { anchoredToastManager } from "./toast";
 
 export const ANCHORED_COPY_TOAST_TIMEOUT_MS = 1000;
 
-export function showAnchoredCopySuccessToast(ref: RefObject<HTMLButtonElement | null>) {
+export function showAnchoredCopySuccessToast(ref: RefObject<HTMLButtonElement | null>, m: M) {
   if (!ref.current) return;
   anchoredToastManager.add({
     data: {
@@ -20,7 +19,11 @@ export function showAnchoredCopySuccessToast(ref: RefObject<HTMLButtonElement | 
   });
 }
 
-export function showAnchoredCopyErrorToast(ref: RefObject<HTMLButtonElement | null>, error: Error) {
+export function showAnchoredCopyErrorToast(
+  ref: RefObject<HTMLButtonElement | null>,
+  error: Error,
+  m: M,
+) {
   if (!ref.current) return;
   anchoredToastManager.add({
     type: "error",

@@ -6,7 +6,7 @@ import type {
 } from "@t3tools/contracts";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
-import { mFallback, msg, type M } from "gt-i18n";
+import { mSource, msg, type M } from "gt-i18n";
 
 /**
  * The host side of the agent-authored watch-widget bridge: JSON-RPC 2.0 over
@@ -167,10 +167,7 @@ function isId(value: unknown): value is JsonRpcId {
 const errorMessage = (error: unknown) =>
   error instanceof Error && error.message.trim() !== "" ? error.message : "Request failed.";
 
-export function makeWatchAppHost(
-  options: WatchAppHostOptions,
-  resolve: M = mFallback,
-): WatchAppHost {
+export function makeWatchAppHost(options: WatchAppHostOptions, resolve: M = mSource): WatchAppHost {
   let disposed = false;
   let pending = 0;
   /** Names whose platform open is in flight. */

@@ -11,7 +11,7 @@ import type {
 import { msg } from "gt-react";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
-import { m, type MessageResolver } from "~/i18n/messages";
+import { type MessageResolver } from "~/i18n/messages";
 
 import { writeClankerWorkflowYaml } from "./clankerWorkflowYaml";
 
@@ -708,7 +708,7 @@ function workflowDraft(value: unknown, path: string): ClankerWorkflowDraft {
  */
 export function parseClankerWorkflowDraft(
   content: string,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver,
 ): ClankerDraftParse {
   let raw: unknown;
   try {
@@ -761,7 +761,7 @@ function parseJsonRecord(text: string): ClankerJsonRecordParse {
 }
 
 /** Inline validation for a JSON object field; blank means the key is absent. */
-export function clankerJsonRecordError(text: string, resolve: MessageResolver = m): string | null {
+export function clankerJsonRecordError(text: string, resolve: MessageResolver): string | null {
   if (text.trim() === "") return null;
   const parsed = parseJsonRecord(text);
   if (parsed.ok) return null;
@@ -873,7 +873,7 @@ function collectWorkflowIssues(
 /** Every JSON field the user left unparsable, anywhere in the draft. */
 export function clankerDraftJsonIssues(
   draft: ClankerWorkflowDraft,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver,
 ): ReadonlyArray<ClankerDraftIssue> {
   const issues: ClankerDraftIssue[] = [];
   collectWorkflowIssues(issues, draft, "", resolve);

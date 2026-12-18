@@ -36,7 +36,6 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import { toastManager } from "~/components/ui/toast";
-import { m } from "~/i18n/messages";
 import { cn } from "~/lib/utils";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { watchEnvironment } from "~/state/watch";
@@ -98,18 +97,18 @@ function WatchWidgetImportForm(props: WatchWidgetImportDialogProps) {
       return;
     }
     try {
-      setDocument(parseWatchWidgetExportText(value, m));
+      setDocument(parseWatchWidgetExportText(value, messages));
       setError(null);
     } catch (cause) {
       setDocument(null);
       setError(
-        cause instanceof Error ? cause.message : m(msg("That file is not a widget export.")),
+        cause instanceof Error ? cause.message : messages(msg("That file is not a widget export.")),
       );
     }
   };
 
   const readWidgetFile = async (file: ImportableWidgetFile) => {
-    const oversized = describeOversizedWidgetFile(file.size, m);
+    const oversized = describeOversizedWidgetFile(file.size, messages);
     if (oversized) {
       setError(oversized);
       return;
@@ -124,7 +123,7 @@ function WatchWidgetImportForm(props: WatchWidgetImportDialogProps) {
       });
     if (requestId !== importRequestRef.current) return;
     if (fileText === null) {
-      setError(m(msg("Could not read that file. Paste the JSON below instead.")));
+      setError(messages(msg("Could not read that file. Paste the JSON below instead.")));
       return;
     }
     applyText(fileText);
@@ -183,11 +182,11 @@ function WatchWidgetImportForm(props: WatchWidgetImportDialogProps) {
           source !== null && source.status === "failed"
             ? {
                 type: "warning",
-                title: m(msg("Widget imported, but its code failed to compile.")),
+                title: messages(msg("Widget imported, but its code failed to compile.")),
                 description: source.failure?.detail,
                 timeout: 6000,
               }
-            : { type: "success", title: m(msg("Widget added to the page.")), timeout: 3000 },
+            : { type: "success", title: messages(msg("Widget added to the page.")), timeout: 3000 },
         );
         return;
       }
@@ -195,13 +194,13 @@ function WatchWidgetImportForm(props: WatchWidgetImportDialogProps) {
       // write-result path rather than an in-dialog error.
       const failure = squashAtomCommandFailure(result);
       if (isWatchPageRevisionConflict(failure)) {
-        reportWatchWriteResult(result);
+        reportWatchWriteResult(result, messages);
         return;
       }
       setError(
         failure instanceof Error && failure.message !== ""
           ? failure.message
-          : m(msg("The import was rejected.")),
+          : messages(msg("The import was rejected.")),
       );
     });
   };

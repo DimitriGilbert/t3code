@@ -16,13 +16,12 @@ import {
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useAtomValue } from "@effect/atom-react";
 import * as Predicate from "effect/Predicate";
-import { msg, useGT, T } from "gt-react-native";
+import { msg, useGT, T, useMessages } from "gt-react-native";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Platform, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 
 import { AppText as Text } from "../../components/ui/AppText";
-import { m } from "../../i18n/messages";
 import { mobileHtmlRenderTheme } from "../../lib/htmlRenderTheme";
 import { watchEnvironment } from "../../state/watch";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
@@ -111,6 +110,7 @@ export function WatchAppWebView(props: {
   const [crashed, setCrashed] = useState(false);
   const [navigatedAway, setNavigatedAway] = useState(false);
   const gt = useGT();
+  const m = useMessages();
   const { themeId, themeAppearance, themeVariables, systemColorsActive } =
     useAppearancePreferences();
   const theme = useMemo(
@@ -131,7 +131,7 @@ export function WatchAppWebView(props: {
     [props.bundle, props.scriptHash],
   );
 
-  const live = { props, theme };
+  const live = { props, theme, m };
   const latest = useRef(live);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the ref the host's stable callbacks read in step with current props and theme
   useEffect(() => {
@@ -190,7 +190,7 @@ export function WatchAppWebView(props: {
           ...latest.current.props.hostContext?.(),
         }),
       },
-      m,
+      latest.current.m,
     );
     hostRef.current = next;
     setHost(next);

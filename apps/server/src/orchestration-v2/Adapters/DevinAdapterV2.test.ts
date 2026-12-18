@@ -74,7 +74,7 @@ describe("DevinAdapterV2", () => {
     // so approval-required lands on accept-edits.
     const mode = (runtimeMode: RuntimeMode, interactionMode: "default" | "plan" = "default") =>
       devinSessionModeForPolicy(
-        ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        ProviderAdapter.ProviderAdapterRuntimePolicy.make({
           runtimeMode,
           interactionMode,
           cwd: "/workspace",
@@ -129,7 +129,7 @@ describe("DevinAdapterV2", () => {
       runtimeMode: RuntimeMode,
       overrides: { approvalPolicy?: unknown; sandboxPolicy?: unknown } = {},
     ) =>
-      ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      ProviderAdapter.ProviderAdapterRuntimePolicy.make({
         runtimeMode,
         interactionMode: "default",
         cwd: "/workspace",

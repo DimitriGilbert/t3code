@@ -3,15 +3,10 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type {
-  ClankerWorkflowPath,
-  ClankerWorkflowSummary,
-  EnvironmentId,
-  ProjectId,
-  ScopedProjectRef,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import * as Option from "effect/Option";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { T, useGT } from "gt-react";
 import {
   FileCode2Icon,
@@ -43,6 +38,7 @@ import {
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { Skeleton } from "../ui/skeleton";
 import { stackedThreadToast, toastManager } from "../ui/toast";
+import { ClankerWorkflowPath, ClankerWorkflowSummary } from "@t3tools/contracts/clanker";
 
 function WorkflowListSkeleton() {
   return (

@@ -4,11 +4,7 @@ import * as NodeCrypto from "node:crypto";
 
 import { assert, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import {
-  WatchWidgetSourceError,
-  type WatchWidgetSourceErrorReason,
-  WatchWidgetSourceId,
-} from "@t3tools/contracts";
+import { WatchWidgetSourceId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
@@ -20,6 +16,7 @@ import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerConfig from "../config.ts";
 import * as WidgetTranspileService from "./WidgetTranspileService.ts";
+import { WatchWidgetSourceError, WatchWidgetSourceErrorReason } from "@t3tools/contracts/watch";
 
 const manifest = { subscriptions: [], actions: [] };
 

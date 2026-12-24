@@ -11,14 +11,12 @@ import {
   isUnknownUnionMember,
   type EnvironmentId,
   type WatchConnectorInstanceId,
-  type WatchNotificationEvent,
-  type WatchNotificationPrefs,
   type ThreadId,
   type UnknownUnionMember,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import * as Option from "effect/Option";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg, useMessages, type M } from "gt-react";
 import { useEffect, useRef } from "react";
 
@@ -38,6 +36,7 @@ import {
 } from "../threadNotifications";
 import { toastManager } from "./ui/toast";
 import { WATCH_NOTIFICATION_ICONS } from "./watch/notificationIcons";
+import { WatchNotificationEvent, WatchNotificationPrefs } from "@t3tools/contracts/watch";
 import {
   addWatchNotificationUnread,
   addWatchThresholdAlert,

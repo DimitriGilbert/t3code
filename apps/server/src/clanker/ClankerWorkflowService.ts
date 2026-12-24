@@ -15,26 +15,26 @@ import * as Stream from "effect/Stream";
 
 import { buildClankerWaves } from "@t3tools/clanker/dag";
 import { parseClankerWorkflow } from "@t3tools/clanker/parse";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+
+import * as ProjectService from "../project/ProjectService.ts";
+import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import {
+  ClankerWorkflowCreateInput,
+  ClankerWorkflowDeleteInput,
+  ClankerWorkflowDocument,
+  ClankerWorkflowError,
+  ClankerWorkflowGetInput,
   ClankerWorkflowInvalidNameError,
+  ClankerWorkflowListInput,
   ClankerWorkflowNotFoundError,
   ClankerWorkflowOutsideRootError,
   ClankerWorkflowPath,
   ClankerWorkflowReadError,
+  ClankerWorkflowSummary,
+  ClankerWorkflowUpdateInput,
   ClankerWorkflowWriteError,
-  type ClankerWorkflowCreateInput,
-  type ClankerWorkflowDeleteInput,
-  type ClankerWorkflowDocument,
-  type ClankerWorkflowError,
-  type ClankerWorkflowGetInput,
-  type ClankerWorkflowListInput,
-  type ClankerWorkflowSummary,
-  type ClankerWorkflowUpdateInput,
-  type ProjectId,
-} from "@t3tools/contracts";
-
-import * as ProjectService from "../project/ProjectService.ts";
-import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
+} from "@t3tools/contracts/clanker";
 
 /** Project-relative POSIX prefix every workflow path must resolve under. */
 const WORKFLOWS_DIR_RELATIVE = ".clanker/workflows";

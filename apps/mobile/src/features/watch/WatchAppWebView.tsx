@@ -1,11 +1,9 @@
 import type {
   EnvironmentId,
   WatchConnectorInstanceId,
-  WatchWidgetBridgeManifest,
   WatchWidgetId,
-  WatchWidgetRefreshPolicy,
-} from "@t3tools/contracts";
-import { isUnknownUnionMember } from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { isUnknownUnionMember } from "@t3tools/contracts/baseSchemas";
 import {
   buildWatchAppDocument,
   makeWatchAppHost,
@@ -25,6 +23,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { mobileHtmlRenderTheme } from "../../lib/htmlRenderTheme";
 import { watchEnvironment } from "../../state/watch";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
+import { WatchWidgetBridgeManifest, WatchWidgetRefreshPolicy } from "@t3tools/contracts/watch";
 
 /**
  * The mobile twin of `WatchAppFrame`: the same generated document (prelude,

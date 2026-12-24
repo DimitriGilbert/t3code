@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { ClankerRunId, ClankerRunSummary, ScopedProjectRef } from "@t3tools/contracts";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import * as Option from "effect/Option";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { T, useGT, Var } from "gt-react";
 import { PlayIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -25,6 +25,7 @@ import { ClankerRunProgressBar } from "./ClankerRunProgressBar";
 import { ClankerRunStatusBadge } from "./ClankerStatus";
 import { clankerRunDurationRange, clankerRunProgress } from "./clankerRunView";
 import { clankerWorkflowFileName } from "./clankerView";
+import { ClankerRunId, ClankerRunSummary } from "@t3tools/contracts/clanker";
 
 function RunListSkeleton() {
   return (

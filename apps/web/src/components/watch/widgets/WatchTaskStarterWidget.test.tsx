@@ -2,14 +2,12 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import {
   EnvironmentId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
   WatchPageId,
   WatchWidgetId,
-  type ServerProvider,
-  type WatchWidget,
-} from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+} from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -112,6 +110,7 @@ vi.mock("~/components/ui/toast", () => ({ toastManager: { add: state.toast } }))
 
 import { WatchTaskStarterWidget } from "./WatchTaskStarterWidget";
 import { act } from "../../../../test/act";
+import { WatchWidget } from "@t3tools/contracts/watch";
 
 const environmentId = EnvironmentId.make("env-1");
 const nowIso = "2026-06-20T12:00:00.000Z";

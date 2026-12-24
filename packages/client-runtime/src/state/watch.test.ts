@@ -1,4 +1,4 @@
-import { WatchPageId } from "@t3tools/contracts";
+import { WatchPageId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "@effect/vitest";
 
 import { isWatchPageRevisionConflict } from "./watch.ts";

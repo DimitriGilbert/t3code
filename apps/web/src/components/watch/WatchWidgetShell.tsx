@@ -7,7 +7,7 @@ import {
   watchWidgetIsConfigurable,
   type WatchResizeEdge,
 } from "@t3tools/client-runtime/state/watch-pages";
-import type { WatchWidget, WatchWidgetId } from "@t3tools/contracts";
+import type { WatchWidgetId } from "@t3tools/contracts/baseSchemas";
 import { T, useGT, useMessages } from "gt-react";
 import { CheckIcon, EllipsisIcon, GripVerticalIcon, Settings2Icon } from "lucide-react";
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
@@ -19,6 +19,7 @@ import { cn } from "~/lib/utils";
 
 import { WatchProvenanceMarker } from "./WatchProvenanceMarker";
 import { watchWidgetConfigFormId } from "./WatchWidgetSettingsForm";
+import { WatchWidget } from "@t3tools/contracts/watch";
 
 const RESIZE_HANDLE_STYLES: Record<WatchResizeEdge, string> = {
   n: "top-0 left-1/2 h-2 w-10 -translate-x-1/2 cursor-ns-resize",

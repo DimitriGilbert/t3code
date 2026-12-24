@@ -9,15 +9,9 @@ import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import {
-  ClankerRunId,
-  ClankerWorkflowPath,
-  ProjectId,
-  ProviderInstanceId,
-  ThreadId,
-  type ClankerRunStatus,
-  type OrchestrationProjectShell,
-} from "@t3tools/contracts";
+import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { ClankerPersistedRunState } from "@t3tools/clanker/runState";
 
 import * as ProjectService from "../project/ProjectService.ts";
@@ -33,6 +27,7 @@ import {
   type ClankerRunCommandOutcome,
 } from "./ClankerRunService.ts";
 import { ClankerWorkflowService } from "./ClankerWorkflowService.ts";
+import { ClankerRunId, ClankerRunStatus, ClankerWorkflowPath } from "@t3tools/contracts/clanker";
 
 const projectId = ProjectId.make("project-1");
 const workflowPath = ClankerWorkflowPath.make(".clanker/workflows/flow.yaml");

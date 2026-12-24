@@ -1,11 +1,9 @@
-import type {
-  ClankerDiagnosticSeverity,
-  EnvironmentId,
-  ScopedProjectRef,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import { msg } from "gt-react";
 
 import { type MessageResolver } from "~/i18n/messages";
+import { ClankerDiagnosticSeverity } from "@t3tools/contracts/clanker";
 
 export interface ClankerProjectOption {
   readonly key: string;

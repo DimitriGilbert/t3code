@@ -1,10 +1,6 @@
-import {
-  WatchLayoutCollisionError,
-  WatchPageId,
-  WatchPageRevisionConflictError,
-} from "@t3tools/contracts";
+import { WatchPageId } from "@t3tools/contracts/baseSchemas";
 import * as Cause from "effect/Cause";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { mSource } from "gt-react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -13,6 +9,10 @@ const state = vi.hoisted(() => ({ toast: vi.fn() }));
 vi.mock("~/components/ui/toast", () => ({ toastManager: { add: state.toast } }));
 
 import { reportWatchWriteResult, settleWatchWidgetConfigure } from "./WatchScreen";
+import {
+  WatchLayoutCollisionError,
+  WatchPageRevisionConflictError,
+} from "@t3tools/contracts/watch";
 
 const pageId = WatchPageId.make("watch-page:p1");
 

@@ -1,23 +1,4 @@
-import {
-  WatchLayoutCollisionError,
-  WatchPageError,
-  WatchPageRevisionConflictError,
-  WATCH_WIDGET_EXPORT_FORMAT,
-  WATCH_WIDGET_EXPORT_FORMAT_VERSION,
-  type WatchWidgetExportDocument,
-  type WatchWidgetExportInput,
-  type WatchWidgetExportResult,
-  type WatchWidgetId,
-  type WatchWidgetImportInput,
-  type WatchWidgetImportResult,
-  type WatchWidgetPlacement,
-  WatchWidgetSourceError,
-  WatchWidgetSourceId,
-  type WatchWidgetSourceRecord,
-  WatchWidgetPackProvenance,
-  WatchWidgetTransferError,
-  type WatchWidgetTransferErrorReason,
-} from "@t3tools/contracts";
+import { type WatchWidgetId, WatchWidgetSourceId } from "@t3tools/contracts/baseSchemas";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -25,6 +6,24 @@ import * as Schema from "effect/Schema";
 
 import * as WatchPageService from "./WatchPageService.ts";
 import * as WidgetTranspileService from "./WidgetTranspileService.ts";
+import {
+  WATCH_WIDGET_EXPORT_FORMAT,
+  WATCH_WIDGET_EXPORT_FORMAT_VERSION,
+  WatchLayoutCollisionError,
+  WatchPageError,
+  WatchPageRevisionConflictError,
+  WatchWidgetExportDocument,
+  WatchWidgetExportInput,
+  WatchWidgetExportResult,
+  WatchWidgetImportInput,
+  WatchWidgetImportResult,
+  WatchWidgetPackProvenance,
+  WatchWidgetPlacement,
+  WatchWidgetSourceError,
+  WatchWidgetSourceRecord,
+  WatchWidgetTransferError,
+  WatchWidgetTransferErrorReason,
+} from "@t3tools/contracts/watch";
 
 /**
  * Moves one widget between pages and environments as a `t3.watch-widget` JSON

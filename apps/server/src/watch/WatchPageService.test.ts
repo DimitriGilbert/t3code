@@ -1,14 +1,8 @@
 import { assert, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import {
-  CommandId,
-  ProjectId,
-  ProviderInstanceId,
-  WatchLayoutCollisionError,
-  WatchPageId,
-  WatchPageRevisionConflictError,
-} from "@t3tools/contracts";
+import { CommandId, ProjectId, WatchPageId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -26,6 +20,10 @@ import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolv
 import * as ServerSettings from "../serverSettings.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import * as WatchPageService from "./WatchPageService.ts";
+import {
+  WatchLayoutCollisionError,
+  WatchPageRevisionConflictError,
+} from "@t3tools/contracts/watch";
 
 const layerTest = Layer.provideMerge(
   WatchPageService.layer,

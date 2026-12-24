@@ -4,14 +4,8 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { watchConnectorOriginLabel } from "@t3tools/client-runtime/state/watch-connectors";
 import { watchConnectorHealthErrorState } from "@t3tools/client-runtime/state/watch-widgets";
-import type {
-  EnvironmentId,
-  WatchConnectorInstance,
-  WatchConnectorInstallRequest,
-  WatchConnectorPack,
-  WatchWidget,
-} from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react";
 import {
   CircleAlertIcon,
@@ -41,11 +35,21 @@ import { type MessageResolver } from "~/i18n/messages";
 import { readLocalApi } from "~/localApi";
 import { useOrchestrationCommand } from "~/state/use-orchestration-command";
 import { watchEnvironment } from "~/state/watch";
-import { formatRelativeTime, formatRelativeTimeLabel } from "~/timestampFormat";
+import {
+  formatRelativeElapsed,
+  formatRelativeTimeLabel,
+  relativeTimeElapsedMs,
+} from "@t3tools/client-runtime/relative-time";
 
 import { WatchConnectorConfigDialog } from "./WatchConnectorConfigDialog";
 import { WatchConnectorSecretDialog } from "./WatchConnectorSecretDialog";
 import { WatchWidgetEmpty, WatchWidgetRows } from "./shared";
+import {
+  WatchConnectorInstallRequest,
+  WatchConnectorInstance,
+  WatchConnectorPack,
+  WatchWidget,
+} from "@t3tools/contracts/watch";
 
 /**
  * `lastFetchAt` only re-pushes when it crosses a ~15-minute bucket boundary
@@ -53,8 +57,9 @@ import { WatchWidgetEmpty, WatchWidgetRows } from "./shared";
  * real one by that much — the "~" keeps it from reading as a live timestamp.
  */
 function lastFetchLabel(lastFetchAt: string, resolve: MessageResolver): string {
-  const relative = formatRelativeTime(lastFetchAt, undefined, resolve);
-  if (relative === null) return "unknown";
+  const elapsedMs = relativeTimeElapsedMs(lastFetchAt);
+  if (elapsedMs === null) return "unknown";
+  const relative = formatRelativeElapsed(elapsedMs, resolve);
   return relative.suffix === null ? relative.value : `~${relative.value} ${relative.suffix}`;
 }
 
@@ -303,7 +308,7 @@ function ConnectorRow(props: {
                   >
                     <T>
                       v<Var>{version.schemaVersion}</Var>, approved{" "}
-                      <Var>{formatRelativeTimeLabel(version.approvedAt, undefined, messages)}</Var>
+                      <Var>{formatRelativeTimeLabel(version.approvedAt, messages)}</Var>
                     </T>
                   </MenuItem>
                 ))}
@@ -335,7 +340,7 @@ function ConnectorRow(props: {
             Rolled back v<Var>{rollback.fromSchemaVersion}</Var> → v
             <Var>{rollback.toSchemaVersion}</Var>
             {", "}
-            <Var>{formatRelativeTimeLabel(rollback.at, undefined, messages)}</Var>
+            <Var>{formatRelativeTimeLabel(rollback.at, messages)}</Var>
           </T>
         </p>
       ) : null}

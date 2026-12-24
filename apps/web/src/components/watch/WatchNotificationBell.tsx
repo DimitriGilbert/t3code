@@ -3,12 +3,10 @@ import {
   isUnknownUnionMember,
   type EnvironmentId,
   type ThreadId,
-  type WatchNotificationEventType,
-  type WatchNotificationPrefs,
   type WatchPageId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
 import { useNavigate } from "@tanstack/react-router";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { T, useGT, useMessages, plural, part } from "gt-react";
 import { BellIcon, EllipsisIcon, MoonIcon, VolumeOffIcon } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -27,9 +25,10 @@ import { useEnvironmentQuery } from "~/state/query";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { useVisibleThreadShells } from "~/state/entities";
 import { watchEnvironment } from "~/state/watch";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 
 import { WATCH_NOTIFICATION_ICONS, WATCH_NOTIFICATION_TYPE_LABELS } from "./notificationIcons";
+import { WatchNotificationEventType, WatchNotificationPrefs } from "@t3tools/contracts/watch";
 import {
   clearWatchNotificationUnread,
   revertWatchNotificationPrefs,
@@ -262,7 +261,7 @@ export function WatchNotificationBell(props: { readonly environmentId: Environme
                               </span>
                             )}
                             <span className="text-2xs text-muted-foreground/80">
-                              {formatRelativeTimeLabel(notification.createdAt, undefined, messages)}
+                              {formatRelativeTimeLabel(notification.createdAt, messages)}
                             </span>
                           </button>
                           <Menu>

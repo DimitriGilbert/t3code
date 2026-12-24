@@ -4,12 +4,7 @@ import {
   watchWidgetDisplayTitle,
   type WatchWidgetSettingsField,
 } from "@t3tools/client-runtime/state/watch-pages";
-import type {
-  WatchConnectorInstance,
-  WatchWidget,
-  WatchWidgetConfig,
-  WatchWidgetId,
-} from "@t3tools/contracts";
+import type { WatchWidgetId } from "@t3tools/contracts/baseSchemas";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { useEffect, useState, type ReactNode } from "react";
 
@@ -26,6 +21,7 @@ import {
 import { Switch } from "~/components/ui/switch";
 import { Textarea } from "~/components/ui/textarea";
 import { readLocalApi } from "~/localApi";
+import { WatchConnectorInstance, WatchWidget, WatchWidgetConfig } from "@t3tools/contracts/watch";
 
 /** Sentinels for binding values that carry no `binding` key. */
 const PAGE_DEFAULT_BINDING = "__page_default__";

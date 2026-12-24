@@ -5,13 +5,12 @@
  *
  * @module provider-devin/server/status
  */
-import {
-  type CustomModelSetting,
-  type ModelCapabilities,
-  type ServerProviderAuth,
-  type ServerProviderModel,
-  type ServerProviderSlashCommand,
-} from "@t3tools/contracts";
+import type { CustomModelSetting, ModelCapabilities } from "@t3tools/contracts/model";
+import type {
+  ServerProviderAuth,
+  ServerProviderModel,
+  ServerProviderSlashCommand,
+} from "@t3tools/contracts/server";
 import type { DevinSettings } from "../settings.ts";
 import type * as EffectAcpSchema from "effect-acp/compat";
 import { causeErrorTag } from "@t3tools/shared/observability";
@@ -48,7 +47,7 @@ import {
   enrichProviderSnapshotWithVersionAdvisory,
   type ProviderMaintenanceCapabilities,
 } from "@t3tools/provider-core/server/maintenanceResolver";
-import type { ServerProvider } from "@t3tools/contracts";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import type * as EffectAcpErrors from "effect-acp/errors";
 import type * as Scope from "effect/Scope";
 import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";

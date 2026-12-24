@@ -5,13 +5,13 @@
  *
  * @module provider-zcode/server/status
  */
+import type { CustomModelSetting } from "@t3tools/contracts/model";
 import type {
-  CustomModelSetting,
   ServerProviderAuth,
   ServerProviderModel,
   ServerProviderSkill,
   ServerProviderSlashCommand,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/server";
 import type { ZcodeSettings } from "../settings.ts";
 import { causeErrorTag } from "@t3tools/shared/observability";
 import * as DateTime from "effect/DateTime";
@@ -42,7 +42,7 @@ import {
   enrichProviderSnapshotWithVersionAdvisory,
   type ProviderMaintenanceCapabilities,
 } from "@t3tools/provider-core/server/maintenanceResolver";
-import type { ServerProvider } from "@t3tools/contracts";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import * as ZCodeClient from "@t3tools/effect-zcode-protocol/client";
 import * as ZCodeRpc from "@t3tools/effect-zcode-protocol/rpc";
 import * as ZCodeSchema from "@t3tools/effect-zcode-protocol/schema";

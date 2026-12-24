@@ -2,45 +2,12 @@
 import * as NodeCrypto from "node:crypto";
 
 import {
-  WatchConnectorError,
-  type WatchConnectorErrorReason,
-  WatchConnectorHealth,
-  WatchConnectorInstallRequest,
   WatchConnectorInstallRequestId,
-  WatchConnectorInstance,
   WatchConnectorInstanceId,
-  WatchConnectorOrigin,
-  WatchConnectorPack,
   WatchConnectorPackId,
-  WatchConnectorPackManifest,
   WatchNotificationId,
-  WatchPackWidgetSource,
   WatchWidgetSourceId,
-  type WatchConnectorCancelInstallRequestInput,
-  type WatchConnectorConfirmResult,
-  type WatchConnectorConfirmInstallInput,
-  type WatchConnectorConfirmUpgradeInput,
-  type WatchConnectorCreateInstanceInput,
-  type WatchConnectorDeleteInstanceInput,
-  type WatchConnectorDeleteInstanceResult,
-  type WatchConnectorInstallRequestResult,
-  type WatchConnectorInstanceResult,
-  type WatchConnectorPrepareInstallConfirmInput,
-  type WatchConnectorPrepareInstallConfirmResult,
-  type WatchConnectorPreparePurgeInput,
-  type WatchConnectorPreparePurgeResult,
-  type WatchConnectorPurgeInstanceDataInput,
-  type WatchConnectorPurgeResult,
-  type WatchConnectorRequestInstallInput,
-  type WatchConnectorRequestUpgradeInput,
-  type WatchConnectorRollbackInput,
-  type WatchConnectorSetInstanceConfigInput,
-  type WatchConnectorUninstallInput,
-  type WatchConnectorUninstallResult,
-  type WatchConnectorUpdateInstanceInput,
-  type WatchConnectorsListInput,
-  type WatchConnectorsListResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -62,6 +29,41 @@ import * as WidgetTranspileService from "../WidgetTranspileService.ts";
 import * as ConfirmationTokens from "./ConfirmationTokens.ts";
 import * as PackModule from "./PackModule.ts";
 import * as PackStore from "./PackStore.ts";
+import {
+  WatchConnectorCancelInstallRequestInput,
+  WatchConnectorConfirmInstallInput,
+  WatchConnectorConfirmResult,
+  WatchConnectorConfirmUpgradeInput,
+  WatchConnectorCreateInstanceInput,
+  WatchConnectorDeleteInstanceInput,
+  WatchConnectorDeleteInstanceResult,
+  WatchConnectorError,
+  WatchConnectorErrorReason,
+  WatchConnectorHealth,
+  WatchConnectorInstallRequest,
+  WatchConnectorInstallRequestResult,
+  WatchConnectorInstance,
+  WatchConnectorInstanceResult,
+  WatchConnectorOrigin,
+  WatchConnectorPack,
+  WatchConnectorPackManifest,
+  WatchConnectorPrepareInstallConfirmInput,
+  WatchConnectorPrepareInstallConfirmResult,
+  WatchConnectorPreparePurgeInput,
+  WatchConnectorPreparePurgeResult,
+  WatchConnectorPurgeInstanceDataInput,
+  WatchConnectorPurgeResult,
+  WatchConnectorRequestInstallInput,
+  WatchConnectorRequestUpgradeInput,
+  WatchConnectorRollbackInput,
+  WatchConnectorSetInstanceConfigInput,
+  WatchConnectorUninstallInput,
+  WatchConnectorUninstallResult,
+  WatchConnectorUpdateInstanceInput,
+  WatchConnectorsListInput,
+  WatchConnectorsListResult,
+  WatchPackWidgetSource,
+} from "@t3tools/contracts/watch";
 
 /**
  * Connector pack registry: pending install requests, human-confirmed

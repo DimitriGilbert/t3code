@@ -5,7 +5,7 @@ import * as NodeHttp from "node:http";
 import * as NodeHttps from "node:https";
 import * as NodeStream from "node:stream";
 
-import { WatchConnectorError } from "@t3tools/contracts";
+import { WatchConnectorError } from "@t3tools/contracts/watch";
 import * as Context from "effect/Context";
 
 import * as PackStore from "./PackStore.ts";

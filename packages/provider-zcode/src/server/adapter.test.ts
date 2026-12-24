@@ -5,7 +5,7 @@ import type * as ZCodeSchema from "@t3tools/effect-zcode-protocol/schema";
 import type {
   OrchestrationV2ProviderThread,
   OrchestrationV2RuntimeRequest,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 
 import { ZcodeSettings } from "../settings.ts";
 

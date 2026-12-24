@@ -26,7 +26,7 @@ import {
   watchWidgetDisplayTitle,
   type WatchResizeEdge,
 } from "@t3tools/client-runtime/state/watch-pages";
-import type { WatchWidget, WatchWidgetId, WatchWidgetPlacement } from "@t3tools/contracts";
+import type { WatchWidgetId } from "@t3tools/contracts/baseSchemas";
 import { msg, T, useMessages } from "gt-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -34,6 +34,7 @@ import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
 
 import { WatchWidgetShell } from "./WatchWidgetShell";
+import { WatchWidget, WatchWidgetPlacement } from "@t3tools/contracts/watch";
 
 const ROW_UNIT_PX = `${WATCH_GRID_ROW_UNIT_REM}rem`;
 

@@ -1,5 +1,5 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import type { ProviderReplayTranscript } from "@t3tools/contracts";
+import type { ProviderReplayTranscript } from "@t3tools/contracts/orchestrationV2";
 import * as ZCodeClient from "@t3tools/effect-zcode-protocol/client";
 import * as ZCodeReplay from "@t3tools/effect-zcode-protocol/replay";
 import { ZcodeSettings } from "@t3tools/provider-zcode/settings";

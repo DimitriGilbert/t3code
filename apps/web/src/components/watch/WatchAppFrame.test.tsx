@@ -2,8 +2,7 @@ import {
   EnvironmentId,
   WatchConnectorInstanceId,
   WatchWidgetId,
-  type WatchWidgetBridgeManifest,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
 import type { ReactNode } from "react";
 import { create, type ReactTestRenderer } from "react-test-renderer";
@@ -54,6 +53,7 @@ vi.mock("~/hooks/useHtmlRenderTheme", () => ({
 
 import { WatchAppFrame, type WatchAppFeedProps } from "./WatchAppFrame";
 import { act } from "../../../test/act";
+import { WatchWidgetBridgeManifest } from "@t3tools/contracts/watch";
 
 const environmentId = Schema.decodeSync(EnvironmentId)("env-1");
 const widgetId = Schema.decodeSync(WatchWidgetId)("widget-1");

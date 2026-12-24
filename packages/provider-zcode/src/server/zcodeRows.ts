@@ -4,19 +4,21 @@
  *
  * @module provider-zcode/server/zcodeRows
  */
+import type { ModelCapabilities } from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type {
-  ModelCapabilities,
-  ModelSelection,
   OrchestrationV2ProviderGoal,
   OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type {
   ProviderApprovalDecision,
   ProviderApprovalOption,
-  ProviderInstanceId,
   ProviderInteractionMode,
   ProviderRequestKind,
   RuntimeMode,
-  ServerProviderModel,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerPolicy";
+import type { ServerProviderModel } from "@t3tools/contracts/server";
 import * as Schema from "effect/Schema";
 import * as ZCodeSchema from "@t3tools/effect-zcode-protocol/schema";
 import { createModelCapabilities } from "@t3tools/shared/model";

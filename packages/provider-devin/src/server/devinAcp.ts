@@ -4,11 +4,9 @@
  *
  * @module provider-devin/server/devinAcp
  */
-import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as EffectAcpErrors from "effect-acp/errors";
-import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import type { DevinSettings } from "../settings.ts";
@@ -48,31 +46,14 @@ export function buildDevinAcpSpawnInput(
   };
 }
 
-export function devinAcpRuntimeProcessOwnership(
-  processGroupPlatform: NodeJS.Platform,
-): Pick<
-  AcpSessionRuntime.AcpSessionRuntimeOptions,
-  "ownDescendantProcessGroups" | "ownDetachedProcessGroup" | "processGroupPlatform"
-> {
-  // `devin acp` spawns tool subprocesses and child agents, so Stop must
-  // reach the whole group or detached work survives — same caveat as Grok.
-  return {
-    ownDescendantProcessGroups: processGroupPlatform === "linux",
-    ownDetachedProcessGroup: true,
-    processGroupPlatform,
-  };
-}
-
 export const makeDevinAcpRuntime = Effect.fn("makeDevinAcpRuntime")(function* (
   input: DevinAcpRuntimeInput,
 ) {
-  const processGroupPlatform = yield* HostProcess.Platform.pipe(Effect.provide(NodeServices.layer));
   const acpContext = yield* Layer.build(
     AcpSessionRuntime.layer({
       ...input,
       spawn: buildDevinAcpSpawnInput(input.settings, input.cwd, input.environment),
       authMethodId: DEVIN_ACP_AUTH_METHOD_ID,
-      ...devinAcpRuntimeProcessOwnership(processGroupPlatform),
     }),
   );
   return yield* Effect.service(AcpSessionRuntime.AcpSessionRuntime).pipe(

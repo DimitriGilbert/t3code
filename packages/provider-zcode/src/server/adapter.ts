@@ -6,30 +6,29 @@
  *
  * @module provider-zcode/server/adapter
  */
-import {
-  type ChatAttachment,
-  type ChatImageAttachment,
-  type NodeId,
-  type OrchestrationV2AppThread,
-  type OrchestrationV2ConversationMessage,
-  type OrchestrationV2ExecutionNode,
-  type OrchestrationV2ProviderCapabilities,
-  type OrchestrationV2ProviderSession,
-  type OrchestrationV2ProviderThread,
-  type OrchestrationV2ProviderTurn,
-  type OrchestrationV2RuntimeRequest,
-  type OrchestrationV2Subagent,
-  type OrchestrationV2TurnItem,
-  type OrchestrationV2UserInputQuestion,
-  type ProviderApprovalDecision,
-  type ProviderApprovalOption,
-  type ProviderInstanceId,
-  type ProviderRequestKind,
-  type ProviderTurnId,
-  type ResolvedMcpServer,
-  type ServerProviderModel,
-  type ThreadId,
-} from "@t3tools/contracts";
+import type { ResolvedMcpServer } from "@t3tools/contracts/agentTools";
+import type { NodeId, ProviderTurnId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ChatAttachment, ChatImageAttachment } from "@t3tools/contracts/chatAttachment";
+import type {
+  OrchestrationV2AppThread,
+  OrchestrationV2ConversationMessage,
+  OrchestrationV2ExecutionNode,
+  OrchestrationV2ProviderCapabilities,
+  OrchestrationV2ProviderSession,
+  OrchestrationV2ProviderThread,
+  OrchestrationV2ProviderTurn,
+  OrchestrationV2RuntimeRequest,
+  OrchestrationV2Subagent,
+  OrchestrationV2TurnItem,
+  OrchestrationV2UserInputQuestion,
+} from "@t3tools/contracts/orchestrationV2";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type {
+  ProviderApprovalDecision,
+  ProviderApprovalOption,
+  ProviderRequestKind,
+} from "@t3tools/contracts/providerPolicy";
+import type { ServerProviderModel } from "@t3tools/contracts/server";
 import * as ZCodeError from "@t3tools/effect-zcode-protocol/errors";
 import * as ZCodeRpc from "@t3tools/effect-zcode-protocol/rpc";
 import * as ZCodeSchema from "@t3tools/effect-zcode-protocol/schema";
@@ -48,7 +47,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import { ChildProcessSpawner } from "effect/process";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import {

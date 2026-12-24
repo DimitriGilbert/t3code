@@ -6,9 +6,8 @@ import {
   WatchNotificationId,
   WatchPageId,
   WatchWidgetId,
-  type WatchNotificationEvent,
-  type WatchNotificationPrefs,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { WatchNotificationEvent, WatchNotificationPrefs } from "@t3tools/contracts/watch";
 
 import {
   isWatchNotificationDeliverable,

@@ -2,9 +2,9 @@ import {
   WatchConnectorInstanceId,
   WatchConnectorPackId,
   WatchWidgetSourceId,
-  type WatchWidgetExportDocument,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
+import { WatchWidgetExportDocument } from "@t3tools/contracts/watch";
 
 import {
   WATCH_WIDGET_FILE_MAX_BYTES,

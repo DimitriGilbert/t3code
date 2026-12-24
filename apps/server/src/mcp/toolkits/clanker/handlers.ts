@@ -1,10 +1,6 @@
 import { buildClankerWaves } from "@t3tools/clanker/dag";
 import { parseClankerWorkflow } from "@t3tools/clanker/parse";
-import {
-  OrchestratorMcpFailure,
-  type ClankerRunError,
-  type ClankerWorkflowError,
-} from "@t3tools/contracts";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Effect from "effect/Effect";
 
 import * as ClankerRunService from "../../../clanker/ClankerRunService.ts";
@@ -13,6 +9,7 @@ import { DispatchModeLimit } from "../../../orchestration-v2/DispatchModeLimit.t
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { readCaller, resolveProjectId, unavailable } from "../../threadAccess.ts";
 import { ClankerToolkit } from "./tools.ts";
+import { ClankerRunError, ClankerWorkflowError } from "@t3tools/contracts/clanker";
 
 const workflowFailure = (error: ClankerWorkflowError) =>
   error._tag === "ClankerWorkflowReadError" || error._tag === "ClankerWorkflowWriteError"

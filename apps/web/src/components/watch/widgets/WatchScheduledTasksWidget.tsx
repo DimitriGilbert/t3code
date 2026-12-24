@@ -5,7 +5,8 @@ import {
   watchScheduledTaskTimingLabel,
   watchWidgetSettingNumber,
 } from "@t3tools/client-runtime/state/watch-widgets";
-import type { EnvironmentId, ProjectId, ScheduledTask, WatchWidget } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
 import { msg, useGT, useMessages, type Msg } from "gt-react";
 
 import { Badge } from "~/components/ui/badge";
@@ -14,6 +15,7 @@ import { serverEnvironment } from "~/state/server";
 import { useEnvironmentQuery } from "~/state/query";
 
 import { WatchWidgetEmpty, WatchWidgetRow, WatchWidgetRows } from "./shared";
+import { WatchWidget } from "@t3tools/contracts/watch";
 
 const STATUS_BADGE: Record<
   ScheduledTask["lastRunStatus"],

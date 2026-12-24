@@ -1,17 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
-import type {
-  ClankerWorkflowPath,
-  ClankerDiagnostic,
-  ClankerWorkflowDocument,
-  EnvironmentId,
-  ProjectId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import * as Option from "effect/Option";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { T, useGT, useMessages, Var } from "gt-react";
 import {
   ArrowLeftIcon,
@@ -48,6 +42,11 @@ import { stackedThreadToast, toastManager } from "../ui/toast";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { ClankerWorkflowForm } from "./ClankerWorkflowForm";
 import { CLANKER_SEVERITY_ICON_CLASS, clankerWorkflowFileName } from "./clankerView";
+import {
+  ClankerDiagnostic,
+  ClankerWorkflowDocument,
+  ClankerWorkflowPath,
+} from "@t3tools/contracts/clanker";
 import {
   clankerDraftJsonIssues,
   parseClankerWorkflowDraft,

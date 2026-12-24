@@ -5,10 +5,8 @@
  *
  * @module provider-devin/server/adapter
  */
-import {
-  type OrchestrationV2ProviderCapabilities,
-  type ProviderApprovalOption,
-} from "@t3tools/contracts";
+import type { OrchestrationV2ProviderCapabilities } from "@t3tools/contracts/orchestrationV2";
+import type { ProviderApprovalOption } from "@t3tools/contracts/providerPolicy";
 import { resolveSelfInvocation, type SelfInvocation } from "@t3tools/shared/nodeRuntime";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -113,7 +111,7 @@ export interface DevinAdapterV2Options {
   ) => Effect.Effect<
     AcpSessionRuntime.AcpSessionRuntime["Service"],
     EffectAcpErrors.AcpError,
-    ChildProcessSpawner.ChildProcessSpawner | SecureRandom.SecureRandom | Scope.Scope
+    ChildProcessSpawner.ChildProcessSpawner | Scope.Scope
   >;
   readonly assertComplete?: Effect.Effect<void, EffectAcpErrors.AcpError>;
 }
@@ -228,7 +226,7 @@ export function makeDevinAcpAdapterFlavor(options: DevinAdapterV2Options): AcpAd
     // blocks allowed even if a future build under-reports it.
     supportsImagePrompts: true,
     // `/compact` is advertised in available_commands_update (verified live).
-    supportsCompaction: true,
+    compactViaAdvertisedCommand: true,
     sessionModeForPolicy: devinSessionModeForPolicy,
     permissionDisposition: devinPermissionDisposition,
     approvalOptions: devinApprovalOptions,
@@ -246,7 +244,7 @@ export function makeDevinAcpAdapterFlavor(options: DevinAdapterV2Options): AcpAd
           ...input,
           settings: options.settings,
           environment: options.environment,
-        })),
+        }).pipe(Effect.provide(SecureRandom.layerWebCrypto))),
     ...(options.assertComplete === undefined ? {} : { assertComplete: options.assertComplete }),
   };
 }

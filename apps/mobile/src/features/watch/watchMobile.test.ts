@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
-import { EnvironmentId, WatchPageId, WatchWidgetId } from "@t3tools/contracts";
-import type { ServerConfig, WatchWidget } from "@t3tools/contracts";
+import { EnvironmentId, WatchPageId, WatchWidgetId } from "@t3tools/contracts/baseSchemas";
+import type { ServerConfig } from "@t3tools/contracts/server";
 
 import type { WorkspaceEnvironment } from "../../state/workspaceModel";
+import { WatchWidget } from "@t3tools/contracts/watch";
 import {
   resolveWatchEntryEnvironmentId,
   watchAgentWidgetsMobileSupported,

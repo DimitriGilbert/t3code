@@ -5,7 +5,8 @@ import {
   watchRecentActivityThreads,
   watchWidgetSettingNumber,
 } from "@t3tools/client-runtime/state/watch-widgets";
-import type { EnvironmentId, ProjectId, ScopedThreadRef, WatchWidget } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
 import { useGT, useMessages } from "gt-react";
 import { FileDiffIcon } from "lucide-react";
@@ -14,9 +15,10 @@ import { useDiffPanelStore } from "~/diffPanelStore";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { useThreadProjection } from "~/state/entities";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 
 import { WatchWidgetEmpty, WatchWidgetRow, WatchWidgetRows } from "./shared";
+import { WatchWidget } from "@t3tools/contracts/watch";
 
 /**
  * Same detail-subscription cap as recent-activity: each capped row holds a
@@ -68,7 +70,6 @@ function RecentDiffRow(props: {
 
   const relative = formatRelativeTimeLabel(
     props.thread.latestRun?.completedAt ?? props.thread.updatedAt,
-    undefined,
     messages,
   );
 

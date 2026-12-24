@@ -15,17 +15,13 @@ import {
   type WatchMobileProjectionEdit,
 } from "@t3tools/client-runtime/state/watch-pages";
 import { watchAgentSourceId } from "@t3tools/client-runtime/state/watch-mounts";
-import { EnvironmentId, ProjectId } from "@t3tools/contracts";
-import type {
-  ScopedThreadRef,
-  ServerConfig,
-  WatchPage,
-  WatchPageId,
-  WatchWidget,
-  WatchWidgetId,
-} from "@t3tools/contracts";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { WatchPageId, WatchWidgetId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import * as Schema from "effect/Schema";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { T, msg, useGT, useMessages, type M } from "gt-react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, View } from "react-native";
@@ -55,6 +51,7 @@ import { watchEnvironment } from "../../state/watch";
 import { useWatchAppMounts } from "./useWatchAppMounts";
 import { WatchWidgetBody } from "./WatchWidgetBody";
 import { WatchWidgetSection } from "./WatchWidgetSection";
+import { WatchPage, WatchWidget } from "@t3tools/contracts/watch";
 import {
   resolveWatchEntryEnvironmentId,
   watchAgentWidgetsMobileSupported,

@@ -8,14 +8,8 @@ import {
   resolveWatchAppArtifact,
   type WatchAppBridgeViolation,
 } from "@t3tools/client-runtime/watch-app-bridge";
-import type {
-  EnvironmentId,
-  WatchConnectorInstanceId,
-  WatchPackWidgetSource,
-  WatchWidget,
-  WatchWidgetSourceRecord,
-} from "@t3tools/contracts";
-import { WatchConnectorInstanceId as WatchConnectorInstanceIdSchema } from "@t3tools/contracts";
+import type { EnvironmentId, WatchConnectorInstanceId } from "@t3tools/contracts/baseSchemas";
+import { WatchConnectorInstanceId as WatchConnectorInstanceIdSchema } from "@t3tools/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
 import { useAtomValue } from "@effect/atom-react";
 import { T, useGT } from "gt-react";
@@ -37,6 +31,11 @@ import { watchEnvironment } from "~/state/watch";
 
 import { WatchAppFrame, type WatchAppActionHandler } from "./WatchAppFrame";
 import { WatchAppTapToLoad } from "./WatchAppTapToLoad";
+import {
+  WatchPackWidgetSource,
+  WatchWidget,
+  WatchWidgetSourceRecord,
+} from "@t3tools/contracts/watch";
 
 /**
  * The body of one `agent:<sourceId>` widget, embedded inside `WatchWidgetShell`.

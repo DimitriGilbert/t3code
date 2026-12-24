@@ -1,18 +1,11 @@
 // oxlint-disable effecttsgo/global-date -- - Widget schedule labels render local calendar time for the user.
-import type {
-  ScheduledTask,
-  ScheduledTaskSchedule,
-  WatchConnectorInstance,
-  WatchPage,
-  WatchWidget,
-  WatchWidgetErrorState,
-} from "@t3tools/contracts";
+import type { ScheduledTask, ScheduledTaskSchedule } from "@t3tools/contracts/scheduledTask";
 import {
   isUnknownUnionMember,
   ProjectId,
   WatchConnectorInstanceId,
   type UnknownUnionMember,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
 import { mSource, msg, type M } from "gt-i18n";
 
 import {
@@ -28,6 +21,12 @@ import {
 } from "./threadInbox.ts";
 import { effectiveSnoozed } from "./threadSettled.ts";
 import { resolveWatchThreadsProjectBinding } from "./watchPages.ts";
+import {
+  WatchConnectorInstance,
+  WatchPage,
+  WatchWidget,
+  WatchWidgetErrorState,
+} from "@t3tools/contracts/watch";
 
 /**
  * Pure derivation for the first-party watch widgets — the shared shell

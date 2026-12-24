@@ -7,16 +7,14 @@ import {
   WatchConnectorPackId,
   WatchPageId,
   WatchWidgetId,
-  type OrchestrationV2ThreadShell,
-  type ScheduledTask,
-  type WatchConnectorInstance,
-  type WatchPage,
-  type WatchWidget,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
 import { describe, expect, it } from "vite-plus/test";
 
 import { presentThreadShell, scopeProject, type EnvironmentThreadShell } from "./models.ts";
 import { v2Project, v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
+import { WatchConnectorInstance, WatchPage, WatchWidget } from "@t3tools/contracts/watch";
 import {
   resolveWatchConnectorSourceError,
   resolveWatchThreadsProjectError,

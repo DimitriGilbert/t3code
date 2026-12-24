@@ -8,7 +8,8 @@ import {
   type WatchAttentionItem,
   type WatchAttentionReason,
 } from "@t3tools/client-runtime/state/watch-widgets";
-import type { EnvironmentId, ProjectId, ScopedThreadRef, WatchWidget } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { msg, T, useGT, useMessages, type Msg } from "gt-react";
 import {
@@ -38,9 +39,10 @@ import { resolveSnoozePresets } from "~/components/Sidebar.snooze";
 import { useThreadActions } from "~/hooks/useThreadActions";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { useEnvironmentSettings } from "~/hooks/useSettings";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 
 import { WatchWidgetEmpty, WatchWidgetRow, WatchWidgetRows } from "./shared";
+import { WatchWidget } from "@t3tools/contracts/watch";
 
 const REASON_PRESENTATION: Record<
   WatchAttentionReason,
@@ -148,7 +150,7 @@ function AttentionRow(props: {
   const messages = useMessages();
   const thread = item.thread;
   const threadRef = scopeThreadRef(props.environmentId, thread.id);
-  const relative = formatRelativeTimeLabel(thread.updatedAt, undefined, messages);
+  const relative = formatRelativeTimeLabel(thread.updatedAt, messages);
 
   return (
     <WatchWidgetRow

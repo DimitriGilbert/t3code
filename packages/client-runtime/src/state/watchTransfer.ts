@@ -6,7 +6,7 @@ import {
   type WatchConnectorInstance,
   type WatchConnectorPack,
   type WatchPackWidgetSource,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/watch";
 import { mSource, msg, type M } from "gt-i18n";
 
 import { watchAgentSourceId } from "./watchMounts.ts";

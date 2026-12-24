@@ -1,12 +1,9 @@
 // oxlint-disable effecttsgo/global-timers, effecttsgo/global-date -- The bridge runs in the client, outside an Effect runtime; its rate budget and re-open cooldown need wall-clock time and timers.
-import type {
-  WatchConnectorInstanceId,
-  WatchWidgetBridgeManifest,
-  WatchWidgetSourceRecord,
-} from "@t3tools/contracts";
+import type { WatchConnectorInstanceId } from "@t3tools/contracts/baseSchemas";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { mSource, msg, type M } from "gt-i18n";
+import { WatchWidgetBridgeManifest, WatchWidgetSourceRecord } from "@t3tools/contracts/watch";
 
 /**
  * The host side of the agent-authored watch-widget bridge: JSON-RPC 2.0 over

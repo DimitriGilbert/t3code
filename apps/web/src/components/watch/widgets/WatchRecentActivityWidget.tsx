@@ -6,7 +6,8 @@ import {
   watchWidgetSettingBoolean,
   watchWidgetSettingNumber,
 } from "@t3tools/client-runtime/state/watch-widgets";
-import type { EnvironmentId, ProjectId, ScopedThreadRef, WatchWidget } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
 import { msg, T, useGT, useMessages, type Msg } from "gt-react";
 import { FileDiffIcon } from "lucide-react";
@@ -18,9 +19,10 @@ import { useDiffPanelStore } from "~/diffPanelStore";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { useThreadProjection } from "~/state/entities";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 
 import { WatchWidgetEmpty, WatchWidgetRow, WatchWidgetRows } from "./shared";
+import { WatchWidget } from "@t3tools/contracts/watch";
 
 const RUN_STATUS_BADGE: Record<
   string,
@@ -77,7 +79,7 @@ function RecentActivityRow(props: {
   const runStatus = props.thread.latestRun?.status ?? "completed";
   const status = RUN_STATUS_BADGE[runStatus] ?? DEFAULT_RUN_STATUS_BADGE;
   const completedAt = props.thread.latestRun?.completedAt ?? props.thread.updatedAt;
-  const relative = formatRelativeTimeLabel(completedAt, undefined, messages);
+  const relative = formatRelativeTimeLabel(completedAt, messages);
 
   const openDiff = () => {
     if (latestCheckpoint === null) return;

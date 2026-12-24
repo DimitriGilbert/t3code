@@ -10,18 +10,7 @@ import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 
 import type { WasmModule } from "../../vendor/ts-rust-wasm/core.js";
-import {
-  WatchWidgetBridgeManifest,
-  WatchWidgetSourceError,
-  type WatchWidgetSourceErrorReason,
-  WatchWidgetSourceId,
-  type WatchWidgetSourceGetInput,
-  type WatchWidgetSourceGetResult,
-  type WatchWidgetSourcePublishInput,
-  type WatchWidgetSourcePublishResult,
-  WatchWidgetSourceRecord,
-  type WatchWidgetSourceSubscribeInput,
-} from "@t3tools/contracts";
+import { WatchWidgetSourceId } from "@t3tools/contracts/baseSchemas";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -44,6 +33,17 @@ import {
 import { ScriptTarget } from "tsc-rs/unstable/proto";
 
 import * as ServerConfig from "../config.ts";
+import {
+  WatchWidgetBridgeManifest,
+  WatchWidgetSourceError,
+  WatchWidgetSourceErrorReason,
+  WatchWidgetSourceGetInput,
+  WatchWidgetSourceGetResult,
+  WatchWidgetSourcePublishInput,
+  WatchWidgetSourcePublishResult,
+  WatchWidgetSourceRecord,
+  WatchWidgetSourceSubscribeInput,
+} from "@t3tools/contracts/watch";
 
 /**
  * Agent-authored widget pipeline: `publish` validates the bridge manifest,

@@ -1,7 +1,9 @@
-import type { EnvironmentId, ServerConfig, WatchWidget } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import { watchAgentSourceId } from "@t3tools/client-runtime/state/watch-mounts";
 
 import type { WorkspaceEnvironment } from "../../state/workspaceModel";
+import { WatchWidget } from "@t3tools/contracts/watch";
 
 /**
  * Whole-surface gate: the environment's server config must opt into the

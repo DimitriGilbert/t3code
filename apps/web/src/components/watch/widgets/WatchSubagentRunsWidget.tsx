@@ -7,7 +7,8 @@ import {
   type WatchSubagentRunItem,
   type WatchSubagentRunStatus,
 } from "@t3tools/client-runtime/state/watch-widgets";
-import type { EnvironmentId, ProjectId, ScopedThreadRef, WatchWidget } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { msg, T, useGT, useMessages, type Msg } from "gt-react";
 import { ArrowUpLeftIcon } from "lucide-react";
 
@@ -16,9 +17,10 @@ import { Button } from "~/components/ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { useThreadProjection } from "~/state/entities";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 
 import { WatchElapsed, WatchWidgetEmpty, WatchWidgetRow, WatchWidgetRows } from "./shared";
+import { WatchWidget } from "@t3tools/contracts/watch";
 
 const STATUS_BADGE: Record<
   WatchSubagentRunStatus,
@@ -75,7 +77,7 @@ function SubagentRunRow(props: {
 
   const target = item.thread ?? item.parentThread;
   const status = STATUS_BADGE[item.status];
-  const relative = formatRelativeTimeLabel(item.completedAt ?? item.updatedAt, undefined, messages);
+  const relative = formatRelativeTimeLabel(item.completedAt ?? item.updatedAt, messages);
 
   return (
     <WatchWidgetRow

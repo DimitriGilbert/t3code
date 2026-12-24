@@ -1,5 +1,5 @@
-import { EnvironmentId, WatchNotificationId, WatchWidgetId } from "@t3tools/contracts";
-import type { WatchNotificationPrefs } from "@t3tools/contracts";
+import { EnvironmentId, WatchNotificationId, WatchWidgetId } from "@t3tools/contracts/baseSchemas";
+import { type WatchNotificationPrefs } from "@t3tools/contracts/watch";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 import {

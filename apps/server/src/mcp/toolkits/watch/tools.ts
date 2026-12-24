@@ -1,5 +1,15 @@
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
+
+import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
+import * as UserNotificationService from "../../../notifications/UserNotificationService.ts";
+import * as WatchPageService from "../../../watch/WatchPageService.ts";
+import * as WatchWidgetTransferService from "../../../watch/WatchWidgetTransferService.ts";
+import * as WidgetTranspileService from "../../../watch/WidgetTranspileService.ts";
+import * as ConnectorService from "../../../watch/connectors/ConnectorService.ts";
+import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import {
-  OrchestratorMcpFailure,
   WatchConnectorCreateInstanceInput,
   WatchConnectorDeleteInstanceInput,
   WatchConnectorDeleteInstanceResult,
@@ -11,9 +21,9 @@ import {
   WatchConnectorSetInstanceConfigInput,
   WatchConnectorUninstallInput,
   WatchConnectorUninstallResult,
+  WatchConnectorUpdateInstanceInput,
   WatchConnectorsListInput,
   WatchConnectorsListResult,
-  WatchConnectorUpdateInstanceInput,
   WatchNotificationPrefs,
   WatchNotificationsHistoryInput,
   WatchNotificationsHistoryResult,
@@ -26,16 +36,7 @@ import {
   WatchWidgetImportResult,
   WatchWidgetSourcePublishInput,
   WatchWidgetSourcePublishResult,
-} from "@t3tools/contracts";
-import { Tool, Toolkit } from "effect/ai";
-
-import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
-import * as UserNotificationService from "../../../notifications/UserNotificationService.ts";
-import * as WatchPageService from "../../../watch/WatchPageService.ts";
-import * as WatchWidgetTransferService from "../../../watch/WatchWidgetTransferService.ts";
-import * as WidgetTranspileService from "../../../watch/WidgetTranspileService.ts";
-import * as ConnectorService from "../../../watch/connectors/ConnectorService.ts";
-import * as McpInvocationContext from "../../McpInvocationContext.ts";
+} from "@t3tools/contracts/watch";
 
 const shared = {
   failure: OrchestratorMcpFailure,

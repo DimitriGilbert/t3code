@@ -8,18 +8,15 @@ import {
   watchWidgetSettingString,
   watchWidgetSettingStringList,
 } from "@t3tools/client-runtime/state/watch-widgets";
-import { DEFAULT_RUNTIME_MODE, isProviderAvailable, RuntimeMode } from "@t3tools/contracts";
-import type {
-  EnvironmentId,
-  ModelSelection,
-  ProjectId,
-  ScopedThreadRef,
-  ServerProvider,
-  WatchWidget,
-} from "@t3tools/contracts";
+import { DEFAULT_RUNTIME_MODE, RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import { isProviderAvailable } from "@t3tools/contracts/server";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { resolveNewThreadEnvMode, resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Schema from "effect/Schema";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { ArrowUpIcon, CircleCheckIcon } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -47,6 +44,7 @@ import { useEnvironmentQuery } from "~/state/query";
 import { useOrchestrationCommand } from "~/state/use-orchestration-command";
 import { threadEnvironment } from "~/state/threads";
 import { vcsEnvironment } from "~/state/vcs";
+import { WatchWidget } from "@t3tools/contracts/watch";
 
 const isRuntimeMode = Schema.is(RuntimeMode);
 

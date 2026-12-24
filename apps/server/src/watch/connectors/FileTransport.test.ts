@@ -3,7 +3,7 @@ import * as NodeOS from "node:os";
 import { assert, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
-import { WatchConnectorError, type WatchConnectorErrorReason } from "@t3tools/contracts";
+import { WatchConnectorError, type WatchConnectorErrorReason } from "@t3tools/contracts/watch";
 import * as ByteSize from "effect/ByteSize";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";

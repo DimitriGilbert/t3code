@@ -14,7 +14,7 @@ const WATCH_MIGRATION_NAMES = new Set([
 // Fork upgrade shim: the fork numbers its watch migrations directly above upstream's last, so
 // every upstream merge that adds migrations moves them. Ledgers recorded watch at 69-72 (legacy,
 // ThreadMessageSearch at 73), 99-102, 111-114, 119-123, 134-137, 136-139 and 145-148. Merged
-// numbering: ThreadMessageSearch 69, upstream 99-161, watch 162-165.
+// numbering: ThreadMessageSearch 69, upstream 99-181, watch 182-185.
 const isForkLegacyWatchHistory = (history: ReadonlyArray<MigrationRow>): boolean => {
   const tail = new Map(
     history.flatMap((row) => (row.id >= 69 ? [[row.id, row.name] as const] : [])),
@@ -53,7 +53,7 @@ export function reconciledForkWatchHistory(
   return stale.size === 0 ? history : history.filter((row) => !stale.has(row.id));
 }
 
-// Watch migrations are IF NOT EXISTS, so the migrator re-applies them as no-ops at 162-165
+// Watch migrations are IF NOT EXISTS, so the migrator re-applies them as no-ops at 182-185
 // after running the upstream migrations that hold their old ids. The stale check runs before the
 // transaction: checkMigrations rejects a stale fork ledger, so this must run first, and a no-op
 // startup must still take no write lock.
@@ -78,7 +78,7 @@ export const reconcileForkWatchLedger = Effect.fn("reconcileForkWatchLedger")(fu
       }),
     );
     yield* Effect.log("Rewrote fork-legacy migration ledger to merged numbering").pipe(
-      Effect.annotateLogs({ threadMessageSearch: "73 -> 69", watch: "re-records at 162-165" }),
+      Effect.annotateLogs({ threadMessageSearch: "73 -> 69", watch: "re-records at 182-185" }),
     );
     return;
   }
@@ -88,6 +88,6 @@ export const reconcileForkWatchLedger = Effect.fn("reconcileForkWatchLedger")(fu
     sql`DELETE FROM effect_sql_migrations WHERE migration_id IN ${sql.in(stale)}`,
   );
   yield* Effect.log("Rewrote fork migration ledger to merged numbering").pipe(
-    Effect.annotateLogs({ watch: `${stale.join(", ")} re-record at 162-165` }),
+    Effect.annotateLogs({ watch: `${stale.join(", ")} re-record at 182-185` }),
   );
 });

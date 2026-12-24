@@ -6,7 +6,8 @@
  *
  * @module provider-zcode/server/driver
  */
-import { AcpRegistryOperationError, ProviderSetupError } from "@t3tools/contracts";
+import { AcpRegistryOperationError } from "@t3tools/contracts/acpRegistry";
+import { ProviderSetupError } from "@t3tools/contracts/providerSetup";
 import { ZcodeSettings } from "../settings.ts";
 
 import * as NodeCrypto from "node:crypto";

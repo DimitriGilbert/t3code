@@ -1,13 +1,11 @@
-import {
-  ProjectId,
-  WatchPageId,
-  WatchWidgetId,
-  type WatchGalleryTemplate,
-  type WatchPage,
-  type WatchWidget,
-  type WatchWidgetPlacement,
-} from "@t3tools/contracts";
+import { ProjectId, WatchPageId, WatchWidgetId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "@effect/vitest";
+import {
+  WatchGalleryTemplate,
+  WatchPage,
+  WatchWidget,
+  WatchWidgetPlacement,
+} from "@t3tools/contracts/watch";
 
 import {
   buildWatchWidgetAddInput,

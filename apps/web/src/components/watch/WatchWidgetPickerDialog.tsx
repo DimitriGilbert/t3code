@@ -2,7 +2,7 @@ import {
   WATCH_FIRST_PARTY_WIDGETS,
   type WatchFirstPartyWidgetSpec,
 } from "@t3tools/client-runtime/state/watch-pages";
-import type { WatchPackWidgetSource } from "@t3tools/contracts";
+import { type WatchPackWidgetSource } from "@t3tools/contracts/watch";
 import { T, useGT, useMessages } from "gt-react";
 import { FileJsonIcon, PackageIcon, SquareActivityIcon, UnplugIcon } from "lucide-react";
 

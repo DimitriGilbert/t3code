@@ -1,4 +1,4 @@
-import type { WatchWidgetProvenance } from "@t3tools/contracts";
+import { type WatchWidgetProvenance } from "@t3tools/contracts/watch";
 import { T, useGT } from "gt-react";
 
 import { Badge } from "~/components/ui/badge";

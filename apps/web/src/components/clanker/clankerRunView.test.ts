@@ -1,4 +1,4 @@
-import type { ClankerStepState } from "@t3tools/contracts";
+import { type ClankerStepState } from "@t3tools/contracts/clanker";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

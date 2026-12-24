@@ -15,7 +15,7 @@ import {
   watchPageReorderForDrop,
   watchPageShowsProjectBadge,
 } from "@t3tools/client-runtime/state/watch-pages";
-import type { ProjectId, WatchPage, WatchPageId, WatchPageScope } from "@t3tools/contracts";
+import type { ProjectId, WatchPageId } from "@t3tools/contracts/baseSchemas";
 import { msg, T, useGT, getMessages } from "gt-react";
 import { CheckIcon, ChevronDownIcon, FolderIcon, PlusIcon } from "lucide-react";
 import { useRef, useState } from "react";
@@ -39,6 +39,7 @@ import {
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { readLocalApi } from "~/localApi";
 import { cn } from "~/lib/utils";
+import { WatchPage, WatchPageScope } from "@t3tools/contracts/watch";
 
 const TAB_DRAG_MODIFIERS = [restrictToHorizontalAxis, restrictToFirstScrollableAncestor];
 

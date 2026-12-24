@@ -29,21 +29,13 @@ import { watchWidgetExportFileName } from "@t3tools/client-runtime/state/watch-t
 import type {
   EnvironmentId,
   ProjectId,
-  ScopedThreadRef,
-  WatchConnectorInstance,
-  WatchConnectorInstallRequest,
-  WatchGalleryTemplate,
-  WatchPackWidgetSource,
-  WatchPage,
   WatchPageId,
-  WatchWidget,
-  WatchWidgetConfig,
   WatchWidgetId,
-  WatchWidgetPlacement,
-  WatchWidgetSourceRecord,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as Cause from "effect/Cause";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { CheckIcon, LayoutDashboardIcon, PencilIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -99,6 +91,17 @@ import { downloadWatchWidgetJson } from "./widgetExport";
 import { WatchConnectorSecretDialog } from "./widgets/WatchConnectorSecretDialog";
 import { useWatchAppMounts } from "./useWatchAppMounts";
 import { onWatchUiAction, type WatchUiAction } from "./watchUiBus";
+import {
+  WatchConnectorInstallRequest,
+  WatchConnectorInstance,
+  WatchGalleryTemplate,
+  WatchPackWidgetSource,
+  WatchPage,
+  WatchWidget,
+  WatchWidgetConfig,
+  WatchWidgetPlacement,
+  WatchWidgetSourceRecord,
+} from "@t3tools/contracts/watch";
 
 const NEVER_NEEDS_RELOAD_ATOM = Atom.make(false).pipe(
   Atom.withLabel("watch-screen:never-needs-reload"),

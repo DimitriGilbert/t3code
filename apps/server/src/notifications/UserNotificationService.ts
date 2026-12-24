@@ -1,18 +1,12 @@
 import {
   isUnknownUnionMember,
-  type OrchestrationV2DomainEvent,
-  type OrchestrationV2StoredEvent,
   type ThreadId,
-  WatchNotificationError,
-  WatchNotificationEvent,
   WatchNotificationId,
-  WatchNotificationPrefs,
-  type WatchNotificationHistoryEntry,
-  type WatchNotificationStreamItem,
-  type WatchNotificationsHistoryInput,
-  type WatchNotificationsHistoryResult,
-  type WatchNotificationsSetPrefsResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2DomainEvent,
+  OrchestrationV2StoredEvent,
+} from "@t3tools/contracts/orchestrationV2";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -29,6 +23,16 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { EventSinkV2 } from "../orchestration-v2/EventSink.ts";
 import { ProjectionStoreV2 } from "../orchestration-v2/ProjectionStore.ts";
+import {
+  WatchNotificationError,
+  WatchNotificationEvent,
+  WatchNotificationHistoryEntry,
+  WatchNotificationPrefs,
+  WatchNotificationStreamItem,
+  WatchNotificationsHistoryInput,
+  WatchNotificationsHistoryResult,
+  WatchNotificationsSetPrefsResult,
+} from "@t3tools/contracts/watch";
 
 /**
  * User-facing notification feed. A scoped worker taps the post-commit

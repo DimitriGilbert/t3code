@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import { ProviderInstanceId, type RuntimeMode } from "@t3tools/contracts";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import { DevinSettings } from "@t3tools/provider-devin/settings";
 import { DevinDriver } from "@t3tools/provider-devin/server";
 import * as Effect from "effect/Effect";
@@ -107,7 +108,7 @@ describe("DevinAdapterV2", () => {
     assert.isTrue(DevinProviderCapabilitiesV2.subagents.emitsSubagentLifecycle);
     assert.isTrue(DevinProviderCapabilitiesV2.checkpointing.providerCanReadConversationSnapshot);
     assert.isTrue(DevinProviderCapabilitiesV2.planning.emitsProposedPlan);
-    assert.isTrue(flavor.supportsCompaction);
+    assert.isTrue(flavor.compactViaAdvertisedCommand);
     assert.isTrue(flavor.supportsImagePrompts);
   });
 

@@ -5,7 +5,8 @@
  *
  * @module provider-devin/server/driver
  */
-import { ProviderSetupError, TextGenerationError } from "@t3tools/contracts";
+import { TextGenerationError } from "@t3tools/contracts/git";
+import { ProviderSetupError } from "@t3tools/contracts/providerSetup";
 import { DevinSettings } from "../settings.ts";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";

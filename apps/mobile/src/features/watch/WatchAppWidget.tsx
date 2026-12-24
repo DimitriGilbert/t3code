@@ -9,14 +9,8 @@ import {
   resolveWatchAppArtifact,
   type WatchAppBridgeViolation,
 } from "@t3tools/client-runtime/watch-app-bridge";
-import type {
-  EnvironmentId,
-  WatchConnectorInstanceId,
-  WatchPackWidgetSource,
-  WatchWidget,
-  WatchWidgetSourceRecord,
-} from "@t3tools/contracts";
-import { WatchConnectorInstanceId as WatchConnectorInstanceIdSchema } from "@t3tools/contracts";
+import type { EnvironmentId, WatchConnectorInstanceId } from "@t3tools/contracts/baseSchemas";
+import { WatchConnectorInstanceId as WatchConnectorInstanceIdSchema } from "@t3tools/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
 import { T, useGT, useMessages } from "gt-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -32,6 +26,11 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { watchEnvironment } from "../../state/watch";
 
 import { WatchAppWebView } from "./WatchAppWebView";
+import {
+  WatchPackWidgetSource,
+  WatchWidget,
+  WatchWidgetSourceRecord,
+} from "@t3tools/contracts/watch";
 
 /**
  * The mobile twin of web's `WatchAppWidget`: one `agent:<sourceId>` body —

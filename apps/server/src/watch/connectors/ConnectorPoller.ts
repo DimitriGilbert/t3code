@@ -2,18 +2,10 @@
 import * as NodeCrypto from "node:crypto";
 
 import {
-  WatchConnectorError,
-  type WatchConnectorHealth,
   type WatchConnectorInstanceId,
-  type WatchConnectorStreamItem,
-  type WatchConnectorSubscribeInput,
-  WatchConnectorThresholdRule,
-  type WatchNotificationEvent,
   WatchNotificationId,
-  WatchWidgetConfig,
-  type WatchWidgetErrorState,
   type WatchWidgetId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -42,6 +34,16 @@ import * as FileTransport from "./FileTransport.ts";
 import * as HttpTransport from "./HttpTransport.ts";
 import * as PackModule from "./PackModule.ts";
 import * as PackStore from "./PackStore.ts";
+import {
+  WatchConnectorError,
+  WatchConnectorHealth,
+  WatchConnectorStreamItem,
+  WatchConnectorSubscribeInput,
+  WatchConnectorThresholdRule,
+  WatchNotificationEvent,
+  WatchWidgetConfig,
+  WatchWidgetErrorState,
+} from "@t3tools/contracts/watch";
 
 /**
  * Per-instance poll runtime. Subscribers (widget bindings) attach with an

@@ -1,11 +1,9 @@
 import type {
   EnvironmentId,
   WatchConnectorInstanceId,
-  WatchWidgetBridgeManifest,
   WatchWidgetId,
-  WatchWidgetRefreshPolicy,
-} from "@t3tools/contracts";
-import { isUnknownUnionMember } from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { isUnknownUnionMember } from "@t3tools/contracts/baseSchemas";
 import {
   buildWatchAppDocument,
   makeWatchAppHost,
@@ -21,6 +19,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { useHtmlRenderTheme } from "~/hooks/useHtmlRenderTheme";
 import { cn } from "~/lib/utils";
 import { watchEnvironment } from "~/state/watch";
+import { WatchWidgetBridgeManifest, WatchWidgetRefreshPolicy } from "@t3tools/contracts/watch";
 
 /**
  * A published agent-authored (or pack-shipped) watch widget in its hardened

@@ -1,12 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import {
-  isUnknownUnionMember,
-  WatchConnectorError,
-  type WatchConnectorErrorReason,
-  type WatchNotificationEvent,
-} from "@t3tools/contracts";
+import { isUnknownUnionMember } from "@t3tools/contracts/baseSchemas";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -28,6 +23,11 @@ import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import * as ConfirmationTokens from "./ConfirmationTokens.ts";
 import * as ConnectorService from "./ConnectorService.ts";
 import * as PackStore from "./PackStore.ts";
+import {
+  WatchConnectorError,
+  WatchConnectorErrorReason,
+  WatchNotificationEvent,
+} from "@t3tools/contracts/watch";
 
 // Layers merged this way see every service provided later in the chain —
 // siblings inside one Layer.mergeAll would not.

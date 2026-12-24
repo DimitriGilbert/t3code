@@ -1,11 +1,10 @@
-import {
-  WatchConnectorPackId,
-  type WatchPackWidgetSource,
-  type WatchWidgetKind,
-  type WatchWidgetProvenance,
-  WatchWidgetSourceId,
-} from "@t3tools/contracts";
+import { WatchConnectorPackId, WatchWidgetSourceId } from "@t3tools/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
+import {
+  WatchPackWidgetSource,
+  WatchWidgetKind,
+  WatchWidgetProvenance,
+} from "@t3tools/contracts/watch";
 
 /**
  * Mount governance for agent-authored watch widgets: at most

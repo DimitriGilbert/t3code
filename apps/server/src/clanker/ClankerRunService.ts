@@ -46,36 +46,20 @@ import {
 } from "@t3tools/clanker/runner";
 import { ClankerPersistedRunState, ClankerRunResult } from "@t3tools/clanker/runState";
 import {
-  ClankerRunAlreadyRunningError,
-  ClankerRunId,
-  ClankerRunInvalidStateError,
-  ClankerRunIoError,
-  ClankerRunNotFoundError,
-  ClankerWorkflowPath,
-  ClankerWorkflowReadError,
   CommandId,
-  DEFAULT_PROVIDER_INTERACTION_MODE,
   MessageId,
+  ThreadId,
+  type ProjectId,
+  type RunId,
+} from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import {
+  DEFAULT_PROVIDER_INTERACTION_MODE,
   type ProviderInteractionMode,
   type RuntimeMode,
-  ThreadId,
-  type ClankerRunCancelInput,
-  type ClankerRunDetail,
-  type ClankerRunError,
-  type ClankerRunGetInput,
-  type ClankerRunListInput,
-  type ClankerRunResumeInput,
-  type ClankerRunStartInput,
-  type ClankerRunStartResult,
-  type ClankerRunSummary,
-  type ClankerStepThread,
-  type ClankerWorkflowError,
-  type ModelSelection,
-  type OrchestrationProjectShell,
-  type ProjectId,
-  type ProviderInstanceId,
-  type RunId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerPolicy";
 
 import * as ProcessRunner from "../processRunner.ts";
 import * as ProjectService from "../project/ProjectService.ts";
@@ -84,6 +68,26 @@ import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ClankerWorkflowService from "./ClankerWorkflowService.ts";
+import {
+  ClankerRunAlreadyRunningError,
+  ClankerRunCancelInput,
+  ClankerRunDetail,
+  ClankerRunError,
+  ClankerRunGetInput,
+  ClankerRunId,
+  ClankerRunInvalidStateError,
+  ClankerRunIoError,
+  ClankerRunListInput,
+  ClankerRunNotFoundError,
+  ClankerRunResumeInput,
+  ClankerRunStartInput,
+  ClankerRunStartResult,
+  ClankerRunSummary,
+  ClankerStepThread,
+  ClankerWorkflowError,
+  ClankerWorkflowPath,
+  ClankerWorkflowReadError,
+} from "@t3tools/contracts/clanker";
 
 const RUNS_DIR_RELATIVE = ".clanker/runs";
 const PROMPTS_DIR_RELATIVE = ".clanker/prompts";

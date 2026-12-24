@@ -1,9 +1,9 @@
-import type {
-  WatchConnectorInstallRequest,
-  WatchConnectorOrigin,
-  WatchConnectorPackManifest,
-  WatchConnectorTransport,
-} from "@t3tools/contracts";
+import {
+  type WatchConnectorInstallRequest,
+  type WatchConnectorOrigin,
+  type WatchConnectorPackManifest,
+  type WatchConnectorTransport,
+} from "@t3tools/contracts/watch";
 import * as Equal from "effect/Equal";
 
 /**

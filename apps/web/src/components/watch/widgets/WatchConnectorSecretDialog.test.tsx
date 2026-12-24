@@ -1,8 +1,4 @@
-import {
-  WatchConnectorInstanceId,
-  WatchConnectorPackId,
-  type WatchConnectorInstance,
-} from "@t3tools/contracts";
+import { WatchConnectorInstanceId, WatchConnectorPackId } from "@t3tools/contracts/baseSchemas";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -60,6 +56,7 @@ vi.mock("~/components/ui/label", () => ({
 
 import { WatchConnectorSecretDialog } from "./WatchConnectorSecretDialog";
 import { act } from "../../../../test/act";
+import { WatchConnectorInstance } from "@t3tools/contracts/watch";
 
 const nowIso = "2026-06-20T12:00:00.000Z";
 

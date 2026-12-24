@@ -4,17 +4,10 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type {
-  ClankerRunId,
-  ClankerStepState,
-  ClankerWorkflowPath,
-  EnvironmentId,
-  ProjectId,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { Link } from "@tanstack/react-router";
 import * as Option from "effect/Option";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { T, useGT, plural, part, Var } from "gt-react";
 import {
   ArrowLeftIcon,
@@ -51,6 +44,7 @@ import { stackedThreadToast, toastManager } from "../ui/toast";
 import { ClankerDuration } from "./ClankerDuration";
 import { ClankerRunProgressBar } from "./ClankerRunProgressBar";
 import { ClankerRunStatusBadge, ClankerStepStatusIcon } from "./ClankerStatus";
+import { ClankerRunId, ClankerStepState, ClankerWorkflowPath } from "@t3tools/contracts/clanker";
 import {
   CLANKER_STEP_STATUS_LABEL,
   clampClankerText,

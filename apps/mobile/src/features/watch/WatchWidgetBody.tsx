@@ -31,18 +31,10 @@ import {
   type WatchSubagentRunStatus,
 } from "@t3tools/client-runtime/state/watch-widgets";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { AsyncResult } from "effect/reactivity";
-import { ProjectId } from "@t3tools/contracts";
-import type {
-  EnvironmentId,
-  ScopedThreadRef,
-  WatchConnectorInstance,
-  WatchConnectorInstallRequest,
-  WatchPackWidgetSource,
-  WatchPage,
-  WatchWidget,
-  WatchWidgetId,
-} from "@t3tools/contracts";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, WatchWidgetId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react-native";
 import { Alert } from "react-native";
 import { View } from "react-native";
@@ -53,7 +45,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { RowPressable } from "../../components/ui/RowPressable";
 import { StatusPill } from "../../components/StatusPill";
 import { cn } from "../../lib/cn";
-import { relativeTime } from "../../lib/time";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -62,6 +54,13 @@ import { watchEnvironment } from "../../state/watch";
 
 import { WatchAppWidget } from "./WatchAppWidget";
 import { WatchWidgetErrorBody } from "./WatchWidgetSection";
+import {
+  WatchConnectorInstallRequest,
+  WatchConnectorInstance,
+  WatchPackWidgetSource,
+  WatchPage,
+  WatchWidget,
+} from "@t3tools/contracts/watch";
 
 /**
  * The mount governance an `agent:<sourceId>` widget obeys — wired by the
@@ -217,7 +216,7 @@ function WatchActiveWorkRow(props: {
           <ProjectBadge title={props.projectTitle} />
           {startedAt === null ? null : (
             <Text className="text-2xs text-foreground-muted">
-              {relativeTime(startedAt, undefined, messages)}
+              {formatRelativeTimeLabel(startedAt, messages)}
             </Text>
           )}
         </>
@@ -357,7 +356,7 @@ function NeedsAttentionBody(props: {
                   }
                 />
                 <Text className="text-2xs text-foreground-muted">
-                  {relativeTime(item.thread.updatedAt, undefined, messages)}
+                  {formatRelativeTimeLabel(item.thread.updatedAt, messages)}
                 </Text>
               </>
             }
@@ -409,7 +408,7 @@ function RecentActivityBody(props: {
                   }
                 />
                 <Text className="text-2xs text-foreground-muted">
-                  {relativeTime(completedAt, undefined, messages)}
+                  {formatRelativeTimeLabel(completedAt, messages)}
                 </Text>
               </>
             }
@@ -534,7 +533,7 @@ function ConnectorStatusBody(props: {
                 <Text className="shrink-0 text-2xs text-foreground-muted">
                   {instance.health.lastFetchAt === null
                     ? gt`never fetched`
-                    : relativeTime(instance.health.lastFetchAt, undefined, messages)}
+                    : formatRelativeTimeLabel(instance.health.lastFetchAt, messages)}
                 </Text>
               </>
             }
@@ -551,7 +550,7 @@ function ConnectorStatusBody(props: {
                       Rolled back v<Var>{rollback.fromSchemaVersion}</Var> → v
                       <Var>{rollback.toSchemaVersion}</Var>
                       {", "}
-                      <Var>{relativeTime(rollback.at, undefined, messages)}</Var>
+                      <Var>{formatRelativeTimeLabel(rollback.at, messages)}</Var>
                     </T>
                   </Text>
                 )}
@@ -633,7 +632,7 @@ function SubagentRunsBody(props: {
                   </Text>
                 )}
                 <Text className="text-2xs text-foreground-muted">
-                  {relativeTime(item.completedAt ?? item.updatedAt, undefined, messages)}
+                  {formatRelativeTimeLabel(item.completedAt ?? item.updatedAt, messages)}
                 </Text>
               </>
             }
@@ -687,9 +686,8 @@ function RecentDiffsBody(props: {
                 }
               />
               <Text className="text-2xs text-foreground-muted">
-                {relativeTime(
+                {formatRelativeTimeLabel(
                   thread.latestRun?.completedAt ?? thread.updatedAt,
-                  undefined,
                   messages,
                 )}
               </Text>

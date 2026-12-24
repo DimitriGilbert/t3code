@@ -4,8 +4,9 @@ import {
   type WatchAppMountChange,
   type WatchAppMountState,
 } from "@t3tools/client-runtime/state/watch-mounts";
-import type { WatchWidget, WatchWidgetId } from "@t3tools/contracts";
+import type { WatchWidgetId } from "@t3tools/contracts/baseSchemas";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { WatchWidget } from "@t3tools/contracts/watch";
 
 /**
  * The board-side half of agent-frame mount governance: one

@@ -1,5 +1,5 @@
-import { WatchWidgetId } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import { WatchWidgetId } from "@t3tools/contracts/baseSchemas";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 

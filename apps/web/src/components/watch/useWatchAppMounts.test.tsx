@@ -1,4 +1,4 @@
-import { WatchWidgetId } from "@t3tools/contracts";
+import { WatchWidgetId } from "@t3tools/contracts/baseSchemas";
 import { useEffect } from "react";
 import { create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, describe, expect, it } from "vite-plus/test";

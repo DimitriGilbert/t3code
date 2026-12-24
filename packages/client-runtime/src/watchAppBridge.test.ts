@@ -1,12 +1,8 @@
 // oxlint-disable effecttsgo/global-timers -- Tests flush microtasks with a real timer.
-import {
-  WatchConnectorInstanceId,
-  WatchWidgetSourceId,
-  type WatchWidgetBridgeManifest,
-  type WatchWidgetSourceRecord,
-} from "@t3tools/contracts";
+import { WatchConnectorInstanceId, WatchWidgetSourceId } from "@t3tools/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "@effect/vitest";
+import { WatchWidgetBridgeManifest, WatchWidgetSourceRecord } from "@t3tools/contracts/watch";
 
 import {
   buildWatchAppDocument,

@@ -1,10 +1,10 @@
 import type {
   EnvironmentId,
   WatchNotificationId,
-  WatchNotificationPrefs,
   WatchWidgetId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
 import { create } from "zustand";
+import { WatchNotificationPrefs } from "@t3tools/contracts/watch";
 
 /**
  * The client-side surface state for watch notifications, shared between the

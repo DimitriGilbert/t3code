@@ -2,15 +2,14 @@ import {
   isUnknownUnionMember,
   type ThreadId,
   type UnknownUnionMember,
-  WS_METHODS,
-  type WatchNotificationEvent,
   type WatchNotificationId,
-  type WatchNotificationPrefs,
-} from "@t3tools/contracts";
-import type { Atom } from "effect/reactivity";
+} from "@t3tools/contracts/baseSchemas";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import type * as Atom from "effect/reactivity/Atom";
 import { mSource, msg, type M } from "gt-i18n";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
+import { WatchNotificationEvent, WatchNotificationPrefs } from "@t3tools/contracts/watch";
 import {
   createEnvironmentRpcCommand,
   createEnvironmentRpcQueryAtomFamily,

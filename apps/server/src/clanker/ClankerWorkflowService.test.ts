@@ -5,11 +5,13 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
-import { ClankerWorkflowPath, ProjectId, type OrchestrationProjectShell } from "@t3tools/contracts";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
 
 import * as ProjectService from "../project/ProjectService.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import * as ClankerWorkflowService from "./ClankerWorkflowService.ts";
+import { ClankerWorkflowPath } from "@t3tools/contracts/clanker";
 
 const projectId = ProjectId.make("project-1");
 const workflowPath = (name: string) => ClankerWorkflowPath.make(`.clanker/workflows/${name}`);

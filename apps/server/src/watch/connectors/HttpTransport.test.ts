@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { WatchConnectorError } from "@t3tools/contracts";
+import { WatchConnectorError } from "@t3tools/contracts/watch";
 import * as Schema from "effect/Schema";
 
 import * as HttpTransport from "./HttpTransport.ts";

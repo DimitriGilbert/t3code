@@ -1,4 +1,4 @@
-import type { ClankerWorkflowPath, EnvironmentId, ProjectId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -24,6 +24,7 @@ import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { clankerWorkflowNameError, clankerWorkflowSlug } from "./clankerView";
+import { ClankerWorkflowPath } from "@t3tools/contracts/clanker";
 
 export function NewClankerWorkflowDialog({
   open,

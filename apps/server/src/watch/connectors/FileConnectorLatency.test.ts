@@ -4,13 +4,7 @@ import * as NodePath from "node:path";
 import { assert, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import {
-  isUnknownUnionMember,
-  type WatchConnectorStreamItem,
-  type WatchConnectorSubscribeInput,
-  type WatchNotificationEvent,
-  type WatchWidgetErrorState,
-} from "@t3tools/contracts";
+import { isUnknownUnionMember } from "@t3tools/contracts/baseSchemas";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -30,6 +24,12 @@ import * as ConnectorPoller from "./ConnectorPoller.ts";
 import * as ConnectorService from "./ConnectorService.ts";
 import * as FileTransport from "./FileTransport.ts";
 import * as PackStore from "./PackStore.ts";
+import {
+  WatchConnectorStreamItem,
+  WatchConnectorSubscribeInput,
+  WatchNotificationEvent,
+  WatchWidgetErrorState,
+} from "@t3tools/contracts/watch";
 
 /**
  * Journey-5 coverage over the real service stack: the fixture Clanker pack

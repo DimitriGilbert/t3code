@@ -1,26 +1,28 @@
 import type {
   ProjectId,
   WatchConnectorInstanceId,
+  WatchPageId,
+  WatchWidgetId,
+} from "@t3tools/contracts/baseSchemas";
+import { mSource, msg, type M } from "gt-i18n";
+
+import { watchAgentSourceId } from "./watchMounts.ts";
+import {
   WatchGalleryTemplate,
   WatchPackWidgetSource,
   WatchPage,
-  WatchPageId,
   WatchPageInstantiateFromGalleryInput,
   WatchWidget,
   WatchWidgetAddInput,
   WatchWidgetConfig,
   WatchWidgetConfigureInput,
-  WatchWidgetId,
   WatchWidgetKind,
   WatchWidgetMoveToPageInput,
   WatchWidgetPlacement,
   WatchWidgetProvenance,
   WatchWidgetSetLayoutInput,
   WatchWidgetSetMobileProjectionInput,
-} from "@t3tools/contracts";
-import { mSource, msg, type M } from "gt-i18n";
-
-import { watchAgentSourceId } from "./watchMounts.ts";
+} from "@t3tools/contracts/watch";
 
 /**
  * Pure watch-page and board-layout helpers shared by web and mobile. Nothing

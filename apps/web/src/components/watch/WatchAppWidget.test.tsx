@@ -1,4 +1,4 @@
-import { EnvironmentId, WatchPageId, WatchWidgetId, type WatchWidget } from "@t3tools/contracts";
+import { EnvironmentId, WatchPageId, WatchWidgetId } from "@t3tools/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
 import type { ReactNode } from "react";
 import { create, type ReactTestRenderer } from "react-test-renderer";
@@ -26,6 +26,7 @@ vi.mock("~/state/watch", () => ({
 
 import { WatchAppWidget } from "./WatchAppWidget";
 import { act } from "../../../test/act";
+import { WatchWidget } from "@t3tools/contracts/watch";
 
 const environmentId = Schema.decodeSync(EnvironmentId)("env-1");
 const widget: WatchWidget = {

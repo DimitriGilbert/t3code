@@ -1,4 +1,8 @@
-import type { ClankerRunStatus, ClankerStepState, ClankerStepStatus } from "@t3tools/contracts";
+import {
+  type ClankerRunStatus,
+  type ClankerStepState,
+  type ClankerStepStatus,
+} from "@t3tools/contracts/clanker";
 
 /** A step card's place in the run: its wave, if the workflow still declares one. */
 export interface ClankerStepRow {

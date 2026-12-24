@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { WatchConnectorError, type WatchConnectorErrorReason } from "@t3tools/contracts";
+import { WatchConnectorError, type WatchConnectorErrorReason } from "@t3tools/contracts/watch";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";

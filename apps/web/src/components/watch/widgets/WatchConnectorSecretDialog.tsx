@@ -1,4 +1,4 @@
-import type { WatchConnectorInstance } from "@t3tools/contracts";
+import { type WatchConnectorInstance } from "@t3tools/contracts/watch";
 import { T, useGT, Var } from "gt-react";
 import { useState } from "react";
 

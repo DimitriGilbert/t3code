@@ -1,12 +1,13 @@
 // oxlint-disable effecttsgo/node-builtin-import -- install confirmation tokens are randomBytes outside an Effect runtime
 import * as NodeCrypto from "node:crypto";
 
-import { WatchConnectorError, type WatchConnectorInstallRequestId } from "@t3tools/contracts";
+import type { WatchConnectorInstallRequestId } from "@t3tools/contracts/baseSchemas";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
+import { WatchConnectorError } from "@t3tools/contracts/watch";
 
 /**
  * The human-confirm gate for connector installs. `prepareInstallConfirm`

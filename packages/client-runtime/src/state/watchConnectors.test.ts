@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import { WatchConnectorPackId, type WatchConnectorPackManifest } from "@t3tools/contracts";
+import { WatchConnectorPackId } from "@t3tools/contracts/baseSchemas";
+import { WatchConnectorPackManifest } from "@t3tools/contracts/watch";
 
 import {
   diffWatchConnectorManifests,

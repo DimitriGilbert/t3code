@@ -1,4 +1,4 @@
-import type { ClankerRunStatus, ClankerStepStatus } from "@t3tools/contracts";
+import { type ClankerRunStatus, type ClankerStepStatus } from "@t3tools/contracts/clanker";
 import {
   CircleCheckIcon,
   CircleDashedIcon,

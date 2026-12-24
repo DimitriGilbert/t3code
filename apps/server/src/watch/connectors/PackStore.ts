@@ -12,7 +12,7 @@ import {
   type WatchConnectorErrorReason,
   WatchConnectorPackManifest,
   type WatchConnectorOrigin,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/watch";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -20,7 +20,7 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { HttpClientRequest } from "effect/http";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import { getPublicSuffix } from "tldts";
 
 import * as ServerConfig from "../../config.ts";

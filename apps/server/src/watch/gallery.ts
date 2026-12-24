@@ -1,4 +1,4 @@
-import type { WatchGalleryTemplate } from "@t3tools/contracts";
+import { type WatchGalleryTemplate } from "@t3tools/contracts/watch";
 
 /**
  * Starter gallery: page skeletons instantiated into real rows on use, never

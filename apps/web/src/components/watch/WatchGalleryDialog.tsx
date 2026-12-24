@@ -1,4 +1,4 @@
-import type { WatchGalleryTemplate } from "@t3tools/contracts";
+import { type WatchGalleryTemplate } from "@t3tools/contracts/watch";
 import { T, useGT } from "gt-react";
 import { LayoutTemplateIcon } from "lucide-react";
 

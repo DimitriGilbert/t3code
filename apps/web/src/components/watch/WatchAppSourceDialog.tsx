@@ -1,4 +1,4 @@
-import type { WatchWidgetSourceRecord } from "@t3tools/contracts";
+import { type WatchWidgetSourceRecord } from "@t3tools/contracts/watch";
 import { T, useGT, useMessages } from "gt-react";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { useRef } from "react";

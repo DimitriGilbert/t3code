@@ -1,11 +1,7 @@
-import {
-  WatchConnectorPackId,
-  WatchWidgetSourceId,
-  type WatchPackWidgetSource,
-  type WatchWidgetProvenance,
-} from "@t3tools/contracts";
+import { WatchConnectorPackId, WatchWidgetSourceId } from "@t3tools/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "@effect/vitest";
+import { WatchPackWidgetSource, WatchWidgetProvenance } from "@t3tools/contracts/watch";
 
 import {
   isMissingPackWidgetKind,

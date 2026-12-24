@@ -1,6 +1,6 @@
 import * as NodeOS from "node:os";
 
-import { WatchConnectorError, type WatchConnectorErrorReason } from "@t3tools/contracts";
+import { WatchConnectorError, type WatchConnectorErrorReason } from "@t3tools/contracts/watch";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

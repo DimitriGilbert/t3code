@@ -1,4 +1,4 @@
-import type { EnvironmentId, WatchWidgetId } from "@t3tools/contracts";
+import type { EnvironmentId, WatchWidgetId } from "@t3tools/contracts/baseSchemas";
 import { T, useGT } from "gt-react";
 import { GaugeIcon } from "lucide-react";
 

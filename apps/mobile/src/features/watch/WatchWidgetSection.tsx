@@ -4,7 +4,7 @@ import {
   watchWidgetErrorPresentation,
   type WatchWidgetErrorActionId,
 } from "@t3tools/client-runtime/state/watch-widgets";
-import type { WatchWidget, WatchWidgetErrorState } from "@t3tools/contracts";
+import { type WatchWidget, type WatchWidgetErrorState } from "@t3tools/contracts/watch";
 import { useGT, useMessages } from "gt-react-native";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";

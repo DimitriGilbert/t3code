@@ -3,19 +3,17 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { ClankerWorkflowPath } from "@t3tools/contracts";
-import type {
-  ClankerRunId,
-  EnvironmentId,
-  ModelSelection,
-  ProviderInstanceId,
-} from "@t3tools/contracts";
+import { ClankerWorkflowPath } from "@t3tools/contracts/clanker";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Option from "effect/Option";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { T, useGT, Var } from "gt-react";
 import { PlayIcon } from "lucide-react";
 import { useState } from "react";
 
+import { scheduledTaskDefaultModel } from "@t3tools/client-runtime/scheduled-task-model";
 import { useEnvironmentSettings } from "~/hooks/useSettings";
 import { getCustomModelOptionsByInstance } from "~/modelSelection";
 import {
@@ -25,13 +23,11 @@ import {
 } from "~/providerInstances";
 import { clankerEnvironment } from "~/state/clanker";
 import { useProjects } from "~/state/entities";
+import { useManagedPolicy } from "~/state/managedPolicy";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
-// The project's headless launch model, shared with scheduled tasks: both start
-// agent turns with no composer to inherit a selection from.
-import { scheduledTaskDefaultModel } from "../settings/scheduledTasksSettings.logic";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -48,6 +44,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { ClankerProjectSelect } from "./ClankerProjectSelect";
 import type { ClankerProjectOption } from "./clankerView";
+import { ClankerRunId } from "@t3tools/contracts/clanker";
 
 export function StartClankerRunDialog({
   open,
@@ -95,6 +92,7 @@ export function StartClankerRunDialog({
   const target = workflows.find((workflow) => workflow.path === targetPath) ?? null;
 
   const settings = useEnvironmentSettings(environmentId);
+  const managedPolicy = useManagedPolicy(environmentId);
   const providers =
     useAtomValue(serverEnvironment.providersValueAtom(environmentId)) ?? EMPTY_SERVER_PROVIDERS;
   const projectEntity =
@@ -108,7 +106,7 @@ export function StartClankerRunDialog({
     picked !== null &&
     instanceEntries.some((entry) => entry.instanceId === picked.instanceId && entry.enabled)
       ? picked
-      : scheduledTaskDefaultModel(settings, projectEntity, instanceEntries);
+      : scheduledTaskDefaultModel({ settings, providers, managedPolicy }, projectEntity);
   const activeInstanceId = selection?.instanceId ?? instanceEntries[0]?.instanceId ?? null;
   const activeModel = selection?.model ?? "";
   const modelOptionsByInstance = getCustomModelOptionsByInstance(

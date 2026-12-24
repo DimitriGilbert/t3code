@@ -2,11 +2,8 @@ import {
   EnvironmentId,
   WatchConnectorInstallRequestId,
   WatchConnectorPackId,
-  type WatchConnectorInstallRequest,
-  type WatchConnectorPack,
-  type WatchConnectorPackManifest,
-} from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+} from "@t3tools/contracts/baseSchemas";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -113,6 +110,11 @@ vi.mock("~/hooks/useCopyToClipboard", () => ({
 import { Checkbox } from "~/components/ui/checkbox";
 import { WatchConnectorInstallConfirmDialog } from "./WatchConnectorInstallConfirmDialog";
 import { act } from "../../../test/act";
+import {
+  WatchConnectorInstallRequest,
+  WatchConnectorPack,
+  WatchConnectorPackManifest,
+} from "@t3tools/contracts/watch";
 
 const environmentId = EnvironmentId.make("env-1");
 const packId = WatchConnectorPackId.make("pack:acme");

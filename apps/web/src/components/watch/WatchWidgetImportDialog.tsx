@@ -11,16 +11,8 @@ import {
   parseWatchWidgetExportText,
   watchWidgetImportWarnings,
 } from "@t3tools/client-runtime/state/watch-transfer";
-import {
-  type EnvironmentId,
-  type WatchConnectorInstance,
-  type WatchConnectorPack,
-  type WatchPackWidgetSource,
-  type WatchPage,
-  type WatchWidget,
-  type WatchWidgetExportDocument,
-} from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { DownloadIcon, FileJsonIcon, PlusIcon } from "lucide-react";
 import type { ChangeEvent, DragEvent } from "react";
@@ -41,6 +33,14 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { watchEnvironment } from "~/state/watch";
 
 import { reportWatchWriteResult } from "./WatchScreen";
+import {
+  WatchConnectorInstance,
+  WatchConnectorPack,
+  WatchPackWidgetSource,
+  WatchPage,
+  WatchWidget,
+  WatchWidgetExportDocument,
+} from "@t3tools/contracts/watch";
 
 /** What the import pipeline needs from a file; DOM File satisfies it. */
 type ImportableWidgetFile = { name: string; size: number; text: () => Promise<string> };

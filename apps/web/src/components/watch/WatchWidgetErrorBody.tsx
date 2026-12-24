@@ -3,7 +3,7 @@ import {
   type KnownWatchWidgetErrorState,
   type WatchWidgetErrorActionId,
 } from "@t3tools/client-runtime/state/watch-widgets";
-import { isUnknownUnionMember, type WatchWidgetErrorState } from "@t3tools/contracts";
+import { isUnknownUnionMember } from "@t3tools/contracts/baseSchemas";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { T, useMessages, Var } from "gt-react";
 import {
@@ -19,6 +19,7 @@ import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/u
 import { Button } from "~/components/ui/button";
 import { formatShortTimestamp } from "~/timestampFormat";
 import { cn } from "~/lib/utils";
+import { WatchWidgetErrorState } from "@t3tools/contracts/watch";
 
 const ERROR_ICONS: Record<KnownWatchWidgetErrorState["cause"], typeof TriangleAlertIcon> = {
   connectorDown: UnplugIcon,

@@ -1,10 +1,6 @@
 import { assert, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import {
-  WatchConnectorError,
-  WatchConnectorInstallRequestId,
-  type WatchConnectorErrorReason,
-} from "@t3tools/contracts";
+import { WatchConnectorInstallRequestId } from "@t3tools/contracts/baseSchemas";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -12,6 +8,7 @@ import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ConfirmationTokens from "./ConfirmationTokens.ts";
+import { WatchConnectorError, WatchConnectorErrorReason } from "@t3tools/contracts/watch";
 
 const layerTest = ConfirmationTokens.layer.pipe(Layer.provideMerge(NodeCrypto.layer));
 const layerTestClocked = Layer.merge(layerTest, TestClock.layer());

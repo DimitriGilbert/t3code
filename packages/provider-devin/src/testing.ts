@@ -21,7 +21,6 @@ export {
   DEVIN_CLI_BIN,
   applyDevinAcpModelSelection,
   buildDevinAcpSpawnInput,
-  devinAcpRuntimeProcessOwnership,
   makeDevinAcpRuntime,
 } from "./server/devinAcp.ts";
 export {

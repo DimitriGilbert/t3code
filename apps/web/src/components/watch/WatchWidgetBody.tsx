@@ -16,22 +16,11 @@ import {
   resolveWatchThreadsProjectError,
   type WatchWidgetErrorActionId,
 } from "@t3tools/client-runtime/state/watch-widgets";
-import { ProjectId } from "@t3tools/contracts";
-import type {
-  EnvironmentId,
-  ScopedThreadRef,
-  ServerProvider,
-  TimestampFormat,
-  WatchConnectorInstance,
-  WatchConnectorInstallRequest,
-  WatchConnectorPack,
-  WatchPackWidgetSource,
-  WatchPage,
-  WatchWidget,
-  WatchWidgetConfig,
-  WatchWidgetId,
-  WatchWidgetSourceRecord,
-} from "@t3tools/contracts";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, WatchWidgetId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { T } from "gt-react";
 import { useState, type ReactNode } from "react";
 
@@ -46,6 +35,16 @@ import { WatchSubagentRunsWidget } from "./widgets/WatchSubagentRunsWidget";
 import { WatchTaskStarterWidget } from "./widgets/WatchTaskStarterWidget";
 import { WatchWidgetErrorBody } from "./WatchWidgetErrorBody";
 import { WatchWidgetSettingsForm } from "./WatchWidgetSettingsForm";
+import {
+  WatchConnectorInstallRequest,
+  WatchConnectorInstance,
+  WatchConnectorPack,
+  WatchPackWidgetSource,
+  WatchPage,
+  WatchWidget,
+  WatchWidgetConfig,
+  WatchWidgetSourceRecord,
+} from "@t3tools/contracts/watch";
 
 /**
  * The mount governance an `agent:<sourceId>` widget obeys — wired by the

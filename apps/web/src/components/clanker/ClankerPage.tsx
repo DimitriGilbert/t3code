@@ -4,12 +4,12 @@ import {
   scopedProjectKey,
   scopeProjectRef,
 } from "@t3tools/client-runtime/environment";
-import { ClankerRunId, ClankerWorkflowPath } from "@t3tools/contracts";
-import type { EnvironmentId } from "@t3tools/contracts";
+import { ClankerRunId, ClankerWorkflowPath } from "@t3tools/contracts/clanker";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { PlayIcon, PlusIcon, WorkflowIcon } from "lucide-react";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { useState } from "react";
 
 import { useSidebarProjectGroups } from "~/hooks/useSidebarProjectGroups";

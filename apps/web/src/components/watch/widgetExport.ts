@@ -1,5 +1,5 @@
 import { watchWidgetExportFileName } from "@t3tools/client-runtime/state/watch-transfer";
-import type { WatchWidgetExportDocument } from "@t3tools/contracts";
+import { type WatchWidgetExportDocument } from "@t3tools/contracts/watch";
 
 /** Downloads a widget export document as a `t3-widget-<slug>.json` file. */
 export function downloadWatchWidgetJson(doc: WatchWidgetExportDocument): void {

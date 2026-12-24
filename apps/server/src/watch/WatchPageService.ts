@@ -1,41 +1,7 @@
 // oxlint-disable effecttsgo/node-builtin-import -- page and widget ids are randomUUIDs minted outside an Effect runtime
 import * as NodeCrypto from "node:crypto";
 
-import {
-  type ProjectId,
-  WatchLayoutCollisionError,
-  WatchPage,
-  WatchPageError,
-  type WatchPageCreateInput,
-  type WatchPageDeleteInput,
-  type WatchPageDeleteResult,
-  type WatchPageDuplicateInput,
-  type WatchPageInstantiateFromGalleryInput,
-  WatchPageId,
-  type WatchPageListInput,
-  type WatchPageListResult,
-  type WatchPageRenameInput,
-  type WatchPageReorderInput,
-  type WatchPageRestoreInput,
-  type WatchPageResult,
-  WatchPageRevisionConflictError,
-  type WatchPageUpdateScopeInput,
-  type WatchPageWithWidgetsResult,
-  WatchWidget,
-  type WatchWidgetAddInput,
-  type WatchWidgetConfigureInput,
-  WatchWidgetId,
-  type WatchWidgetMoveToPageInput,
-  type WatchWidgetPlacement,
-  type WatchWidgetProvenance,
-  WatchWidgetConfig,
-  type WatchWidgetRemoveInput,
-  type WatchWidgetRemoveResult,
-  type WatchWidgetResult,
-  type WatchWidgetSetLayoutInput,
-  type WatchWidgetSetMobileProjectionInput,
-  type WatchGalleryListResult,
-} from "@t3tools/contracts";
+import { type ProjectId, WatchPageId, WatchWidgetId } from "@t3tools/contracts/baseSchemas";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -46,6 +12,38 @@ import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { WATCH_GALLERY_TEMPLATES } from "./gallery.ts";
+import {
+  WatchGalleryListResult,
+  WatchLayoutCollisionError,
+  WatchPage,
+  WatchPageCreateInput,
+  WatchPageDeleteInput,
+  WatchPageDeleteResult,
+  WatchPageDuplicateInput,
+  WatchPageError,
+  WatchPageInstantiateFromGalleryInput,
+  WatchPageListInput,
+  WatchPageListResult,
+  WatchPageRenameInput,
+  WatchPageReorderInput,
+  WatchPageRestoreInput,
+  WatchPageResult,
+  WatchPageRevisionConflictError,
+  WatchPageUpdateScopeInput,
+  WatchPageWithWidgetsResult,
+  WatchWidget,
+  WatchWidgetAddInput,
+  WatchWidgetConfig,
+  WatchWidgetConfigureInput,
+  WatchWidgetMoveToPageInput,
+  WatchWidgetPlacement,
+  WatchWidgetProvenance,
+  WatchWidgetRemoveInput,
+  WatchWidgetRemoveResult,
+  WatchWidgetResult,
+  WatchWidgetSetLayoutInput,
+  WatchWidgetSetMobileProjectionInput,
+} from "@t3tools/contracts/watch";
 
 export class WatchPageService extends Context.Service<
   WatchPageService,

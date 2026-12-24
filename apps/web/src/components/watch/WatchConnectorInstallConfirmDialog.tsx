@@ -5,16 +5,9 @@ import {
   watchInstallRequestNeedsReviewAck,
 } from "@t3tools/client-runtime/state/watch-connectors";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type {
-  EnvironmentId,
-  WatchConnectorInstallRequest,
-  WatchConnectorPack,
-  WatchConnectorPackManifest,
-  WatchConnectorPackWidget,
-  WatchConnectorPrepareInstallConfirmResult,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useAtomValue } from "@effect/atom-react";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg, T, useGT, useMessages } from "gt-react";
 import {
   CheckIcon,
@@ -50,6 +43,13 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { watchEnvironment } from "~/state/watch";
+import {
+  WatchConnectorInstallRequest,
+  WatchConnectorPack,
+  WatchConnectorPackManifest,
+  WatchConnectorPackWidget,
+  WatchConnectorPrepareInstallConfirmResult,
+} from "@t3tools/contracts/watch";
 
 /**
  * The human gate for connector pack installs and upgrades. `Dialog`, one per

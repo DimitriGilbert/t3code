@@ -1,11 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
-import {
-  WatchConnectorError,
-  WatchConnectorPackId,
-  type WatchConnectorErrorReason,
-} from "@t3tools/contracts";
+import { WatchConnectorPackId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -14,6 +10,7 @@ import * as Schema from "effect/Schema";
 
 import * as ServerConfig from "../../config.ts";
 import * as PackStore from "./PackStore.ts";
+import { WatchConnectorError, WatchConnectorErrorReason } from "@t3tools/contracts/watch";
 
 const PUBLIC_ADDRESS: PackStore.PackFetchAddress = { address: "93.184.216.34", family: 4 };
 

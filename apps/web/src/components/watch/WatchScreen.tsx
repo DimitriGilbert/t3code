@@ -402,12 +402,11 @@ export function reportWatchWriteResult(result: AtomCommandResult<unknown, unknow
 }
 
 /**
- * Configure-save plumbing kept separate so tests can drive it: the outcome
- * is reported and the form closes only on success — a conflict or failure
- * keeps the draft mounted so the retry the toast suggests has something to
- * send. Exported for tests.
+ * Configure-save plumbing kept separate: the outcome is reported and the
+ * form closes only on success — a conflict or failure keeps the draft
+ * mounted so the retry the toast suggests has something to send.
  */
-export function settleWatchWidgetConfigure(
+function settleWatchWidgetConfigure(
   write: Promise<AtomCommandResult<unknown, unknown>>,
   onClose: () => void,
   m: M,

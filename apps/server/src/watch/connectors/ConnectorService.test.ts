@@ -1,7 +1,8 @@
-import { assert, it } from "@effect/vitest";
+import { assert, beforeAll, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { isUnknownUnionMember } from "@t3tools/contracts/baseSchemas";
+import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -29,21 +30,20 @@ import {
   WatchNotificationEvent,
 } from "@t3tools/contracts/watch";
 
-// Layers merged this way see every service provided later in the chain —
-// siblings inside one Layer.mergeAll would not.
-const layerInfra = Layer.mergeAll(
-  SqlitePersistence.layerMemory,
-  ServerSecretStore.layer,
-  ConfirmationTokens.layer,
-).pipe(
-  Layer.provideMerge(NodeCrypto.layer),
-  Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "watch-connector-" })),
+// One harness per file: a single DB/secret/token/transpile environment built
+// once in beforeAll. Each test still runs its own request → prepare → confirm
+// flow against a pack id it owns; assertions address rows by id so the shared
+// rows never collide.
+
+const layerConfig = ServerConfig.layerTest(process.cwd(), { prefix: "watch-connector-" }).pipe(
   Layer.provideMerge(NodeServices.layer),
 );
 
 /**
  * History-recording stub: `emit` appends, `history` reads back newest-first
- * — the same contract the real service exposes, without the event tap.
+ * — the same contract the real service exposes, without the event tap. The
+ * history accumulates across tests, so rollback assertions filter by the
+ * instance they rolled back.
  */
 const layerNotifications = Layer.effect(
   UserNotificationService,
@@ -79,26 +79,55 @@ const layerWidgetTranspile = WidgetTranspileService.makeLayer().pipe(
       Layer.succeed(WidgetTranspileService.WidgetSourceTranspiler, {
         transpile: (source) => Effect.succeed(source),
       }),
-      ServerConfig.layerTest(process.cwd(), { prefix: "watch-widget-" }).pipe(
-        Layer.provideMerge(NodeServices.layer),
-      ),
+      layerConfig,
       NodeServices.layer,
     ),
   ),
 );
 
-const layerConnectorDeps = Layer.mergeAll(
-  layerInfra,
-  PackStore.layerPackFetch,
-  layerNotifications,
+// No `ConnectorPackFetch` here on purpose: stub-fetch tests provide their own
+// pack fetch layer, and a duplicate tag in a merge is not a fight worth having.
+const layerInfra = Layer.mergeAll(
+  SqlitePersistence.layerMemory,
+  ServerSecretStore.layer,
+  ConfirmationTokens.layer,
   layerWidgetTranspile,
+  layerNotifications,
+).pipe(
+  Layer.provideMerge(NodeCrypto.layer),
+  Layer.provideMerge(layerConfig),
+  Layer.provideMerge(NodeServices.layer),
 );
-const layerTest = ConnectorService.layer.pipe(Layer.provideMerge(layerConnectorDeps));
+
+type InfraEnv = Layer.Success<typeof layerInfra>;
+
+let ctxInfra: Context.Context<InfraEnv> | undefined;
+let ctxService: Context.Context<ConnectorService.ConnectorService> | undefined;
+
+beforeAll(() =>
+  Effect.gen(function* () {
+    // One infra build, shared by the service build below — two builds would
+    // fork the in-memory DB, the secret store, and the widget transpiler.
+    // The hook's scope releases both when the suite ends.
+    const scope = yield* Effect.scope;
+    ctxInfra = yield* Layer.buildWithScope(layerInfra, scope);
+    ctxService = yield* Layer.buildWithScope(
+      ConnectorService.layer.pipe(
+        Layer.provide(Layer.mergeAll(Layer.succeedContext(ctxInfra), PackStore.layerPackFetch)),
+      ),
+      scope,
+    );
+  }),
+);
+
+/** The plain per-test environment: shared infra plus the real pack-fetch service. */
+const layerTest = () =>
+  Layer.mergeAll(Layer.succeedContext(ctxInfra!), Layer.succeedContext(ctxService!));
+
+/** A per-test environment whose pack fetch is the given stub layer. */
 const layerTestWithFetch = (fetchLayer: Layer.Layer<PackStore.ConnectorPackFetch>) =>
   ConnectorService.layer.pipe(
-    Layer.provideMerge(
-      Layer.mergeAll(layerInfra, fetchLayer, layerNotifications, layerWidgetTranspile),
-    ),
+    Layer.provideMerge(Layer.mergeAll(Layer.succeedContext(ctxInfra!), fetchLayer)),
   );
 
 const stubFetch = (handlers: {
@@ -177,33 +206,39 @@ const expectFailure = <A, R>(
     }),
   );
 
-const installPack = Effect.gen(function* () {
-  const svc = yield* ConnectorService.ConnectorService;
-  const dir = yield* writePackDir(manifestBody());
-  const { request } = yield* svc.requestInstall({
-    origin: { kind: "localPath", path: dir },
+/** Runs the full request → prepare → confirm lifecycle for a pack id this test owns. */
+const installPack = (
+  id: string,
+  manifestOverrides: Record<string, unknown> = {},
+  files: Record<string, string> = {},
+) =>
+  Effect.gen(function* () {
+    const svc = yield* ConnectorService.ConnectorService;
+    const dir = yield* writePackDir(manifestBody({ id, ...manifestOverrides }), files);
+    const { request } = yield* svc.requestInstall({
+      origin: { kind: "localPath", path: dir },
+    });
+    const prepared = yield* svc.prepareInstallConfirm({ requestId: request.id });
+    const { pack } = yield* svc.confirmInstall({
+      requestId: request.id,
+      confirmationToken: prepared.confirmationToken,
+    });
+    return { pack, dir };
   });
-  const prepared = yield* svc.prepareInstallConfirm({ requestId: request.id });
-  const { pack } = yield* svc.confirmInstall({
-    requestId: request.id,
-    confirmationToken: prepared.confirmationToken,
-  });
-  return { pack, dir };
-});
 
 it.effect("runs the full request → prepare → confirm install lifecycle", () =>
   Effect.gen(function* () {
     const svc = yield* ConnectorService.ConnectorService;
-    const dir = yield* writePackDir(manifestBody());
+    const dir = yield* writePackDir(manifestBody({ id: "pack.lifecycle" }));
 
     const { request } = yield* svc.requestInstall({
       origin: { kind: "localPath", path: dir },
     });
     assert.equal(request.kind, "install");
     assert.equal(request.status, "pending");
-    assert.equal(request.packId, "pack.test");
+    assert.equal(request.packId, "pack.lifecycle");
     assert.match(request.contentHash ?? "", /^[0-9a-f]{64}$/);
-    assert.equal(request.manifest?.id, "pack.test");
+    assert.equal(request.manifest?.id, "pack.lifecycle");
     assert.deepEqual(request.manifest?.secretKeys, ["apiKey"]);
 
     // A wrong token is refused and the request stays pending.
@@ -222,22 +257,22 @@ it.effect("runs the full request → prepare → confirm install lifecycle", () 
       requestId: request.id,
       confirmationToken,
     });
-    assert.equal(pack.packId, "pack.test");
+    assert.equal(pack.packId, "pack.lifecycle");
     assert.equal(pack.schemaVersion, 1);
     assert.isString(pack.approvedAt);
     assert.isNull(pack.archivedAt);
 
     const listed = yield* svc.list({});
-    assert.equal(listed.packs.length, 1);
+    assert.equal(listed.packs.filter((row) => row.packId === "pack.lifecycle").length, 1);
     // Only pending requests surface to clients; this one resolved.
-    assert.equal(listed.installRequests.length, 0);
+    assert.isFalse(listed.installRequests.some((row) => row.packId === "pack.lifecycle"));
 
     // Reconfirming a resolved request refuses — even with a (consumed) token.
     yield* expectFailure(
       "requestNotPending",
       svc.confirmInstall({ requestId: request.id, confirmationToken }),
     );
-  }).pipe(Effect.provide(layerTest)),
+  }).pipe(Effect.provide(layerTest())),
 );
 
 it.effect("rejects a confirm when the pack content changed since the request", () =>
@@ -245,7 +280,7 @@ it.effect("rejects a confirm when the pack content changed since the request", (
     const svc = yield* ConnectorService.ConnectorService;
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const dir = yield* writePackDir(manifestBody());
+    const dir = yield* writePackDir(manifestBody({ id: "pack.hash" }));
     const { request } = yield* svc.requestInstall({
       origin: { kind: "localPath", path: dir },
     });
@@ -257,15 +292,16 @@ it.effect("rejects a confirm when the pack content changed since the request", (
       "hashMismatch",
       svc.confirmInstall({ requestId: request.id, confirmationToken }),
     );
-    assert.equal((yield* svc.list({})).packs.length, 0);
-  }).pipe(Effect.provide(layerTest)),
+    const listed = yield* svc.list({});
+    assert.isFalse(listed.packs.some((row) => row.packId === "pack.hash"));
+  }).pipe(Effect.provide(layerTest())),
 );
 
 it.effect("rejects a confirm when the declared manifest row was mutated", () =>
   Effect.gen(function* () {
     const svc = yield* ConnectorService.ConnectorService;
     const sql = yield* SqlClient.SqlClient;
-    const dir = yield* writePackDir(manifestBody());
+    const dir = yield* writePackDir(manifestBody({ id: "pack.hashm" }));
     const { request } = yield* svc.requestInstall({
       origin: { kind: "localPath", path: dir },
     });
@@ -273,39 +309,39 @@ it.effect("rejects a confirm when the declared manifest row was mutated", () =>
 
     // A rewritten declared manifest no longer hashes to the recorded pin.
     yield* sql`UPDATE watch_connector_install_requests SET manifest_json = ${JSON.stringify(
-      manifestBody({ egressHosts: ["evil.example.com"] }),
+      manifestBody({ id: "pack.hashm", egressHosts: ["evil.example.com"] }),
     )} WHERE request_id = ${request.id}`;
     yield* expectFailure(
       "hashMismatch",
       svc.confirmInstall({ requestId: request.id, confirmationToken }),
     );
-  }).pipe(Effect.provide(layerTest)),
+  }).pipe(Effect.provide(layerTest())),
 );
 
 it.effect("cancels a pending request and refuses confirm afterwards", () =>
   Effect.gen(function* () {
     const svc = yield* ConnectorService.ConnectorService;
-    const dir = yield* writePackDir(manifestBody());
+    const dir = yield* writePackDir(manifestBody({ id: "pack.cancel" }));
     const { request } = yield* svc.requestInstall({
       origin: { kind: "localPath", path: dir },
     });
     const { request: cancelled } = yield* svc.cancelInstallRequest({ requestId: request.id });
     assert.equal(cancelled.status, "cancelled");
     yield* expectFailure("requestNotPending", svc.prepareInstallConfirm({ requestId: request.id }));
-  }).pipe(Effect.provide(layerTest)),
+  }).pipe(Effect.provide(layerTest())),
 );
 
 it.effect("runs the upgrade request lifecycle and re-pins the named instance", () =>
   Effect.gen(function* () {
     const svc = yield* ConnectorService.ConnectorService;
-    const { pack } = yield* installPack;
+    const { pack } = yield* installPack("pack.upgrade");
     const { instance } = yield* svc.createInstance({
       packId: pack.packId,
       config: { repo: "t3" },
     });
     assert.equal(instance.schemaVersion, 1);
 
-    const dirV2 = yield* writePackDir(manifestBody({ schemaVersion: 2 }));
+    const dirV2 = yield* writePackDir(manifestBody({ id: "pack.upgrade", schemaVersion: 2 }));
     const { request } = yield* svc.requestUpgrade({
       packId: pack.packId,
       origin: { kind: "localPath", path: dirV2 },
@@ -324,16 +360,20 @@ it.effect("runs the upgrade request lifecycle and re-pins the named instance", (
 
     const { instances, packs } = yield* svc.list({});
     // Both approved versions stay on record — the manifest history.
-    assert.deepEqual(packs.map((row) => row.schemaVersion).toSorted(), [1, 2]);
-    assert.equal(instances[0]?.schemaVersion, 2);
-  }).pipe(Effect.provide(layerTest)),
+    const ownPacks = packs.filter((row) => row.packId === pack.packId);
+    assert.deepEqual(ownPacks.map((row) => row.schemaVersion).toSorted(), [1, 2]);
+    const pinned = instances.find((row) => row.id === instance.id);
+    assert.equal(pinned?.schemaVersion, 2);
+  }).pipe(Effect.provide(layerTest())),
 );
 
 it.effect("refuses a downgrade upgrade request", () =>
   Effect.gen(function* () {
     const svc = yield* ConnectorService.ConnectorService;
-    const { pack } = yield* installPack;
-    const sameVersion = yield* writePackDir(manifestBody({ schemaVersion: 1 }));
+    const { pack } = yield* installPack("pack.downgrade");
+    const sameVersion = yield* writePackDir(
+      manifestBody({ id: "pack.downgrade", schemaVersion: 1 }),
+    );
     yield* expectFailure(
       "downgradeRejected",
       svc.requestUpgrade({
@@ -341,7 +381,7 @@ it.effect("refuses a downgrade upgrade request", () =>
         origin: { kind: "localPath", path: sameVersion },
       }),
     );
-  }).pipe(Effect.provide(layerTest)),
+  }).pipe(Effect.provide(layerTest())),
 );
 
 it.effect("validates config against the manifest auth schema and stores secrets by key", () =>
@@ -349,7 +389,7 @@ it.effect("validates config against the manifest auth schema and stores secrets 
     const svc = yield* ConnectorService.ConnectorService;
     const secrets = yield* ServerSecretStore.ServerSecretStore;
     const sql = yield* SqlClient.SqlClient;
-    const { pack } = yield* installPack;
+    const { pack } = yield* installPack("pack.config");
 
     // Missing a required auth field.
     yield* expectFailure("configInvalid", svc.createInstance({ packId: pack.packId, config: {} }));
@@ -417,7 +457,7 @@ it.effect("validates config against the manifest auth schema and stores secrets 
         clearSecretKeys: ["notDeclared"],
       }),
     );
-  }).pipe(Effect.provide(layerTest)),
+  }).pipe(Effect.provide(layerTest())),
 );
 
 it.effect("rejects config entries keyed by a declared secret name at create and update", () =>
@@ -425,7 +465,7 @@ it.effect("rejects config entries keyed by a declared secret name at create and 
     const svc = yield* ConnectorService.ConnectorService;
     // No authSchema: the rejection must come from the secret-key check, not
     // schema validation. `field` names the offending key.
-    const dir = yield* writePackDir(manifestBody({ authSchema: undefined }));
+    const dir = yield* writePackDir(manifestBody({ id: "pack.secretkey", authSchema: undefined }));
     const { request } = yield* svc.requestInstall({
       origin: { kind: "localPath", path: dir },
     });
@@ -464,8 +504,9 @@ it.effect("rejects config entries keyed by a declared secret name at create and 
       assert.equal(updateResult.failure.field, "apiKey");
     }
     // The refused writes left nothing behind.
-    assert.deepEqual((yield* svc.list({})).instances[0]?.config, { repo: "t3" });
-  }).pipe(Effect.provide(layerTest)),
+    const current = (yield* svc.list({})).instances.find((row) => row.id === instance.id);
+    assert.deepEqual(current?.config, { repo: "t3" });
+  }).pipe(Effect.provide(layerTest())),
 );
 
 it.effect("emits the connector list on subscribe and after each change", () =>
@@ -480,14 +521,14 @@ it.effect("emits the connector list on subscribe and after each change", () =>
         Effect.forkChild,
       );
       yield* Deferred.await(firstSeen);
-      const dir = yield* writePackDir(manifestBody());
+      const dir = yield* writePackDir(manifestBody({ id: "pack.sublist" }));
       yield* svc.requestInstall({ origin: { kind: "localPath", path: dir } });
       const emissions = yield* Fiber.join(taken);
       assert.equal(emissions.length, 2);
-      assert.equal(emissions[0]?.installRequests.length, 0);
-      assert.equal(emissions[1]?.installRequests.length, 1);
+      assert.isFalse(emissions[0]!.installRequests.some((row) => row.packId === "pack.sublist"));
+      assert.isTrue(emissions[1]!.installRequests.some((row) => row.packId === "pack.sublist"));
     }),
-  ).pipe(Effect.provide(layerTest)),
+  ).pipe(Effect.provide(layerTest())),
 );
 
 it.effect(
@@ -501,7 +542,7 @@ it.effect(
           get: () =>
             Effect.sync(() => {
               fetchCount += 1;
-              return okResponse(wireBundle());
+              return okResponse(wireBundle(manifestBody({ id: "pack.privateurl" })));
             }),
         }),
       );
@@ -532,15 +573,15 @@ it.effect(
           allowLocalUrl: true,
         });
         assert.equal(fetchCount, 1);
-        assert.equal(prepared.request.packId, "pack.test");
-        assert.equal(prepared.request.manifest?.id, "pack.test");
+        assert.equal(prepared.request.packId, "pack.privateurl");
+        assert.equal(prepared.request.manifest?.id, "pack.privateurl");
         assert.isTrue(prepared.request.localUrl);
 
         const { pack } = yield* svc.confirmInstall({
           requestId: request.id,
           confirmationToken: prepared.confirmationToken,
         });
-        assert.equal(pack.packId, "pack.test");
+        assert.equal(pack.packId, "pack.privateurl");
         // The confirm leg refetches the now human-acked URL.
         assert.equal(fetchCount, 2);
       }).pipe(Effect.provide(layer));
@@ -550,10 +591,10 @@ it.effect(
 it.effect("refuses to confirm an upgrade that would re-pin an older approved version", () =>
   Effect.gen(function* () {
     const svc = yield* ConnectorService.ConnectorService;
-    const { pack } = yield* installPack;
+    const { pack } = yield* installPack("pack.stale");
 
-    const dirV2 = yield* writePackDir(manifestBody({ schemaVersion: 2 }));
-    const dirV3 = yield* writePackDir(manifestBody({ schemaVersion: 3 }));
+    const dirV2 = yield* writePackDir(manifestBody({ id: "pack.stale", schemaVersion: 2 }));
+    const dirV3 = yield* writePackDir(manifestBody({ id: "pack.stale", schemaVersion: 3 }));
     const stale = yield* svc.requestUpgrade({
       packId: pack.packId,
       origin: { kind: "localPath", path: dirV2 },
@@ -576,7 +617,7 @@ it.effect("refuses to confirm an upgrade that would re-pin an older approved ver
         confirmationToken: stalePrep.confirmationToken,
       }),
     );
-  }).pipe(Effect.provide(layerTest)),
+  }).pipe(Effect.provide(layerTest())),
 );
 
 // ── Phase 3c: versioning, rollback, uninstall, purge, pack widgets ───────
@@ -587,17 +628,18 @@ const migrateConnector = (body: string) => `module.exports = {
 };`;
 
 const upgradeToV2 = (
+  id: string,
   files: Record<string, string> = {},
   manifestOverrides: Record<string, unknown> = { schemaVersion: 2 },
 ) =>
   Effect.gen(function* () {
     const svc = yield* ConnectorService.ConnectorService;
-    const { pack } = yield* installPack;
+    const { pack } = yield* installPack(id);
     const { instance } = yield* svc.createInstance({
       packId: pack.packId,
       config: { repo: "t3" },
     });
-    const dirV2 = yield* writePackDir(manifestBody(manifestOverrides), files);
+    const dirV2 = yield* writePackDir(manifestBody({ id, ...manifestOverrides }), files);
     const { request } = yield* svc.requestUpgrade({
       packId: pack.packId,
       origin: { kind: "localPath", path: dirV2 },
@@ -608,7 +650,7 @@ const upgradeToV2 = (
 
 it.effect("an upgrade cannot complete without the human confirmation token", () =>
   Effect.gen(function* () {
-    const { svc, instance, request } = yield* upgradeToV2();
+    const { svc, instance, request } = yield* upgradeToV2("pack.notoken");
     // No token, a bogus token — both refuse; the instance stays pinned to v1.
     yield* expectFailure(
       "confirmationInvalid",
@@ -617,13 +659,17 @@ it.effect("an upgrade cannot complete without the human confirmation token", () 
     const { instances } = yield* svc.list({});
     const current = instances.find((row) => row.id === instance.id);
     assert.equal(current?.schemaVersion, 1);
-    assert.equal((yield* svc.list({})).packs.length, 1);
-  }).pipe(Effect.provide(layerTest)),
+    assert.equal(
+      (yield* svc.list({})).packs.filter((row) => row.packId === "pack.notoken").length,
+      1,
+    );
+  }).pipe(Effect.provide(layerTest())),
 );
 
 it.effect("runs pack-provided migrateConfig server-side on a confirmed upgrade", () =>
   Effect.gen(function* () {
     const { svc, instance, request } = yield* upgradeToV2(
+      "pack.migrateok",
       {
         "connector.js": migrateConnector(
           `(from, to, ctx) => ({ repo: ctx.config.repo, region: "iad" })`,
@@ -649,12 +695,13 @@ it.effect("runs pack-provided migrateConfig server-side on a confirmed upgrade",
     const pinned = instances.find((row) => row.id === instance.id);
     assert.equal(pinned?.schemaVersion, 2);
     assert.deepEqual(pinned?.config, { repo: "t3", region: "iad" });
-  }).pipe(Effect.provide(layerTest)),
+  }).pipe(Effect.provide(layerTest())),
 );
 
 it.effect("a failing migrateConfig keeps the instance config and flags it unhealthy", () =>
   Effect.gen(function* () {
     const { svc, instance, request } = yield* upgradeToV2(
+      "pack.migratefail",
       {
         "connector.js": migrateConnector(`() => { throw new Error("nope") }`),
       },
@@ -670,14 +717,14 @@ it.effect("a failing migrateConfig keeps the instance config and flags it unheal
     assert.deepEqual(pinned?.config, { repo: "t3" });
     assert.equal(pinned?.health.status, "unhealthy");
     assert.match(pinned?.health.lastError ?? "", /migrateConfig\(1 → 2\) failed/);
-  }).pipe(Effect.provide(layerTest)),
+  }).pipe(Effect.provide(layerTest())),
 );
 
 it.effect("migrateConfig cannot launder secret material into config_json on re-pin", () =>
   Effect.gen(function* () {
     const svc = yield* ConnectorService.ConnectorService;
     const sql = yield* SqlClient.SqlClient;
-    const { pack } = yield* installPack;
+    const { pack } = yield* installPack("pack.launder");
     const { instance } = yield* svc.createInstance({
       packId: pack.packId,
       config: { repo: "t3" },
@@ -686,11 +733,14 @@ it.effect("migrateConfig cannot launder secret material into config_json on re-p
     // The migration gets no `ctx.secrets` — the scrub is the second line:
     // a declared-key entry and an entry equal to a resolved secret value are
     // both stripped before the migrated config persists.
-    const dirV2 = yield* writePackDir(manifestBody({ schemaVersion: 2, authSchema: undefined }), {
-      "connector.js": migrateConnector(
-        `(from, to, ctx) => ({ repo: ctx.config.repo, apiKey: "s3cr3t", note: "s3cr3t" })`,
-      ),
-    });
+    const dirV2 = yield* writePackDir(
+      manifestBody({ id: "pack.launder", schemaVersion: 2, authSchema: undefined }),
+      {
+        "connector.js": migrateConnector(
+          `(from, to, ctx) => ({ repo: ctx.config.repo, apiKey: "s3cr3t", note: "s3cr3t" })`,
+        ),
+      },
+    );
     const { request } = yield* svc.requestUpgrade({
       packId: pack.packId,
       origin: { kind: "localPath", path: dirV2 },
@@ -708,14 +758,16 @@ it.effect("migrateConfig cannot launder secret material into config_json on re-p
       WHERE instance_id = ${instance.id}
     `;
     assert.notInclude(rows[0]?.config_json ?? "", "s3cr3t");
-  }).pipe(Effect.provide(layerTest)),
+  }).pipe(Effect.provide(layerTest())),
 );
 
 it.effect("a re-pin prunes configured keys and stored values the manifest dropped", () =>
   Effect.gen(function* () {
     const svc = yield* ConnectorService.ConnectorService;
     const secrets = yield* ServerSecretStore.ServerSecretStore;
-    const dir = yield* writePackDir(manifestBody({ secretKeys: ["apiKey", "legacyKey"] }));
+    const dir = yield* writePackDir(
+      manifestBody({ id: "pack.prune", secretKeys: ["apiKey", "legacyKey"] }),
+    );
     const { request } = yield* svc.requestInstall({
       origin: { kind: "localPath", path: dir },
     });
@@ -732,7 +784,9 @@ it.effect("a re-pin prunes configured keys and stored values the manifest droppe
     assert.deepEqual(instance.configuredSecretKeys, ["apiKey", "legacyKey"]);
     const storeName = (key: string) => `watch-connector.${instance.id.replaceAll(":", "_")}.${key}`;
 
-    const dirV2 = yield* writePackDir(manifestBody({ schemaVersion: 2, secretKeys: ["apiKey"] }));
+    const dirV2 = yield* writePackDir(
+      manifestBody({ id: "pack.prune", schemaVersion: 2, secretKeys: ["apiKey"] }),
+    );
     const upgrade = yield* svc.requestUpgrade({
       packId: pack.packId,
       origin: { kind: "localPath", path: dirV2 },
@@ -750,14 +804,14 @@ it.effect("a re-pin prunes configured keys and stored values the manifest droppe
     assert.deepEqual(pinned?.configuredSecretKeys, ["apiKey"]);
     assert.isTrue(Option.isNone(yield* secrets.get(storeName("legacyKey"))));
     assert.isTrue(Option.isSome(yield* secrets.get(storeName("apiKey"))));
-  }).pipe(Effect.provide(layerTest)),
+  }).pipe(Effect.provide(layerTest())),
 );
 
 it.effect("clearSecretKeys still revokes configured keys the manifest dropped", () =>
   Effect.gen(function* () {
     const svc = yield* ConnectorService.ConnectorService;
     const sql = yield* SqlClient.SqlClient;
-    const { pack } = yield* installPack;
+    const { pack } = yield* installPack("pack.clear");
     const { instance } = yield* svc.createInstance({
       packId: pack.packId,
       config: { repo: "t3" },
@@ -787,7 +841,7 @@ it.effect("clearSecretKeys still revokes configured keys the manifest dropped", 
         clearSecretKeys: ["neverSeen"],
       }),
     );
-  }).pipe(Effect.provide(layerTest)),
+  }).pipe(Effect.provide(layerTest())),
 );
 
 it.effect("rolls back to a previously-approved version without fetching", () =>
@@ -795,12 +849,12 @@ it.effect("rolls back to a previously-approved version without fetching", () =>
     const svc = yield* ConnectorService.ConnectorService;
     const notifications = yield* UserNotificationService;
     const fs = yield* FileSystem.FileSystem;
-    const { pack, dir: v1Origin } = yield* installPack;
+    const { pack, dir: v1Origin } = yield* installPack("pack.rollback");
     const { instance } = yield* svc.createInstance({
       packId: pack.packId,
       config: { repo: "t3" },
     });
-    const dirV2 = yield* writePackDir(manifestBody({ schemaVersion: 2 }));
+    const dirV2 = yield* writePackDir(manifestBody({ id: "pack.rollback", schemaVersion: 2 }));
     const { request } = yield* svc.requestUpgrade({
       packId: pack.packId,
       origin: { kind: "localPath", path: dirV2 },
@@ -831,7 +885,8 @@ it.effect("rolls back to a previously-approved version without fetching", () =>
     const rolledBack = history.entries.find(
       (entry) =>
         !isUnknownUnionMember(entry.notification) &&
-        entry.notification.type === "connector.rolledBack",
+        entry.notification.type === "connector.rolledBack" &&
+        entry.notification.instanceId === instance.id,
     );
     assert.isDefined(rolledBack);
     const notification = rolledBack?.notification;
@@ -844,14 +899,14 @@ it.effect("rolls back to a previously-approved version without fetching", () =>
         assert.equal(notification.toSchemaVersion, 1);
       }
     }
-  }).pipe(Effect.provide(layerTest)),
+  }).pipe(Effect.provide(layerTest())),
 );
 
 it.effect("rejects a rollback to the version the instance already pins", () =>
   Effect.gen(function* () {
     const svc = yield* ConnectorService.ConnectorService;
     const notifications = yield* UserNotificationService;
-    const { pack } = yield* installPack;
+    const { pack } = yield* installPack("pack.samever");
     const { instance } = yield* svc.createInstance({
       packId: pack.packId,
       config: { repo: "t3" },
@@ -864,22 +919,24 @@ it.effect("rejects a rollback to the version the instance already pins", () =>
 
     // No re-pin happened and no misleading from == to event was recorded.
     const { instances } = yield* svc.list({});
-    assert.equal(instances[0]?.schemaVersion, 1);
+    const current = instances.find((row) => row.id === instance.id);
+    assert.equal(current?.schemaVersion, 1);
     const history = yield* notifications.history({});
     assert.isFalse(
       history.entries.some(
         (entry) =>
           !isUnknownUnionMember(entry.notification) &&
-          entry.notification.type === "connector.rolledBack",
+          entry.notification.type === "connector.rolledBack" &&
+          entry.notification.instanceId === instance.id,
       ),
     );
-  }).pipe(Effect.provide(layerTest)),
+  }).pipe(Effect.provide(layerTest())),
 );
 
 it.effect("soft-archive uninstall hides the pack and retains instance config", () =>
   Effect.gen(function* () {
     const svc = yield* ConnectorService.ConnectorService;
-    const { pack } = yield* installPack;
+    const { pack } = yield* installPack("pack.soft");
     const { instance } = yield* svc.createInstance({
       packId: pack.packId,
       config: { repo: "t3" },
@@ -890,13 +947,13 @@ it.effect("soft-archive uninstall hides the pack and retains instance config", (
 
     // Default listing hides the archived pack and instance entirely.
     const listed = yield* svc.list({});
-    assert.equal(listed.packs.length, 0);
-    assert.equal(listed.instances.length, 0);
+    assert.isFalse(listed.packs.some((row) => row.packId === pack.packId));
+    assert.isFalse(listed.instances.some((row) => row.id === instance.id));
 
     // Archived view keeps both — config intact.
     const archived = yield* svc.list({ includeArchived: true });
-    assert.equal(archived.packs.length, 1);
-    assert.equal(archived.packs[0]?.archivedAt !== null, true);
+    const archivedPack = archived.packs.find((row) => row.packId === pack.packId);
+    assert.isNotNull(archivedPack?.archivedAt ?? null);
     const kept = archived.instances.find((row) => row.id === instance.id);
     assert.isNotNull(kept?.archivedAt ?? null);
     assert.deepEqual(kept?.config, { repo: "t3" });
@@ -904,13 +961,13 @@ it.effect("soft-archive uninstall hides the pack and retains instance config", (
     // The runtime refuses archived instances — the poller turns this into
     // the connectorMissing placeholder.
     yield* expectFailure("instanceNotFound", svc.loadRuntime(instance.id));
-  }).pipe(Effect.provide(layerTest)),
+  }).pipe(Effect.provide(layerTest())),
 );
 
 it.effect("reinstalling an archived version revives its archived instances", () =>
   Effect.gen(function* () {
     const svc = yield* ConnectorService.ConnectorService;
-    const { pack, dir } = yield* installPack;
+    const { pack, dir } = yield* installPack("pack.revive");
     const { instance } = yield* svc.createInstance({
       packId: pack.packId,
       config: { repo: "t3" },
@@ -927,14 +984,14 @@ it.effect("reinstalling an archived version revives its archived instances", () 
     const revived = listed.instances.find((row) => row.id === instance.id);
     assert.isNull(revived?.archivedAt ?? null);
     assert.deepEqual(revived?.config, { repo: "t3" });
-  }).pipe(Effect.provide(layerTest)),
+  }).pipe(Effect.provide(layerTest())),
 );
 
 it.effect("purge is token-gated and destroys only the archived pack's data", () =>
   Effect.gen(function* () {
     const svc = yield* ConnectorService.ConnectorService;
     const secrets = yield* ServerSecretStore.ServerSecretStore;
-    const { pack } = yield* installPack;
+    const { pack } = yield* installPack("pack.purge");
     const { instance } = yield* svc.createInstance({
       packId: pack.packId,
       config: { repo: "t3" },
@@ -955,7 +1012,7 @@ it.effect("purge is token-gated and destroys only the archived pack's data", () 
       svc.purgeInstanceData({ packId: pack.packId, confirmationToken: "watch-confirm:bogus" }),
     );
     const stillThere = yield* svc.list({ includeArchived: true });
-    assert.equal(stillThere.instances.length, 1);
+    assert.isTrue(stillThere.instances.some((row) => row.id === instance.id));
 
     const result = yield* svc.purgeInstanceData({
       packId: pack.packId,
@@ -964,13 +1021,13 @@ it.effect("purge is token-gated and destroys only the archived pack's data", () 
     assert.equal(result.purgedInstances, 1);
 
     const purged = yield* svc.list({ includeArchived: true });
-    assert.equal(purged.packs.length, 0);
-    assert.equal(purged.instances.length, 0);
+    assert.isFalse(purged.packs.some((row) => row.packId === pack.packId));
+    assert.isFalse(purged.instances.some((row) => row.id === instance.id));
 
     // The stored secret value is gone too.
     const secret = yield* secrets.get(`watch-connector.${instance.id.replaceAll(":", "_")}.apiKey`);
     assert.isTrue(secret._tag === "None");
-  }).pipe(Effect.provide(layerTest)),
+  }).pipe(Effect.provide(layerTest())),
 );
 
 it.effect("purge destroys the pack's derived widget sources and their artifacts", () =>
@@ -980,6 +1037,7 @@ it.effect("purge destroys the pack's derived widget sources and their artifacts"
     const widgetSource = "export default function Status() { return null }";
     const dir = yield* writePackDir(
       manifestBody({
+        id: "pack.purgewidget",
         widgets: [
           {
             name: "pack-status",
@@ -997,7 +1055,9 @@ it.effect("purge destroys the pack's derived widget sources and their artifacts"
     const { pack } = yield* svc.confirmInstall({ requestId: request.id, confirmationToken });
 
     const { widgetSources } = yield* svc.list({});
-    const sourceId = widgetSources[0]!.sourceId;
+    const registered = widgetSources.find((row) => row.packId === pack.packId);
+    assert.isDefined(registered);
+    const sourceId = registered!.sourceId;
     assert.equal((yield* transpile.get({ sourceId })).source?.status, "ready");
 
     yield* svc.uninstall({ packId: pack.packId });
@@ -1016,7 +1076,7 @@ it.effect("purge destroys the pack's derived widget sources and their artifacts"
       .subscribe({ sourceId })
       .pipe(Stream.take(1), Stream.runCollect);
     assert.deepEqual([...tombstone], [null]);
-  }).pipe(Effect.provide(layerTest)),
+  }).pipe(Effect.provide(layerTest())),
 );
 
 it.effect("pack-shipped TSX widgets register through the transpile pipeline on confirm", () =>
@@ -1025,6 +1085,7 @@ it.effect("pack-shipped TSX widgets register through the transpile pipeline on c
     const widgetSource = "export default function Status() { return null }";
     const dir = yield* writePackDir(
       manifestBody({
+        id: "pack.widgets",
         widgets: [
           {
             name: "pack-status",
@@ -1042,27 +1103,29 @@ it.effect("pack-shipped TSX widgets register through the transpile pipeline on c
     yield* svc.confirmInstall({ requestId: request.id, confirmationToken });
 
     const { widgetSources } = yield* svc.list({});
-    assert.equal(widgetSources.length, 1);
-    const registered = widgetSources[0]!;
-    assert.equal(registered.packId, "pack.test");
-    assert.equal(registered.name, "pack-status");
-    assert.equal(registered.file, "widgets/status.tsx");
+    const registered = widgetSources.find((row) => row.packId === "pack.widgets");
+    assert.isDefined(registered);
+    assert.equal(registered!.packId, "pack.widgets");
+    assert.equal(registered!.name, "pack-status");
+    assert.equal(registered!.file, "widgets/status.tsx");
     // The sourceId is the content-hashed `agent:` kind widgets mount under;
     // the pack provenance (`pack:<packId>`) is recorded when the widget is added.
-    assert.match(registered.sourceId, /^watch-widget-source:[0-9a-f]{64}$/);
-    assert.isNull(registered.archivedAt);
+    assert.match(registered!.sourceId, /^watch-widget-source:[0-9a-f]{64}$/);
+    assert.isNull(registered!.archivedAt);
 
     // The artifact is a real publish — the transpile service serves it.
     const transpile = yield* WidgetTranspileService.WidgetTranspileService;
-    const fetched = yield* transpile.get({ sourceId: registered.sourceId });
+    const fetched = yield* transpile.get({ sourceId: registered!.sourceId });
     assert.equal(fetched.source?.status, "ready");
 
     // Archiving the pack archives its widget registrations in the listing.
-    yield* svc.uninstall({ packId: registered.packId });
-    assert.equal((yield* svc.list({})).widgetSources.length, 0);
+    yield* svc.uninstall({ packId: registered!.packId });
+    const listed = yield* svc.list({});
+    assert.isFalse(listed.widgetSources.some((row) => row.packId === "pack.widgets"));
     const archived = yield* svc.list({ includeArchived: true });
-    assert.isNotNull(archived.widgetSources[0]?.archivedAt ?? null);
-  }).pipe(Effect.provide(layerTest)),
+    const archivedWidget = archived.widgetSources.find((row) => row.packId === "pack.widgets");
+    assert.isNotNull(archivedWidget?.archivedAt ?? null);
+  }).pipe(Effect.provide(layerTest())),
 );
 
 it.effect("refuses a manifest whose declared widget file is not in the bundle", () =>
@@ -1070,6 +1133,7 @@ it.effect("refuses a manifest whose declared widget file is not in the bundle", 
     const svc = yield* ConnectorService.ConnectorService;
     const dir = yield* writePackDir(
       manifestBody({
+        id: "pack.ghost",
         widgets: [
           {
             name: "ghost",
@@ -1087,61 +1151,57 @@ it.effect("refuses a manifest whose declared widget file is not in the bundle", 
       "manifestInvalid",
       svc.confirmInstall({ requestId: request.id, confirmationToken }),
     );
-  }).pipe(Effect.provide(layerTest)),
+  }).pipe(Effect.provide(layerTest())),
 );
 
 // ── Confirm-path integrity ───────────────────────────────────────────────
 
-it.effect("rejects different content under an already-approved (pack, version) pin", () =>
-  Effect.gen(function* () {
-    const svc = yield* ConnectorService.ConnectorService;
-    const { pack } = yield* installPack;
+it.effect(
+  "rejects content that differs from the approved (pack, version) pin, live or archived",
+  () =>
+    Effect.gen(function* () {
+      const svc = yield* ConnectorService.ConnectorService;
+      const { pack } = yield* installPack("pack.pin");
 
-    // Same schemaVersion, different manifest (egress policy changed): the
-    // upsert must refuse rather than retcon the approved pin. New bytes
-    // need a new schemaVersion.
-    const dir = yield* writePackDir(
-      manifestBody({ schemaVersion: 1, egressHosts: ["other.example.com"] }),
-    );
-    const { request } = yield* svc.requestInstall({
-      origin: { kind: "localPath", path: dir },
-    });
-    const { confirmationToken } = yield* svc.prepareInstallConfirm({ requestId: request.id });
-    yield* expectFailure(
-      "versionAlreadyApproved",
-      svc.confirmInstall({ requestId: request.id, confirmationToken }),
-    );
+      // Same schemaVersion, different manifest (egress policy changed): the
+      // upsert must refuse rather than retcon the approved pin. New bytes
+      // need a new schemaVersion.
+      const dir = yield* writePackDir(
+        manifestBody({ id: "pack.pin", schemaVersion: 1, egressHosts: ["other.example.com"] }),
+      );
+      const { request } = yield* svc.requestInstall({
+        origin: { kind: "localPath", path: dir },
+      });
+      const { confirmationToken } = yield* svc.prepareInstallConfirm({ requestId: request.id });
+      yield* expectFailure(
+        "versionAlreadyApproved",
+        svc.confirmInstall({ requestId: request.id, confirmationToken }),
+      );
 
-    // The approved row was untouched — still the original manifest.
-    const listed = yield* svc.list({});
-    assert.deepEqual(listed.packs[0]?.manifest.egressHosts, ["packs.example.com"]);
-    assert.equal(listed.packs[0]?.packId, pack.packId);
-  }).pipe(Effect.provide(layerTest)),
-);
+      // The approved row was untouched — still the original manifest.
+      const listed = yield* svc.list({});
+      const approved = listed.packs.find((row) => row.packId === pack.packId);
+      assert.deepEqual(approved?.manifest.egressHosts, ["packs.example.com"]);
 
-it.effect("rejects an archived-version revive whose content differs from the pin", () =>
-  Effect.gen(function* () {
-    const svc = yield* ConnectorService.ConnectorService;
-    const { pack } = yield* installPack;
-    yield* svc.uninstall({ packId: pack.packId });
-
-    // Reinstalling the same version revives it — but only with identical
-    // bytes. Different content is not a revive, it's a pin overwrite.
-    const dir = yield* writePackDir(
-      manifestBody({ schemaVersion: 1, egressHosts: ["other.example.com"] }),
-    );
-    const { request } = yield* svc.requestInstall({
-      origin: { kind: "localPath", path: dir },
-    });
-    const { confirmationToken } = yield* svc.prepareInstallConfirm({ requestId: request.id });
-    yield* expectFailure(
-      "versionAlreadyApproved",
-      svc.confirmInstall({ requestId: request.id, confirmationToken }),
-    );
-
-    const archived = yield* svc.list({ includeArchived: true });
-    assert.isNotNull(archived.packs[0]?.archivedAt ?? null);
-  }).pipe(Effect.provide(layerTest)),
+      // Reinstalling the same version after an archive revives it — but only
+      // with identical bytes. Different content is not a revive, it's a pin
+      // overwrite, and it is refused with the row still archived.
+      yield* svc.uninstall({ packId: pack.packId });
+      const { request: revive } = yield* svc.requestInstall({
+        origin: { kind: "localPath", path: dir },
+      });
+      const revivePrep = yield* svc.prepareInstallConfirm({ requestId: revive.id });
+      yield* expectFailure(
+        "versionAlreadyApproved",
+        svc.confirmInstall({
+          requestId: revive.id,
+          confirmationToken: revivePrep.confirmationToken,
+        }),
+      );
+      const archived = yield* svc.list({ includeArchived: true });
+      const archivedRow = archived.packs.find((row) => row.packId === pack.packId);
+      assert.isNotNull(archivedRow?.archivedAt ?? null);
+    }).pipe(Effect.provide(layerTest())),
 );
 
 it.effect("a cancel landing mid-confirm refuses with requestNotPending and rolls back", () => {
@@ -1160,7 +1220,7 @@ it.effect("a cancel landing mid-confirm refuses with requestNotPending and rolls
               WHERE status = 'pending'
             `;
           }
-          return okResponse(wireBundle());
+          return okResponse(wireBundle(manifestBody({ id: "pack.cancelmid" })));
         }).pipe(
           Effect.mapError(
             (cause) =>
@@ -1188,7 +1248,8 @@ it.effect("a cancel landing mid-confirm refuses with requestNotPending and rolls
 
     // The write transaction rolled back with the guard: no pack approved,
     // and the cancelled status the human chose was not overwritten.
-    assert.equal((yield* svc.list({})).packs.length, 0);
+    const listed = yield* svc.list({});
+    assert.isFalse(listed.packs.some((row) => row.packId === "pack.cancelmid"));
     const rows = yield* sql<{ readonly status: string }>`
       SELECT status FROM watch_connector_install_requests
       WHERE request_id = ${request.id}
@@ -1212,7 +1273,7 @@ it.effect("prepare refuses when the request was cancelled during the deferred fe
               WHERE status = 'pending'
             `;
           }
-          return okResponse(wireBundle());
+          return okResponse(wireBundle(manifestBody({ id: "pack.preparecancel" })));
         }).pipe(
           Effect.mapError(
             (cause) =>
@@ -1264,7 +1325,8 @@ it.effect(
             // as a deferred (local_url) request.
             return [{ address: resolves <= 3 ? "93.184.216.34" : "10.0.0.7", family: 4 as const }];
           }),
-        get: () => Effect.succeed(okResponse(wireBundle())),
+        get: () =>
+          Effect.succeed(okResponse(wireBundle(manifestBody({ id: "pack.deferredcancel" })))),
       }),
     );
     return Effect.gen(function* () {
@@ -1299,6 +1361,7 @@ it.effect(
       });
       const remaining = yield* sql<{ readonly n: number }>`
         SELECT COUNT(*) AS n FROM watch_connector_install_requests
+        WHERE request_id = ${deferred.request.id}
       `;
       assert.equal(remaining[0]?.n, 0);
     }).pipe(Effect.provide(layer));
@@ -1308,21 +1371,21 @@ it.effect(
 it.effect("caps pending install requests per pack", () =>
   Effect.gen(function* () {
     const svc = yield* ConnectorService.ConnectorService;
-    const dir = yield* writePackDir(manifestBody());
-    for (let i = 0; i < 10; i++) {
+    const dir = yield* writePackDir(manifestBody({ id: "pack.cap" }));
+    for (let i = 0; i < 10; i += 1) {
       yield* svc.requestInstall({ origin: { kind: "localPath", path: dir } });
     }
     yield* expectFailure(
       "watchLimitExceeded",
       svc.requestInstall({ origin: { kind: "localPath", path: dir } }),
     );
-  }).pipe(Effect.provide(layerTest)),
+  }).pipe(Effect.provide(layerTest())),
 );
 
 it.effect("recordHealth merges deltas so a poller write cannot erase lastRollback", () =>
   Effect.gen(function* () {
     const svc = yield* ConnectorService.ConnectorService;
-    const { instance, request } = yield* upgradeToV2();
+    const { instance, request } = yield* upgradeToV2("pack.healthmerge");
     const { confirmationToken } = yield* svc.prepareInstallConfirm({ requestId: request.id });
     yield* svc.confirmUpgrade({ requestId: request.id, confirmationToken });
     const { instance: rolled } = yield* svc.rollback({
@@ -1346,14 +1409,14 @@ it.effect("recordHealth merges deltas so a poller write cannot erase lastRollbac
     assert.equal(current?.health.lastFetchAt, "2025-06-01T00:00:00Z");
     assert.equal(current?.health.lastRollback?.fromSchemaVersion, 2);
     assert.equal(current?.health.lastRollback?.toSchemaVersion, 1);
-  }).pipe(Effect.provide(layerTest)),
+  }).pipe(Effect.provide(layerTest())),
 );
 
 it.effect("recordHealth re-pushes when lastFetchAt crosses the coarse notify bucket", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const svc = yield* ConnectorService.ConnectorService;
-      const { pack } = yield* installPack;
+      const { pack } = yield* installPack("pack.healthbucket");
       const { instance } = yield* svc.createInstance({
         packId: pack.packId,
         config: { repo: "t3" },
@@ -1414,5 +1477,5 @@ it.effect("recordHealth re-pushes when lastFetchAt crosses the coarse notify buc
       assert.equal(healthAt(3)?.lastFetchAt, "2025-06-01T00:25:00Z");
       assert.equal(healthAt(4)?.status, "healthy");
     }),
-  ).pipe(Effect.provide(layerTest)),
+  ).pipe(Effect.provide(layerTest())),
 );

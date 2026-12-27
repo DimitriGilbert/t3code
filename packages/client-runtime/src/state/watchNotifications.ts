@@ -46,7 +46,7 @@ function notificationPageId(notification: WatchNotificationEvent) {
  * (epoch millis): not snoozed, not muted by event type, not muted by page.
  * A notification type this build does not know is skipped — the client cannot
  */
-export function isWatchNotificationDeliverable(input: {
+function isWatchNotificationDeliverable(input: {
   readonly notification: WatchNotificationEvent;
   readonly prefs: WatchNotificationPrefs;
   readonly now: number;
@@ -72,7 +72,7 @@ export function isWatchNotificationDeliverable(input: {
  * already delivered on this channel. `deliveredKeys` is the channel's own set
  * of {@link watchNotificationDedupeKey}s — one set per channel, never shared.
  */
-export function shouldDeliverWatchNotification(input: {
+function shouldDeliverWatchNotification(input: {
   readonly notification: WatchNotificationEvent;
   readonly prefs: WatchNotificationPrefs;
   readonly channelId: string;

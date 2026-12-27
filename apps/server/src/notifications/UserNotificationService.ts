@@ -166,7 +166,7 @@ const deadLetterId = (eventType: string, sequence: number) =>
  * then whatever exceeds the newest `RETENTION_MAX_ROWS` (the recorded_at
  * index order). The worker runs this once at start and then on
  */
-export const pruneHistory = Effect.gen(function* () {
+const pruneHistory = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const cutoff = iso(DateTime.subtractDuration(yield* localNow, RETENTION_MAX_AGE));
   const aged = yield* sql`

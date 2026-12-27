@@ -1,7 +1,8 @@
-import { assert, it } from "@effect/vitest";
+import { assert, beforeAll, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 import { WatchConnectorPackId } from "@t3tools/contracts/baseSchemas";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -11,6 +12,44 @@ import * as Schema from "effect/Schema";
 import * as ServerConfig from "../../config.ts";
 import * as PackStore from "./PackStore.ts";
 import { WatchConnectorError, WatchConnectorErrorReason } from "@t3tools/contracts/watch";
+
+// One harness per file: a single test config/state root (shared connectors
+// directory) and one temp root for every test's pack directories. Tests that
+// materialize into the connectors directory use their own pack ids so their
+// pinned-hash install dirs never collide.
+const layer = ServerConfig.layerTest(process.cwd(), { prefix: "pack-store-config-" }).pipe(
+  Layer.provideMerge(NodeServices.layer),
+);
+type SharedEnv = Layer.Success<typeof layer>;
+
+let shared: Context.Context<SharedEnv> | undefined;
+let fixturesRoot: string | undefined;
+let fixtureSeq = 0;
+
+/** One pack directory under the shared temp root; the counter keeps names unique across tests. */
+const newPackDir = (name: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const dir = path.join(fixturesRoot!, `${name}-${(fixtureSeq += 1)}`);
+    yield* fs.makeDirectory(dir, { recursive: true });
+    return dir;
+  });
+
+beforeAll(() =>
+  Effect.gen(function* () {
+    // The hook's scope closes when the suite ends, releasing the config tree
+    // and the shared fixture root.
+    const scope = yield* Effect.scope;
+    shared = yield* Layer.buildWithScope(layer, scope);
+    fixturesRoot = yield* Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      return yield* fs.makeTempDirectoryScoped({ prefix: "pack-store-root-" });
+    }).pipe(Effect.provide(Layer.succeedContext(shared)));
+  }),
+);
+
+const layerShared = () => Layer.succeedContext(shared!);
 
 const PUBLIC_ADDRESS: PackStore.PackFetchAddress = { address: "93.184.216.34", family: 4 };
 
@@ -184,7 +223,7 @@ it.effect("reads a local pack directory and pins its content hash", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "pack-store-" });
+      const dir = yield* newPackDir("pack-store-");
       yield* fs.writeFileString(path.join(dir, "manifest.json"), JSON.stringify(manifest()));
       yield* fs.writeFileString(path.join(dir, "fetch.ts"), "export default 1");
       const bundle = yield* PackStore.readLocalBundle(dir);
@@ -202,8 +241,8 @@ it.effect.skipIf(!symlinksSupported)(
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const packDir = yield* fs.makeTempDirectoryScoped({ prefix: "pack-store-" });
-        const outsideDir = yield* fs.makeTempDirectoryScoped({ prefix: "pack-outside-" });
+        const packDir = yield* newPackDir("pack-store-");
+        const outsideDir = yield* newPackDir("pack-outside-");
         yield* fs.writeFileString(path.join(packDir, "manifest.json"), JSON.stringify(manifest()));
         yield* fs.writeFileString(path.join(outsideDir, "secret.ts"), "exfil");
         yield* fs.symlink(path.join(outsideDir, "secret.ts"), path.join(packDir, "fetch.ts"));
@@ -218,8 +257,11 @@ it.effect("materializes under the pinned hash and re-verifies it on load", () =>
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const config = yield* ServerConfig.ServerConfig;
-      const packDir = yield* fs.makeTempDirectoryScoped({ prefix: "pack-store-" });
-      yield* fs.writeFileString(path.join(packDir, "manifest.json"), JSON.stringify(manifest()));
+      const packDir = yield* newPackDir("pack-store-");
+      yield* fs.writeFileString(
+        path.join(packDir, "manifest.json"),
+        JSON.stringify(manifest({ id: "pack.materialize" })),
+      );
       yield* fs.writeFileString(path.join(packDir, "fetch.ts"), "export default 1");
       const bundle = yield* PackStore.readLocalBundle(packDir);
 
@@ -228,7 +270,7 @@ it.effect("materializes under the pinned hash and re-verifies it on load", () =>
       assert.include(dir, bundle.contentHash);
 
       const loaded = yield* PackStore.loadInstalled(
-        WatchConnectorPackId.make("pack.test"),
+        WatchConnectorPackId.make("pack.materialize"),
         bundle.contentHash,
       );
       assert.equal(loaded.contentHash, bundle.contentHash);
@@ -237,16 +279,10 @@ it.effect("materializes under the pinned hash and re-verifies it on load", () =>
       yield* fs.writeFileString(path.join(dir, "fetch.ts"), "export default 2");
       yield* expectConnectorError(
         "hashMismatch",
-        PackStore.loadInstalled(WatchConnectorPackId.make("pack.test"), bundle.contentHash),
+        PackStore.loadInstalled(WatchConnectorPackId.make("pack.materialize"), bundle.contentHash),
       );
     }),
-  ).pipe(
-    Effect.provide(
-      ServerConfig.layerTest(process.cwd(), { prefix: "pack-store-config-" }).pipe(
-        Layer.provideMerge(NodeServices.layer),
-      ),
-    ),
-  ),
+  ).pipe(Effect.provide(layerShared())),
 );
 
 it.effect("rejects pack ids that cannot safely name an install directory", () =>
@@ -271,7 +307,7 @@ it.effect("rejects a local pack manifest with an unsafe id", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "pack-store-" });
+      const dir = yield* newPackDir("pack-store-");
       yield* fs.writeFileString(
         path.join(dir, "manifest.json"),
         JSON.stringify(manifest({ id: ".." })),
@@ -327,7 +363,7 @@ it.effect("stores a pack file named __proto__ as data, not a prototype write", (
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "pack-store-" });
+      const dir = yield* newPackDir("pack-store-");
       yield* fs.writeFileString(path.join(dir, "manifest.json"), JSON.stringify(manifest()));
       yield* fs.writeFileString(path.join(dir, "__proto__"), "pack source, not a prototype");
       const bundle = yield* PackStore.readLocalBundle(dir);
@@ -355,13 +391,7 @@ it.effect("refuses a pack id that resolves outside the connectors directory", ()
       // The parent directory — the traversal target — is untouched.
       assert.isTrue(yield* fs.exists(config.stateDir));
     }),
-  ).pipe(
-    Effect.provide(
-      ServerConfig.layerTest(process.cwd(), { prefix: "pack-store-config-" }).pipe(
-        Layer.provideMerge(NodeServices.layer),
-      ),
-    ),
-  ),
+  ).pipe(Effect.provide(layerShared())),
 );
 
 it.effect("removeInstalled deletes every pinned version directory", () =>
@@ -370,23 +400,20 @@ it.effect("removeInstalled deletes every pinned version directory", () =>
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const config = yield* ServerConfig.ServerConfig;
-      const packDir = yield* fs.makeTempDirectoryScoped({ prefix: "pack-store-" });
-      yield* fs.writeFileString(path.join(packDir, "manifest.json"), JSON.stringify(manifest()));
+      const packDir = yield* newPackDir("pack-store-");
+      yield* fs.writeFileString(
+        path.join(packDir, "manifest.json"),
+        JSON.stringify(manifest({ id: "pack.remove" })),
+      );
       yield* fs.writeFileString(path.join(packDir, "fetch.ts"), "export default 1");
       const bundle = yield* PackStore.readLocalBundle(packDir);
       yield* PackStore.materializeBundle(bundle);
 
-      yield* PackStore.removeInstalled(WatchConnectorPackId.make("pack.test"));
-      const gone = yield* fs.exists(path.join(config.connectorsDir, "pack.test"));
+      yield* PackStore.removeInstalled(WatchConnectorPackId.make("pack.remove"));
+      const gone = yield* fs.exists(path.join(config.connectorsDir, "pack.remove"));
       assert.isFalse(gone);
       // A second call is a no-op, not an error.
-      yield* PackStore.removeInstalled(WatchConnectorPackId.make("pack.test"));
+      yield* PackStore.removeInstalled(WatchConnectorPackId.make("pack.remove"));
     }),
-  ).pipe(
-    Effect.provide(
-      ServerConfig.layerTest(process.cwd(), { prefix: "pack-store-config-" }).pipe(
-        Layer.provideMerge(NodeServices.layer),
-      ),
-    ),
-  ),
+  ).pipe(Effect.provide(layerShared())),
 );

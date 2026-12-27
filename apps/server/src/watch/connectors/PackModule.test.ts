@@ -2,8 +2,10 @@ import { assert, it } from "@effect/vitest";
 import { WatchConnectorError, type WatchConnectorErrorReason } from "@t3tools/contracts/watch";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as PackModule from "./PackModule.ts";
 
@@ -159,17 +161,21 @@ it.effect("module loading is sealed inside the worker (require and import() both
   }),
 );
 
-it.live("a synchronous pack spin is killed when the invocation times out", () =>
+it.effect("a synchronous pack spin is killed when the invocation times out", () =>
   Effect.gen(function* () {
     const mod = yield* PackModule.evalConnectorModule(
       connector(`module.exports = { fetch: () => { while (true) {} } };`),
     );
-    // Interruption terminates the worker — the spin cannot outlive the
-    // deadline even though it never yields to the event loop.
-    const result = yield* PackModule.invokePackFunction(() => mod.fetch?.(ctxOf())).pipe(
-      Effect.timeout(500),
+    // Interruption terminates the worker — the spin cannot outlive its
+    // deadline even though it never yields to the event loop. The invocation
+    // budget is PackModule's own 60s; the TestClock reaches it instantly and
+    // the timeout's interruption still runs the real worker.terminate().
+    const fiber = yield* PackModule.invokePackFunction(() => mod.fetch?.(ctxOf())).pipe(
       Effect.result,
+      Effect.forkChild,
     );
+    yield* TestClock.adjust(60_001);
+    const result = yield* Fiber.join(fiber);
     assert.isTrue(Result.isFailure(result));
     if (Result.isFailure(result)) {
       assert.isTrue(Cause.isTimeoutError(result.failure));
@@ -177,12 +183,16 @@ it.live("a synchronous pack spin is killed when the invocation times out", () =>
   }),
 );
 
-it.live("module evaluation that spins is killed when the eval times out", () =>
+it.effect("module evaluation that spins is killed when the eval times out", () =>
   Effect.gen(function* () {
-    const result = yield* PackModule.evalConnectorModule(connector(`while (true) {}`)).pipe(
-      Effect.timeout(500),
+    // PackModule bounds module evaluation at 5s; advancing the TestClock past
+    // that fires the eval's own deadline and terminates the spinning worker.
+    const fiber = yield* PackModule.evalConnectorModule(connector(`while (true) {}`)).pipe(
       Effect.result,
+      Effect.forkChild,
     );
+    yield* TestClock.adjust(5_001);
+    const result = yield* Fiber.join(fiber);
     assert.isTrue(Result.isFailure(result));
     if (Result.isFailure(result)) {
       assert.isTrue(Cause.isTimeoutError(result.failure));

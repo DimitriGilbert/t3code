@@ -45,7 +45,7 @@ export const WATCH_GRID_STACK_MIN_WIDTH_PX = 768;
 // ── Pages ─────────────────────────────────────────────────────────────
 
 /** Tab order: `orderKey` first, id as a stable tiebreak. Returns a new array. */
-export function sortWatchPages(pages: ReadonlyArray<WatchPage>): WatchPage[] {
+function sortWatchPages(pages: ReadonlyArray<WatchPage>): WatchPage[] {
   return [...pages].sort(
     (a, b) => a.orderKey.localeCompare(b.orderKey) || a.id.localeCompare(b.id),
   );
@@ -260,7 +260,7 @@ export function buildWatchWidgetSetMobileProjectionInput(input: {
 }
 
 /** True when two placements share at least one grid cell. */
-export function watchPlacementsOverlap(a: WatchWidgetPlacement, b: WatchWidgetPlacement): boolean {
+function watchPlacementsOverlap(a: WatchWidgetPlacement, b: WatchWidgetPlacement): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
@@ -327,21 +327,6 @@ export function reflowWatchPlacements(
 }
 
 // ── Layout editing ──────────────────────────────────────────────────────
-
-/** Column count the board renders at a given viewport width. */
-export function watchBoardColumns(viewportWidthPx: number): number {
-  if (viewportWidthPx >= WATCH_GRID_EDIT_MIN_WIDTH_PX) return WATCH_GRID_COLUMNS;
-  if (viewportWidthPx >= WATCH_GRID_STACK_MIN_WIDTH_PX) return WATCH_GRID_MEDIUM_COLUMNS;
-  return 1;
-}
-
-/**
- * Layout editing exists only at or above the edit width — below it the board
- * is a derived view and `setLayout` must not be reachable from the UI.
- */
-export function watchLayoutEditableAt(viewportWidthPx: number): boolean {
-  return viewportWidthPx >= WATCH_GRID_EDIT_MIN_WIDTH_PX;
-}
 
 /**
  * The pixel distance between the start of one cell and the next, recovered

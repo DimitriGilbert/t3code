@@ -11,7 +11,7 @@ import {
  * `WATCH_APP_MOUNT_LIMIT` frames mount at once, a widget mounts lazily when it
  * becomes visible, the least-recently-visible mounted widget is evicted to a
  */
-export const WATCH_APP_MOUNT_LIMIT = 6;
+const WATCH_APP_MOUNT_LIMIT = 6;
 
 export type WatchAppMountState = "mounted" | "placeholder" | "unmounted";
 

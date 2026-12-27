@@ -117,9 +117,7 @@ export class WidgetSourceTranspiler extends Context.Service<
  * `@tsc-rs/*` platform binary cannot appear mid-process, so re-probing on
  * every publish would just fail the same way. Only that signature is
  */
-export const makeTranspile = (
-  build: (source: string) => Effect.Effect<string, WidgetTranspileError>,
-) =>
+const makeTranspile = (build: (source: string) => Effect.Effect<string, WidgetTranspileError>) =>
   Effect.map(
     Ref.make<string | null>(null),
     (latch) => (source: string) =>
@@ -181,8 +179,7 @@ const causeMessage = (cause: unknown) => (cause instanceof Error ? cause.message
 /**
  * The slice of the tsc-rs async API one widget build needs: a
  * `transpileModule` call on a long-lived `API` plus `formatDiagnostics` to
- * render its diagnostics. Kept narrow so tests can drive `makeBuild` and
- * `makeTranspilerLayer` with a fake.
+ * render its diagnostics.
  */
 export interface WidgetTscRsClient {
   readonly transpileModule: (
@@ -226,7 +223,7 @@ const toTranspileError = (cause: unknown): WidgetTranspileError => {
  * per-request cancellation: interrupting the `tryPromise` (a
  * `transpileTimeoutMs` expiry or fiber interrupt) abandons the wait while
  */
-export const makeBuild =
+const makeBuild =
   (client: WidgetTscRsClient) =>
   (source: string): Effect.Effect<string, WidgetTranspileError> =>
     Effect.gen(function* () {
@@ -350,7 +347,7 @@ const formatWasmDiagnostics = (diagnostics: readonly Diagnostic[]) => {
  * `transpileModule` is one `runTscAsync` against a memory file system
  * holding only `widget.tsx` and the generated tsconfig — the compile can
  */
-export const makeWasmClient = (compiler: TsRustWasmCompiler): WidgetTscRsClient => {
+const makeWasmClient = (compiler: TsRustWasmCompiler): WidgetTscRsClient => {
   const stderrDecoder = new TextDecoder();
   return {
     transpileModule: async (input) => {
@@ -402,7 +399,7 @@ const WASM_VENDOR_URLS = [
   new URL("../vendor/ts-rust-wasm/", import.meta.url),
 ];
 
-export const loadTsRustWasm = Effect.try({
+const loadTsRustWasm = Effect.try({
   try: (): TsRustWasmCompiler => {
     let cause: unknown = new Error("no vendor/ts-rust-wasm directory was found");
     for (const url of WASM_VENDOR_URLS) {
@@ -440,7 +437,7 @@ const loadTscRs = Effect.try({
  * no child process, no platform binary — and is probed once at layer init.
  * A probe failure (missing file assets in a SEA, a corrupt module) is the
  */
-export const makeTranspilerLayer = (
+const makeTranspilerLayer = (
   tscRsModule: Effect.Effect<TscRsModule, WidgetTranspileError>,
   wasmClient: Effect.Effect<WidgetTscRsClient, WidgetTranspileError> = loadWasmClient,
 ) =>

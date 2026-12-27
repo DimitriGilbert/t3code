@@ -9,7 +9,7 @@ import type {
   ClankerTemplateEngine,
 } from "@t3tools/clanker/format";
 import { msg } from "gt-react";
-import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import { parse as parseYaml } from "yaml";
 
 import { type MessageResolver } from "~/i18n/messages";
 
@@ -1138,7 +1138,7 @@ function stepObject(step: ClankerStepDraft): Record<string, unknown> {
   };
 }
 
-export function clankerWorkflowDraftToObject(draft: ClankerWorkflowDraft): Record<string, unknown> {
+function clankerWorkflowDraftToObject(draft: ClankerWorkflowDraft): Record<string, unknown> {
   return {
     ...draft.extra,
     ...compact({
@@ -1155,11 +1155,6 @@ export function clankerWorkflowDraftToObject(draft: ClankerWorkflowDraft): Recor
 /** Whether the defaults block would still be written to the file. */
 export function clankerDefaultsAreSet(defaults: ClankerDefaultsDraft): boolean {
   return defaultsObject(defaults) !== undefined;
-}
-
-export function serializeClankerWorkflowDraft(draft: ClankerWorkflowDraft): string {
-  // lineWidth 0 keeps prompts and commands on one line instead of folding them.
-  return stringifyYaml(clankerWorkflowDraftToObject(draft), { lineWidth: 0 });
 }
 
 /**

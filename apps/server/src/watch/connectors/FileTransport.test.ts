@@ -1,10 +1,11 @@
 import * as NodeOS from "node:os";
 
-import { assert, it } from "@effect/vitest";
+import { assert, beforeAll, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 import { WatchConnectorError, type WatchConnectorErrorReason } from "@t3tools/contracts/watch";
 import * as ByteSize from "effect/ByteSize";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
@@ -18,10 +19,42 @@ import * as TestClock from "effect/testing/TestClock";
 import * as ServerConfig from "../../config.ts";
 import * as FileTransport from "./FileTransport.ts";
 
+// One harness per file: a single test config/state root and one temp root
+// for every test's watch fixtures, instead of a fresh environment per test.
 const layer = Layer.provideMerge(
   ServerConfig.layerTest(process.cwd(), { prefix: "watch-file-config-" }),
   NodeServices.layer,
 );
+type SharedEnv = Layer.Success<typeof layer>;
+
+let shared: Context.Context<SharedEnv> | undefined;
+let fixturesRoot: string | undefined;
+let fixtureSeq = 0;
+
+/** One watch-fixture directory under the shared temp root; the counter keeps names unique across tests. */
+const newWatchRoot = (name: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const dir = path.join(fixturesRoot!, `${name}-${(fixtureSeq += 1)}`);
+    yield* fs.makeDirectory(dir, { recursive: true });
+    return dir;
+  });
+
+beforeAll(() =>
+  Effect.gen(function* () {
+    // The hook's scope closes when the suite ends, releasing the config tree
+    // and the shared fixture root.
+    const scope = yield* Effect.scope;
+    shared = yield* Layer.buildWithScope(layer, scope);
+    fixturesRoot = yield* Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      return yield* fs.makeTempDirectoryScoped({ prefix: "watch-file-root-" });
+    }).pipe(Effect.provide(Layer.succeedContext(shared)));
+  }),
+);
+
+const layerShared = () => Layer.succeedContext(shared!);
 const isConnectorError = Schema.is(WatchConnectorError);
 
 const expectConnectorError = <A, R>(
@@ -67,14 +100,14 @@ it.effect("rejects malformed watch config as configInvalid", () =>
         watch: { roots: Array.from({ length: FileTransport.MAX_WATCH_ROOTS + 1 }, () => "/x") },
       }),
     );
-  }).pipe(Effect.provide(layer)),
+  }).pipe(Effect.provide(layerShared())),
 );
 
 it.effect("collects only glob-matched files, confined to the declared roots", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const root = yield* fs.makeTempDirectory({ prefix: "watch-file-" });
+    const root = yield* newWatchRoot("watch-file-");
     yield* fs.writeFileString(path.join(root, "a.json"), `{"a":1}`);
     yield* fs.writeFileString(path.join(root, "b.txt"), "not matched");
     yield* fs.makeDirectory(path.join(root, "sub"));
@@ -87,14 +120,14 @@ it.effect("collects only glob-matched files, confined to the declared roots", ()
       `${rootName}/sub/c.json`,
     ]);
     assert.equal(files[`${rootName}/a.json`], `{"a":1}`);
-  }).pipe(Effect.provide(layer)),
+  }).pipe(Effect.provide(layerShared())),
 );
 
 it.effect("clamps traversal and files to the depth cap", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const root = yield* fs.makeTempDirectory({ prefix: "watch-file-" });
+    const root = yield* newWatchRoot("watch-file-");
     yield* fs.writeFileString(path.join(root, "a.json"), "{}");
     yield* fs.makeDirectory(path.join(root, "d1"));
     yield* fs.writeFileString(path.join(root, "d1", "b.json"), "{}");
@@ -104,7 +137,7 @@ it.effect("clamps traversal and files to the depth cap", () =>
     const files = yield* FileTransport.collectWatchedFiles(spec(root, { maxDepth: 2 }));
     assert.deepEqual(Object.keys(files).length, 2);
     assert.isFalse(Object.keys(files).some((key) => key.endsWith("d2/c.json")));
-  }).pipe(Effect.provide(layer)),
+  }).pipe(Effect.provide(layerShared())),
 );
 
 it.effect.skipIf(!symlinksSupported)(
@@ -113,8 +146,8 @@ it.effect.skipIf(!symlinksSupported)(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectory({ prefix: "watch-file-root-" });
-      const outside = yield* fs.makeTempDirectory({ prefix: "watch-file-outside-" });
+      const root = yield* newWatchRoot("watch-file-root-");
+      const outside = yield* newWatchRoot("watch-file-outside-");
       yield* fs.writeFileString(path.join(outside, "secret.json"), `{"secret":true}`);
       yield* fs.symlink(path.join(outside, "secret.json"), path.join(root, "linked.json"));
 
@@ -122,7 +155,7 @@ it.effect.skipIf(!symlinksSupported)(
         "confinementRejected",
         FileTransport.collectWatchedFiles(spec(root)),
       );
-    }).pipe(Effect.provide(layer)),
+    }).pipe(Effect.provide(layerShared())),
 );
 
 it.effect.skipIf(!symlinksSupported)(
@@ -131,8 +164,8 @@ it.effect.skipIf(!symlinksSupported)(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectory({ prefix: "watch-file-root-" });
-      const outside = yield* fs.makeTempDirectory({ prefix: "watch-file-outside-" });
+      const root = yield* newWatchRoot("watch-file-root-");
+      const outside = yield* newWatchRoot("watch-file-outside-");
       yield* fs.writeFileString(path.join(outside, "inner.json"), "{}");
       yield* fs.symlink(outside, path.join(root, "linked-dir"));
 
@@ -140,25 +173,25 @@ it.effect.skipIf(!symlinksSupported)(
         "confinementRejected",
         FileTransport.collectWatchedFiles(spec(root)),
       );
-    }).pipe(Effect.provide(layer)),
+    }).pipe(Effect.provide(layerShared())),
 );
 
 it.effect("rejects a root that is not a directory", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const dir = yield* fs.makeTempDirectory({ prefix: "watch-file-" });
+    const dir = yield* newWatchRoot("watch-file-");
     const file = path.join(dir, "not-a-dir.json");
     yield* fs.writeFileString(file, "{}");
     yield* expectConnectorError("configInvalid", FileTransport.collectWatchedFiles(spec(file)));
-  }).pipe(Effect.provide(layer)),
+  }).pipe(Effect.provide(layerShared())),
 );
 
 it.effect("rejects a watched file over the per-file size cap", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const root = yield* fs.makeTempDirectory({ prefix: "watch-file-" });
+    const root = yield* newWatchRoot("watch-file-");
     yield* fs.writeFileString(
       path.join(root, "big.json"),
       "x".repeat(FileTransport.MAX_WATCH_FILE_BYTES + 1),
@@ -167,14 +200,14 @@ it.effect("rejects a watched file over the per-file size cap", () =>
       "watchLimitExceeded",
       FileTransport.collectWatchedFiles(spec(root)),
     );
-  }).pipe(Effect.provide(layer)),
+  }).pipe(Effect.provide(layerShared())),
 );
 
 it.effect("rejects a watch set over the file count cap", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const root = yield* fs.makeTempDirectory({ prefix: "watch-file-" });
+    const root = yield* newWatchRoot("watch-file-");
     for (let i = 0; i < FileTransport.MAX_WATCH_FILES + 1; i += 1) {
       yield* fs.writeFileString(path.join(root, `f${i}.json`), "{}");
     }
@@ -182,13 +215,12 @@ it.effect("rejects a watch set over the file count cap", () =>
       "watchLimitExceeded",
       FileTransport.collectWatchedFiles(spec(root)),
     );
-  }).pipe(Effect.provide(layer)),
+  }).pipe(Effect.provide(layerShared())),
 );
 
 it.effect("rejects denylisted watch roots as confinementRejected", () =>
   Effect.gen(function* () {
     const serverConfig = yield* ServerConfig.ServerConfig;
-    const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const deniedRoots = [
       "/proc",
@@ -215,10 +247,10 @@ it.effect("rejects denylisted watch roots as confinementRejected", () =>
     const parsed = yield* FileTransport.parseFileWatchConfig({ watch: { roots: [sibling] } });
     assert.deepEqual(parsed.roots, [sibling]);
     // An ordinary directory still parses.
-    const dir = yield* fs.makeTempDirectory({ prefix: "watch-file-ok-" });
+    const dir = yield* newWatchRoot("watch-file-ok-");
     const ok = yield* FileTransport.parseFileWatchConfig({ watch: { roots: [dir] } });
     assert.deepEqual(ok.roots, [dir]);
-  }).pipe(Effect.provide(layer)),
+  }).pipe(Effect.provide(layerShared())),
 );
 
 it.effect.skipIf(!symlinksSupported)("rejects a watch root that symlinks into a denied path", () =>
@@ -226,21 +258,21 @@ it.effect.skipIf(!symlinksSupported)("rejects a watch root that symlinks into a 
     const serverConfig = yield* ServerConfig.ServerConfig;
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const dir = yield* fs.makeTempDirectory({ prefix: "watch-file-link-" });
+    const dir = yield* newWatchRoot("watch-file-link-");
     const link = path.join(dir, "state-link");
     yield* fs.symlink(serverConfig.stateDir, link);
     yield* expectConnectorError(
       "confinementRejected",
       FileTransport.parseFileWatchConfig({ watch: { roots: [link] } }),
     );
-  }).pipe(Effect.provide(layer)),
+  }).pipe(Effect.provide(layerShared())),
 );
 
 it.effect("enforces the per-file byte cap on the stream, not stat.size", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const root = yield* fs.makeTempDirectory({ prefix: "watch-file-" });
+    const root = yield* newWatchRoot("watch-file-");
     yield* fs.writeFileString(
       path.join(root, "proc-like.json"),
       "x".repeat(FileTransport.MAX_WATCH_FILE_BYTES + 1),
@@ -258,20 +290,20 @@ it.effect("enforces the per-file byte cap on the stream, not stat.size", () =>
         Effect.provideService(FileSystem.FileSystem, lyingStatFs),
       ),
     );
-  }).pipe(Effect.provide(layer)),
+  }).pipe(Effect.provide(layerShared())),
 );
 
 it.effect("collects a file named __proto__ as data", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const root = yield* fs.makeTempDirectory({ prefix: "watch-file-" });
+    const root = yield* newWatchRoot("watch-file-");
     yield* fs.writeFileString(path.join(root, "__proto__"), `{"polluted":false}`);
 
     const files = yield* FileTransport.collectWatchedFiles(spec(root));
     const rootName = path.basename(yield* fs.realPath(root));
     assert.equal(files[`${rootName}/__proto__`], `{"polluted":false}`);
-  }).pipe(Effect.provide(layer)),
+  }).pipe(Effect.provide(layerShared())),
 );
 
 it.effect("coalesces a burst of file events into one debounced signal", () =>
@@ -291,5 +323,5 @@ it.effect("coalesces a burst of file events into one debounced signal", () =>
     yield* TestClock.adjust(FileTransport.FILE_WATCH_DEBOUNCE);
     const seen = yield* Fiber.join(collected);
     assert.deepEqual(seen, [3, 5]);
-  }).pipe(Effect.provide(layer)),
+  }).pipe(Effect.provide(layerShared())),
 );

@@ -23,7 +23,7 @@ import { watchFirstPartyWidgetSpec } from "./watchPages.ts";
  * not a widget file. Applied to `file.size` before the bytes are read and to
  * the UTF-8 byte length of pasted text — the same posture as theme import.
  */
-export const WATCH_WIDGET_FILE_MAX_BYTES = 512 * 1024;
+const WATCH_WIDGET_FILE_MAX_BYTES = 512 * 1024;
 
 const encoder = new TextEncoder();
 

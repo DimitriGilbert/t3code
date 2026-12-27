@@ -467,63 +467,486 @@ const wireFrame = (
   },
 });
 
+// One ZCODE_HOME root per suite: the adapter only reads from ZCODE_HOME, so
+// scenarios share homes unless the credential overlay they assert differs.
+// `account` carries the registry + credential files; `bare` is empty for
+// teardown transcripts that expect no account-config prologue.
+class ReplayZcodeHomes extends Context.Service<
+  ReplayZcodeHomes,
+  {
+    readonly account: NodeJS.ProcessEnv;
+    readonly bare: NodeJS.ProcessEnv;
+  }
+>()("@t3tools/provider-zcode/server/adapter.test/ReplayZcodeHomes") {}
+
+const replayZcodeHomesLayer = Layer.effect(
+  ReplayZcodeHomes,
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const root = yield* fileSystem.makeTempDirectory();
+    const account = `${root}/account`;
+    yield* fileSystem.makeDirectory(`${account}/v2/runtime/provider/bundled`, {
+      recursive: true,
+    });
+    yield* fileSystem.writeFileString(
+      `${account}/v2/runtime/provider/bundled/zcode-builtin.json`,
+      JSON.stringify({
+        schemaVersion: 1,
+        revision: 7,
+        config: {
+          providerConfigRules: {
+            providerRules: [
+              {
+                providerId: PROVIDER_ID,
+                providerName: "ZAI",
+                config: {
+                  access: {
+                    type: "zhipu-account",
+                    accountType: "zai",
+                    mode: "individual-coding-plan",
+                  },
+                  builtinModelIds: [MODEL_ID],
+                },
+              },
+            ],
+          },
+        },
+      }),
+    );
+    yield* fileSystem.writeFileString(
+      `${account}/v2/credentials.json`,
+      JSON.stringify({
+        "oauth:active_provider": "zai",
+        [`account-provider:coding-plan:${PROVIDER_ID}:account:u1:api-key`]: "test-api-key",
+      }),
+    );
+    yield* fileSystem.writeFileString(`${account}/v2/provider_config.json`, "{}");
+    yield* fileSystem.writeFileString(
+      `${account}/v2/setting.json`,
+      JSON.stringify({
+        providerFamilyConnectionSelections: {
+          zai: { kind: "individual-coding-plan" },
+        },
+      }),
+    );
+    const bare = `${root}/bare`;
+    yield* fileSystem.makeDirectory(bare);
+    return { account: { ZCODE_HOME: account }, bare: { ZCODE_HOME: bare } };
+  }),
+);
+
 it.layer(
-  Layer.mergeAll(NodeServices.layer, IdAllocator.layer, McpProviderSessions.layer).pipe(
+  replayZcodeHomesLayer.pipe(
+    Layer.provideMerge(NodeServices.layer),
+    Layer.provideMerge(Layer.mergeAll(IdAllocator.layer, McpProviderSessions.layer)),
     Layer.provideMerge(NodeCrypto.layerSecureRandom),
   ),
 )("zcode app-server lifecycle", (it) => {
+  const rollbackRows = [
+    {
+      rowId: 1,
+      createdAt: 1735689600000,
+      createdAtSeq: 1,
+      turnId: "turn-1",
+      kind: "turnHeader",
+      origin: "userInput",
+      state: "completedSuccess",
+      startedAt: 1735689600000,
+      endedAt: 1735689601000,
+    },
+    {
+      rowId: 2,
+      createdAt: 1735689600100,
+      createdAtSeq: 2,
+      turnId: "turn-1",
+      kind: "userInput",
+      text: "first",
+      origin: "realUser",
+      entityId: "ent-u2",
+    },
+    {
+      rowId: 3,
+      createdAt: 1735689600200,
+      createdAtSeq: 3,
+      turnId: "turn-1",
+      kind: "assistantText",
+      text: "one",
+      state: "complete",
+      entityId: "ent-a3",
+      actions: { canFork: true },
+    },
+    {
+      rowId: 4,
+      createdAt: 1735689601000,
+      createdAtSeq: 4,
+      turnId: "turn-2",
+      kind: "turnHeader",
+      origin: "userInput",
+      state: "completedSuccess",
+      startedAt: 1735689601000,
+      endedAt: 1735689602000,
+    },
+    {
+      rowId: 5,
+      createdAt: 1735689601100,
+      createdAtSeq: 5,
+      turnId: "turn-2",
+      kind: "userInput",
+      text: "second",
+      origin: "realUser",
+      entityId: "ent-u5",
+    },
+    {
+      rowId: 6,
+      createdAt: 1735689601200,
+      createdAtSeq: 6,
+      turnId: "turn-2",
+      kind: "assistantText",
+      text: "two",
+      state: "complete",
+      entityId: "ent-a6",
+      actions: { canFork: true },
+    },
+  ];
+  const rollbackSnapshot = {
+    ...snapshotFrame,
+    revision: 7,
+    control: { ...snapshotFrame.control, phase: "completedSuccess", sessionEnded: true },
+    rows: { window: rollbackRows, totalCount: rollbackRows.length, firstRowId: null },
+  };
+
+  // ── shared replay harness ──
+
+  const storageStateEntry = () => ({
+    type: "emit_inbound" as const,
+    frame: {
+      method: "startup/storageState",
+      params: {
+        schemaVersion: 1,
+        attemptId: "a1",
+        sequence: 1,
+        databaseId: "db",
+        databaseKind: "session",
+        phase: "ready",
+        elapsedMs: 1,
+      },
+    },
+  });
+  const defaultSessionConfig = () => ({
+    mode: "build",
+    planEnabled: false,
+    provider: PROVIDER_ID,
+    model: MODEL_ID,
+    thought: "low",
+    modelSelection: {
+      providerId: PROVIDER_ID,
+      modelId: MODEL_ID,
+      options: { reasoningLevel: "low" },
+    },
+  });
+  const createSessionEntry = (options: {
+    readonly id: number;
+    readonly clientTag: string;
+    readonly config?: Record<string, unknown>;
+  }) => ({
+    type: "expect_outbound" as const,
+    frame: {
+      id: options.id,
+      method: "v4/command",
+      params: {
+        commandId: "<ignored>",
+        clientId: options.clientTag,
+        sessionId: null,
+        issuedAt: "<ignored>",
+        type: "createSession",
+        payload: {
+          workspaceId: "/tmp/ws",
+          config: options.config ?? defaultSessionConfig(),
+        },
+      },
+    },
+  });
+  const createSessionResult = (id: number, sessionId: string, revisionAtDecision: number) => ({
+    type: "emit_inbound" as const,
+    frame: {
+      id,
+      result: {
+        commandId: `c${id}`,
+        status: "accepted",
+        revisionAtDecision,
+        result: { type: "createSession", sessionId },
+      },
+    },
+  });
+  const subscribeEntry = (id: number, clientTag: string, topic: string) => ({
+    type: "expect_outbound" as const,
+    frame: {
+      id,
+      method: "v4/conversation/subscribe",
+      params: {
+        topic,
+        connectionId: clientTag,
+        clientMode: "desktop-continuous",
+      },
+    },
+  });
+  const subscribeAck = (id: number, subscriptionId: string, logEpoch: string) => ({
+    type: "emit_inbound" as const,
+    frame: {
+      id,
+      result: { ack: { subscriptionId, mode: "snapshot", logEpoch } },
+    },
+  });
+  const initialSnapshotEntry = (
+    ordinal: number,
+    snapshot: unknown,
+    topic = "conversation/s1",
+    subscriptionId = "sub1",
+  ) => ({
+    type: "emit_inbound" as const,
+    frame: wireFrame(ordinal, { kind: "snapshot", snapshot }, "initial", topic, subscriptionId),
+  });
+  const seededSessionEntries = (clientTag: string) => [
+    storageStateEntry(),
+    createSessionEntry({ id: 1, clientTag }),
+    createSessionResult(1, "s1", 0),
+    subscribeEntry(2, clientTag, "conversation/s1"),
+    subscribeAck(2, "sub1", "e1"),
+    initialSnapshotEntry(1, rollbackSnapshot),
+  ];
+
+  const makeReplayOpenClient =
+    (driver: ZCodeReplay.ZCodeAppServerReplayDriver) => (_input: ZcodeAppServerSpawnInput) =>
+      Layer.build(ZCodeReplay.layerReplayWithDriver(driver)).pipe(
+        Effect.map((ctx) => Context.get(ctx, ZCodeClient.ZCodeAppServerClient)),
+        Effect.mapError((cause) => new ZcodeAppServerSpawnOpenError({ command: "replay", cause })),
+      );
+
+  // The adapter generates each sendText/steer commandId; transcript rows echo
+  // them through placeholders the driver rewrites to the latest observed
+  // v4/command id just before emitting a frame — a frame only carries a
+  // placeholder after its own command went out, so "latest" is the right one.
+  const SEND_TEXT_COMMAND_ID = "<sendText-commandId>";
+  const STEER_COMMAND_ID = "<steer-commandId>";
+  const COMMAND_ID_PLACEHOLDERS = new Set([SEND_TEXT_COMMAND_ID, STEER_COMMAND_ID]);
+  const substituteCommandIdPlaceholders = (frame: unknown, commandId: string | undefined): void => {
+    if (commandId === undefined || typeof frame !== "object" || frame === null) return;
+    for (const [key, value] of Object.entries(frame)) {
+      if (typeof value === "string" && COMMAND_ID_PLACEHOLDERS.has(value)) {
+        (frame as Record<string, unknown>)[key] = commandId;
+      } else if (typeof value === "object" && value !== null) {
+        substituteCommandIdPlaceholders(value, commandId);
+      }
+    }
+  };
+  const frameOrdinal = (frame: unknown): number | undefined =>
+    (frame as { params?: { logicalFrameOrdinal?: unknown } }).params?.logicalFrameOrdinal as
+      | number
+      | undefined;
+  type ReplayEmitEntry = Extract<
+    ZCodeReplay.ZCodeAppServerReplayEntry,
+    { readonly type: "emit_inbound" }
+  >;
+  const makeScenarioDriver = Effect.fnUntraced(function* (
+    transcript: ZCodeReplay.ZCodeAppServerReplayTranscript,
+    options: {
+      readonly substituteCommandIds?: boolean;
+      readonly gate?: (entry: ReplayEmitEntry) => Effect.Effect<void>;
+    } = {},
+  ) {
+    const latestCommandId = yield* Ref.make<string | undefined>(undefined);
+    return yield* ZCodeReplay.makeReplayDriver(transcript, {
+      onOutbound: (actual) => {
+        const commandId = (actual as { params?: { commandId?: unknown } }).params?.commandId;
+        return typeof commandId === "string" ? Ref.set(latestCommandId, commandId) : Effect.void;
+      },
+      beforeEmitInbound: (entry) =>
+        Effect.gen(function* () {
+          if (options.substituteCommandIds === true) {
+            substituteCommandIdPlaceholders(entry.frame, yield* Ref.get(latestCommandId));
+          }
+          if (options.gate !== undefined) {
+            yield* options.gate(entry);
+          }
+        }),
+    });
+  });
+
+  const sessionOpenInput = {
+    threadId: "thread-1" as never,
+    modelSelection: {
+      model: `${PROVIDER_ID}/${MODEL_ID}`,
+      options: [{ id: "reasoningEffort", value: "low" }],
+    } as never,
+    runtimePolicy: {
+      runtimeMode: "approval-required",
+      interactionMode: "default",
+      cwd: "/tmp/ws",
+      reasoningEffort: "low",
+    } as never,
+  };
+
+  const openReplaySession = Effect.fnUntraced(function* (options: {
+    readonly transcript: ZCodeReplay.ZCodeAppServerReplayTranscript;
+    readonly providerSessionId: string;
+    readonly environment?: NodeJS.ProcessEnv;
+    readonly substituteCommandIds?: boolean;
+    readonly gate?: (entry: ReplayEmitEntry) => Effect.Effect<void>;
+    readonly continuationRequests?: {
+      readonly offer: (
+        request: ProviderContinuationRequests.ProviderContinuationRequest,
+      ) => Effect.Effect<void>;
+    };
+    readonly models?: unknown;
+    readonly onWorkspaceConfig?: (workspaceId: string, state: never) => Effect.Effect<void>;
+    readonly open?: {
+      readonly threadId?: string;
+      readonly modelSelection?: unknown;
+      readonly runtimePolicy?: unknown;
+    };
+    readonly ensure?:
+      | false
+      | {
+          readonly threadId?: string;
+          readonly modelSelection?: unknown;
+        };
+  }) {
+    const driver = yield* makeScenarioDriver(options.transcript, {
+      ...(options.substituteCommandIds === undefined
+        ? {}
+        : { substituteCommandIds: options.substituteCommandIds }),
+      ...(options.gate === undefined ? {} : { gate: options.gate }),
+    });
+    const adapter = yield* makeZcodeAdapterV2({
+      instanceId: "zcode-test" as never,
+      settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
+      environment: options.environment ?? { ZCODE_HOME: "/nonexistent-zcode-home" },
+      openClient: makeReplayOpenClient(driver),
+      ...(options.continuationRequests === undefined
+        ? {}
+        : { continuationRequests: options.continuationRequests }),
+      ...(options.models === undefined ? {} : { models: options.models as never }),
+      ...(options.onWorkspaceConfig === undefined
+        ? {}
+        : { onWorkspaceConfig: options.onWorkspaceConfig as never }),
+    });
+    const scope = yield* Scope.make();
+    const runtime = yield* adapter
+      .openSession({
+        ...sessionOpenInput,
+        ...(options.open?.threadId === undefined
+          ? {}
+          : { threadId: options.open.threadId as never }),
+        ...(options.open?.modelSelection === undefined
+          ? {}
+          : { modelSelection: options.open.modelSelection as never }),
+        ...(options.open?.runtimePolicy === undefined
+          ? {}
+          : { runtimePolicy: options.open.runtimePolicy as never }),
+        providerSessionId: options.providerSessionId as never,
+      } as never)
+      .pipe(Effect.provideService(Scope.Scope, scope));
+    const providerThread =
+      options.ensure === false
+        ? undefined
+        : yield* runtime.ensureThread({
+            ...sessionOpenInput,
+            ...(options.ensure?.threadId === undefined
+              ? {}
+              : { threadId: options.ensure.threadId as never }),
+            ...(options.ensure?.modelSelection === undefined
+              ? {}
+              : { modelSelection: options.ensure.modelSelection as never }),
+          } as never);
+    // `providerThread` is present unless the caller passed `ensure: false`;
+    // call sites that skip ensureThread never destructure it.
+    return { driver, adapter, runtime, scope, providerThread } as {
+      readonly driver: typeof driver;
+      readonly adapter: typeof adapter;
+      readonly runtime: typeof runtime;
+      readonly scope: typeof scope;
+      readonly providerThread: NonNullable<typeof providerThread>;
+    };
+  });
+
+  type ObservedAdapterEvent = ProviderAdapter.ProviderAdapterEvent & {
+    providerThread?: OrchestrationV2ProviderThread;
+    providerTurn?: { readonly id: string };
+  };
+  const collectEvents = Effect.fnUntraced(function* (runtime: {
+    readonly events: Stream.Stream<
+      ProviderAdapter.ProviderAdapterEvent,
+      ProviderAdapter.ProviderAdapterError
+    >;
+  }) {
+    const seen = yield* Queue.unbounded<ObservedAdapterEvent>();
+    yield* Stream.runForEach(runtime.events, (event) => Queue.offer(seen, event)).pipe(
+      Effect.forkScoped,
+    );
+    const awaitEvent = Effect.fnUntraced(function* (
+      predicate: (event: ObservedAdapterEvent) => boolean,
+    ) {
+      for (;;) {
+        const event = yield* Queue.take(seen);
+        if (predicate(event)) return event;
+      }
+    });
+    return { seen, awaitEvent } as const;
+  });
+
+  const PARENT_APP_THREAD = {
+    id: "thread-1",
+    title: "Parent thread",
+    lineage: { rootThreadId: "thread-1" },
+    modelSelection: { instanceId: "zcode-test", model: `${PROVIDER_ID}/${MODEL_ID}` },
+  } as never;
+  const startTextTurn = (
+    runtime: {
+      readonly startTurn: (
+        input: never,
+      ) => Effect.Effect<void, ProviderAdapter.ProviderAdapterError>;
+    },
+    providerThread: unknown,
+    text: string,
+    overrides: {
+      readonly appThread?: unknown;
+      readonly messageId?: string;
+      readonly createdBy?: string | null;
+      readonly creationSource?: string;
+      readonly runId?: string;
+      readonly runOrdinal?: number;
+      readonly providerTurnOrdinal?: number;
+      readonly attemptId?: string;
+      readonly rootNodeId?: string;
+      readonly modelSelection?: unknown;
+      readonly runtimePolicy?: unknown;
+    } = {},
+  ) =>
+    runtime.startTurn({
+      appThread: (overrides.appThread ?? PARENT_APP_THREAD) as never,
+      threadId: "thread-1" as never,
+      runId: (overrides.runId ?? "run-1") as never,
+      runOrdinal: overrides.runOrdinal ?? 1,
+      providerTurnOrdinal: overrides.providerTurnOrdinal ?? 1,
+      attemptId: (overrides.attemptId ?? "attempt-1") as never,
+      rootNodeId: (overrides.rootNodeId ?? "node-1") as never,
+      providerThread,
+      message: {
+        messageId: (overrides.messageId ?? "msg-1") as never,
+        text,
+        attachments: [],
+        createdBy: overrides.createdBy ?? null,
+        creationSource: overrides.creationSource ?? "web",
+      } as never,
+      modelSelection: (overrides.modelSelection ?? sessionOpenInput.modelSelection) as never,
+      runtimePolicy: (overrides.runtimePolicy ?? sessionOpenInput.runtimePolicy) as never,
+    } as never);
+
   it.effect("drives overlay, responders, model selection, and turn completion", () =>
     Effect.gen(function* () {
-      const fileSystem = yield* FileSystem.FileSystem;
-      const zcodeHome = yield* fileSystem.makeTempDirectory();
-      yield* fileSystem.makeDirectory(`${zcodeHome}/v2/runtime/provider/bundled`, {
-        recursive: true,
-      });
-      yield* fileSystem.writeFileString(
-        `${zcodeHome}/v2/runtime/provider/bundled/zcode-builtin.json`,
-        JSON.stringify({
-          schemaVersion: 1,
-          revision: 7,
-          config: {
-            providerConfigRules: {
-              providerRules: [
-                {
-                  providerId: PROVIDER_ID,
-                  providerName: "ZAI",
-                  config: {
-                    access: {
-                      type: "zhipu-account",
-                      accountType: "zai",
-                      mode: "individual-coding-plan",
-                    },
-                    builtinModelIds: [MODEL_ID],
-                  },
-                },
-              ],
-            },
-          },
-        }),
-      );
-      yield* fileSystem.writeFileString(
-        `${zcodeHome}/v2/credentials.json`,
-        JSON.stringify({
-          "oauth:active_provider": "zai",
-          [`account-provider:coding-plan:${PROVIDER_ID}:account:u1:api-key`]: "test-api-key",
-        }),
-      );
-      yield* fileSystem.writeFileString(`${zcodeHome}/v2/provider_config.json`, "{}");
-      yield* fileSystem.writeFileString(
-        `${zcodeHome}/v2/setting.json`,
-        JSON.stringify({
-          providerFamilyConnectionSelections: {
-            zai: { kind: "individual-coding-plan" },
-          },
-        }),
-      );
-      const environment: NodeJS.ProcessEnv = { ZCODE_HOME: zcodeHome };
-
+      const homes = yield* ReplayZcodeHomes;
       const overlay = yield* buildZcodeAccountOverlay({
-        environment,
+        environment: homes.account,
         revision: "t3-ps1",
       });
       if (overlay === undefined) return yield* Effect.die("overlay unresolved");
@@ -534,28 +957,10 @@ it.layer(
         version: "1",
         scenario: "t3 lifecycle",
         entries: [
-          {
-            type: "emit_inbound",
-            frame: {
-              method: "startup/storageState",
-              params: {
-                schemaVersion: 1,
-                attemptId: "a1",
-                sequence: 1,
-                databaseId: "db",
-                databaseKind: "session",
-                phase: "ready",
-                elapsedMs: 1,
-              },
-            },
-          },
+          storageStateEntry(),
           {
             type: "expect_outbound",
-            frame: {
-              id: 1,
-              method: "provider/updateAccountConfig",
-              params: overlay,
-            },
+            frame: { id: 1, method: "provider/updateAccountConfig", params: overlay },
           },
           {
             type: "emit_inbound",
@@ -573,70 +978,11 @@ it.layer(
             },
           },
           { type: "emit_inbound", frame: { id: 2, result: { refreshed: true } } },
-          {
-            type: "expect_outbound",
-            frame: {
-              id: 3,
-              method: "v4/command",
-              params: {
-                commandId: "<ignored>",
-                clientId: "t3-ps1",
-                sessionId: null,
-                issuedAt: "<ignored>",
-                type: "createSession",
-                payload: {
-                  workspaceId: "/tmp/ws",
-                  config: {
-                    mode: "build",
-                    planEnabled: false,
-                    provider: PROVIDER_ID,
-                    model: MODEL_ID,
-                    thought: "low",
-                    modelSelection: {
-                      providerId: PROVIDER_ID,
-                      modelId: MODEL_ID,
-                      options: { reasoningLevel: "low" },
-                    },
-                  },
-                },
-              },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: {
-              id: 3,
-              result: {
-                commandId: "c3",
-                status: "accepted",
-                revisionAtDecision: 1,
-                result: { type: "createSession", sessionId: "s1" },
-              },
-            },
-          },
-          {
-            type: "expect_outbound",
-            frame: {
-              id: 4,
-              method: "v4/conversation/subscribe",
-              params: {
-                topic: "conversation/s1",
-                connectionId: "t3-ps1",
-                clientMode: "desktop-continuous",
-              },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: {
-              id: 4,
-              result: { ack: { subscriptionId: "sub1", mode: "snapshot", logEpoch: "e1" } },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: wireFrame(1, { kind: "snapshot", snapshot: snapshotFrame }, "initial"),
-          },
+          createSessionEntry({ id: 3, clientTag: "t3-ps1" }),
+          createSessionResult(3, "s1", 1),
+          subscribeEntry(4, "t3-ps1", "conversation/s1"),
+          subscribeAck(4, "sub1", "e1"),
+          initialSnapshotEntry(1, snapshotFrame),
           {
             type: "expect_outbound",
             frame: {
@@ -774,7 +1120,7 @@ it.layer(
                     origin: "userInput",
                     state: "running",
                     startedAt: 1735689600000,
-                    sourceCommandId: "<sendText-commandId>",
+                    sourceCommandId: SEND_TEXT_COMMAND_ID,
                   },
                 },
                 {
@@ -801,7 +1147,7 @@ it.layer(
                     state: "completedSuccess",
                     startedAt: 1735689600000,
                     endedAt: 1735689601000,
-                    sourceCommandId: "<sendText-commandId>",
+                    sourceCommandId: SEND_TEXT_COMMAND_ID,
                   },
                 },
               ],
@@ -810,79 +1156,11 @@ it.layer(
         ],
       } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
 
-      // The adapter generates the sendText commandId; capture it when the
-      // frame goes out and echo it back inside the turnHeader rows.
-      const sentCommandId = yield* Ref.make<string | undefined>(undefined);
-      const driver = yield* ZCodeReplay.makeReplayDriver(transcript, {
-        onOutbound: (actual) => {
-          const frame = actual as {
-            method?: string;
-            params?: { type?: string; commandId?: string };
-          };
-          return frame.method === "v4/command" && frame.params?.type === "sendText"
-            ? Ref.set(sentCommandId, frame.params.commandId)
-            : Effect.void;
-        },
-        beforeEmitInbound: (entry) =>
-          Ref.get(sentCommandId).pipe(
-            Effect.andThen((commandId) =>
-              Effect.sync(() => {
-                const params = (
-                  entry.frame as {
-                    params?: {
-                      frame?: { payload?: { deltas?: Array<{ row?: Record<string, unknown> }> } };
-                    };
-                  }
-                ).params?.frame?.payload;
-                for (const delta of params?.deltas ?? []) {
-                  if (delta.row?.sourceCommandId === "<sendText-commandId>") {
-                    delta.row.sourceCommandId = commandId;
-                  }
-                }
-              }),
-            ),
-          ),
-      });
-      const openClient = (_input: ZcodeAppServerSpawnInput) =>
-        Layer.build(ZCodeReplay.layerReplayWithDriver(driver)).pipe(
-          Effect.map((ctx) => Context.get(ctx, ZCodeClient.ZCodeAppServerClient)),
-          Effect.mapError(
-            (cause) => new ZcodeAppServerSpawnOpenError({ command: "replay", cause }),
-          ),
-        );
-
-      const adapter = yield* makeZcodeAdapterV2({
-        instanceId: "zcode-test" as never,
-        settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
-        environment,
-        openClient,
-      });
-      const runtime = yield* adapter
-        .openSession({
-          threadId: "thread-1" as never,
-          providerSessionId: "ps1" as never,
-          modelSelection: {
-            model: `${PROVIDER_ID}/${MODEL_ID}`,
-            options: [{ id: "reasoningEffort", value: "low" }],
-          } as never,
-          runtimePolicy: {
-            runtimeMode: "approval-required",
-            interactionMode: "default",
-            cwd: "/tmp/ws",
-          } as never,
-        })
-        .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
-      const providerThread = yield* runtime.ensureThread({
-        threadId: "thread-1" as never,
-        modelSelection: {
-          model: `${PROVIDER_ID}/${MODEL_ID}`,
-          options: [{ id: "reasoningEffort", value: "low" }],
-        } as never,
-        runtimePolicy: {
-          runtimeMode: "approval-required",
-          interactionMode: "default",
-          cwd: "/tmp/ws",
-        } as never,
+      const { driver, runtime, providerThread } = yield* openReplaySession({
+        transcript,
+        providerSessionId: "ps1",
+        environment: homes.account,
+        substituteCommandIds: true,
       });
       const seenEventTypes = yield* Ref.make<Array<string>>([]);
       // The terminal event is the drain milestone: the transcript's last
@@ -895,32 +1173,7 @@ it.layer(
           if (event.type === "turn.terminal") yield* Deferred.succeed(turnTerminal, undefined);
         }),
       ).pipe(Effect.forkScoped);
-      yield* runtime.startTurn({
-        appThread: {} as never,
-        threadId: "thread-1" as never,
-        runId: "run-1" as never,
-        runOrdinal: 1,
-        providerTurnOrdinal: 1,
-        attemptId: "attempt-1" as never,
-        rootNodeId: "node-1" as never,
-        providerThread,
-        message: {
-          messageId: "msg-1" as never,
-          text: "ping",
-          attachments: [],
-          createdBy: null,
-          creationSource: "web",
-        } as never,
-        modelSelection: {
-          model: `${PROVIDER_ID}/${MODEL_ID}`,
-          options: [{ id: "reasoningEffort", value: "low" }],
-        } as never,
-        runtimePolicy: {
-          runtimeMode: "approval-required",
-          interactionMode: "default",
-          cwd: "/tmp/ws",
-        } as never,
-      });
+      yield* startTextTurn(runtime, providerThread, "ping", { appThread: {} });
       // readThreadSnapshot awaits the conversation's first-snapshot barrier;
       // the headers round-trip and the final deltas follow it.
       yield* runtime.readThreadSnapshot({ providerThread });
@@ -943,41 +1196,11 @@ it.layer(
       // idle unloader is still working: unsubscribe/sessionClose then go
       // unanswered. unloadThread must bound those requests rather than
       // stall the caller's unload budget (the live `10s` TimeoutError).
-      const fileSystem = yield* FileSystem.FileSystem;
-      const zcodeHome = yield* fileSystem.makeTempDirectory();
-      yield* fileSystem.makeDirectory(`${zcodeHome}/v2/runtime/provider/bundled`, {
-        recursive: true,
+      const homes = yield* ReplayZcodeHomes;
+      const overlay = yield* buildZcodeAccountOverlay({
+        environment: homes.account,
+        revision: "t3-psU",
       });
-      yield* fileSystem.writeFileString(
-        `${zcodeHome}/v2/runtime/provider/bundled/zcode-builtin.json`,
-        JSON.stringify({
-          schemaVersion: 1,
-          revision: 7,
-          config: {
-            providerConfigRules: {
-              providerRules: [
-                {
-                  providerId: PROVIDER_ID,
-                  providerName: "ZAI",
-                  config: {
-                    access: {
-                      type: "zhipu-account",
-                      accountType: "zai",
-                      mode: "individual-coding-plan",
-                    },
-                    builtinModelIds: [MODEL_ID],
-                  },
-                },
-              ],
-            },
-          },
-        }),
-      );
-      yield* fileSystem.writeFileString(`${zcodeHome}/v2/credentials.json`, "{}");
-      yield* fileSystem.writeFileString(`${zcodeHome}/v2/provider_config.json`, "{}");
-      yield* fileSystem.writeFileString(`${zcodeHome}/v2/setting.json`, "{}");
-      const environment: NodeJS.ProcessEnv = { ZCODE_HOME: zcodeHome };
-      const overlay = yield* buildZcodeAccountOverlay({ environment, revision: "t3-psU" });
       if (overlay === undefined) return yield* Effect.die("overlay unresolved");
 
       const transcript = {
@@ -986,21 +1209,7 @@ it.layer(
         version: "1",
         scenario: "unload during app-server teardown",
         entries: [
-          {
-            type: "emit_inbound",
-            frame: {
-              method: "startup/storageState",
-              params: {
-                schemaVersion: 1,
-                attemptId: "a1",
-                sequence: 1,
-                databaseId: "db",
-                databaseKind: "session",
-                phase: "ready",
-                elapsedMs: 1,
-              },
-            },
-          },
+          storageStateEntry(),
           {
             type: "expect_outbound",
             frame: { id: 1, method: "provider/updateAccountConfig", params: overlay },
@@ -1021,70 +1230,11 @@ it.layer(
             },
           },
           { type: "emit_inbound", frame: { id: 2, result: { refreshed: true } } },
-          {
-            type: "expect_outbound",
-            frame: {
-              id: 3,
-              method: "v4/command",
-              params: {
-                commandId: "<ignored>",
-                clientId: "t3-psU",
-                sessionId: null,
-                issuedAt: "<ignored>",
-                type: "createSession",
-                payload: {
-                  workspaceId: "/tmp/ws",
-                  config: {
-                    mode: "build",
-                    planEnabled: false,
-                    provider: PROVIDER_ID,
-                    model: MODEL_ID,
-                    thought: "low",
-                    modelSelection: {
-                      providerId: PROVIDER_ID,
-                      modelId: MODEL_ID,
-                      options: { reasoningLevel: "low" },
-                    },
-                  },
-                },
-              },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: {
-              id: 3,
-              result: {
-                commandId: "c3",
-                status: "accepted",
-                revisionAtDecision: 1,
-                result: { type: "createSession", sessionId: "s1" },
-              },
-            },
-          },
-          {
-            type: "expect_outbound",
-            frame: {
-              id: 4,
-              method: "v4/conversation/subscribe",
-              params: {
-                topic: "conversation/s1",
-                connectionId: "t3-psU",
-                clientMode: "desktop-continuous",
-              },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: {
-              id: 4,
-              result: { ack: { subscriptionId: "sub1", mode: "snapshot", logEpoch: "e1" } },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: wireFrame(1, { kind: "snapshot", snapshot: snapshotFrame }, "initial"),
-          },
+          createSessionEntry({ id: 3, clientTag: "t3-psU" }),
+          createSessionResult(3, "s1", 1),
+          subscribeEntry(4, "t3-psU", "conversation/s1"),
+          subscribeAck(4, "sub1", "e1"),
+          initialSnapshotEntry(1, snapshotFrame),
           // The release requests go out but the process is already draining;
           // neither ever gets a response.
           {
@@ -1106,47 +1256,12 @@ it.layer(
         ],
       } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
 
-      const driver = yield* ZCodeReplay.makeReplayDriver(transcript);
-      const openClient = (_input: ZcodeAppServerSpawnInput) =>
-        Layer.build(ZCodeReplay.layerReplayWithDriver(driver)).pipe(
-          Effect.map((ctx) => Context.get(ctx, ZCodeClient.ZCodeAppServerClient)),
-          Effect.mapError(
-            (cause) => new ZcodeAppServerSpawnOpenError({ command: "replay", cause }),
-          ),
-        );
-
-      const adapter = yield* makeZcodeAdapterV2({
-        instanceId: "zcode-test" as never,
-        settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
-        environment,
-        openClient,
-      });
-      const runtime = yield* adapter
-        .openSession({
-          threadId: "thread-u" as never,
-          providerSessionId: "psU" as never,
-          modelSelection: {
-            model: `${PROVIDER_ID}/${MODEL_ID}`,
-            options: [{ id: "reasoningEffort", value: "low" }],
-          } as never,
-          runtimePolicy: {
-            runtimeMode: "approval-required",
-            interactionMode: "default",
-            cwd: "/tmp/ws",
-          } as never,
-        })
-        .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
-      const providerThread = yield* runtime.ensureThread({
-        threadId: "thread-u" as never,
-        modelSelection: {
-          model: `${PROVIDER_ID}/${MODEL_ID}`,
-          options: [{ id: "reasoningEffort", value: "low" }],
-        } as never,
-        runtimePolicy: {
-          runtimeMode: "approval-required",
-          interactionMode: "default",
-          cwd: "/tmp/ws",
-        } as never,
+      const { driver, runtime, providerThread } = yield* openReplaySession({
+        transcript,
+        providerSessionId: "psU",
+        environment: homes.account,
+        open: { threadId: "thread-u" },
+        ensure: { threadId: "thread-u" },
       });
 
       const unloadThread = runtime.unloadThread;
@@ -1175,640 +1290,338 @@ it.layer(
     }),
   );
 
-  it.effect("drains an in-flight unload before the session scope tears down", () =>
-    Effect.gen(function* () {
-      // Teardown ordering: the drain finalizer (registered after openClient)
-      // runs while the transport is still live, so a release in flight when
-      // the scope closes gets real responses — no dead requests, no stall.
-      // Releases arriving after `draining` skip the wire entirely.
-      const fileSystem = yield* FileSystem.FileSystem;
-      const zcodeHome = yield* fileSystem.makeTempDirectory();
-      const environment: NodeJS.ProcessEnv = { ZCODE_HOME: zcodeHome };
-
-      const transcript = {
-        provider: "zcode",
-        protocol: "zcode.app-server-v4",
-        version: "1",
-        scenario: "unload drained across session-scope close",
-        entries: [
-          {
-            type: "emit_inbound",
-            frame: {
-              method: "startup/storageState",
-              params: {
-                schemaVersion: 1,
-                attemptId: "a1",
-                sequence: 1,
-                databaseId: "db",
-                databaseKind: "session",
-                phase: "ready",
-                elapsedMs: 1,
-              },
-            },
-          },
-          {
-            type: "expect_outbound",
-            frame: {
-              id: 1,
-              method: "v4/command",
-              params: {
-                commandId: "<ignored>",
-                clientId: "t3-psD",
-                sessionId: null,
-                issuedAt: "<ignored>",
-                type: "createSession",
-                payload: {
-                  workspaceId: "/tmp/ws",
-                  config: {
-                    mode: "build",
-                    planEnabled: false,
-                    provider: PROVIDER_ID,
-                    model: MODEL_ID,
-                    thought: "low",
-                    modelSelection: {
-                      providerId: PROVIDER_ID,
-                      modelId: MODEL_ID,
-                      options: { reasoningLevel: "low" },
-                    },
-                  },
-                },
-              },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: {
-              id: 1,
-              result: {
-                commandId: "c1",
-                status: "accepted",
-                revisionAtDecision: 1,
-                result: { type: "createSession", sessionId: "s1" },
-              },
-            },
-          },
-          {
-            type: "expect_outbound",
-            frame: {
-              id: 2,
-              method: "v4/conversation/subscribe",
-              params: {
-                topic: "conversation/s1",
-                connectionId: "t3-psD",
-                clientMode: "desktop-continuous",
-              },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: {
-              id: 2,
-              result: { ack: { subscriptionId: "sub1", mode: "snapshot", logEpoch: "e1" } },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: wireFrame(1, { kind: "snapshot", snapshot: snapshotFrame }, "initial"),
-          },
-          {
-            type: "expect_outbound",
-            frame: {
-              id: 3,
-              method: "v4/command",
-              params: {
-                commandId: "<ignored>",
-                clientId: "t3-psD",
-                sessionId: null,
-                issuedAt: "<ignored>",
-                type: "createSession",
-                payload: {
-                  workspaceId: "/tmp/ws",
-                  config: {
-                    mode: "build",
-                    planEnabled: false,
-                    provider: PROVIDER_ID,
-                    model: MODEL_ID,
-                    thought: "low",
-                    modelSelection: {
-                      providerId: PROVIDER_ID,
-                      modelId: MODEL_ID,
-                      options: { reasoningLevel: "low" },
-                    },
-                  },
-                },
-              },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: {
-              id: 3,
-              result: {
-                commandId: "c3",
-                status: "accepted",
-                revisionAtDecision: 2,
-                result: { type: "createSession", sessionId: "s2" },
-              },
-            },
-          },
-          {
-            type: "expect_outbound",
-            frame: {
-              id: 4,
-              method: "v4/conversation/subscribe",
-              params: {
-                topic: "conversation/s2",
-                connectionId: "t3-psD",
-                clientMode: "desktop-continuous",
-              },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: {
-              id: 4,
-              result: { ack: { subscriptionId: "sub2", mode: "snapshot", logEpoch: "e2" } },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: wireFrame(
-              1,
+  it.effect(
+    "drains in-flight requests across session-scope teardown and fails post-drain ops fast",
+    () =>
+      Effect.gen(function* () {
+        const homes = yield* ReplayZcodeHomes;
+        // One drain latch, three legs. Release leg: an unload in flight when
+        // the scope closes finishes on the still-live transport, while releases
+        // arriving after `draining` skip the wire entirely.
+        {
+          const transcript = {
+            provider: "zcode",
+            protocol: "zcode.app-server-v4",
+            version: "1",
+            scenario: "unload drained across session-scope close",
+            entries: [
+              storageStateEntry(),
+              createSessionEntry({ id: 1, clientTag: "t3-psD" }),
+              createSessionResult(1, "s1", 1),
+              subscribeEntry(2, "t3-psD", "conversation/s1"),
+              subscribeAck(2, "sub1", "e1"),
+              initialSnapshotEntry(1, snapshotFrame),
+              createSessionEntry({ id: 3, clientTag: "t3-psD" }),
+              createSessionResult(3, "s2", 2),
+              subscribeEntry(4, "t3-psD", "conversation/s2"),
+              subscribeAck(4, "sub2", "e2"),
+              initialSnapshotEntry(
+                1,
+                { ...snapshotFrame, sessionId: "s2", logEpoch: "e2" },
+                "conversation/s2",
+                "sub2",
+              ),
               {
-                kind: "snapshot",
-                snapshot: { ...snapshotFrame, sessionId: "s2", logEpoch: "e2" },
-              },
-              "initial",
-              "conversation/s2",
-              "sub2",
-            ),
-          },
-          {
-            type: "expect_outbound",
-            frame: {
-              id: 5,
-              method: "v4/conversation/unsubscribe",
-              params: {
-                topic: "conversation/s1",
-                subscriptionId: "sub1",
-                connectionId: "t3-psD",
-              },
-            },
-          },
-          {
-            type: "emit_inbound",
-            label: "unsubscribe-response",
-            frame: { id: 5, result: {} },
-          },
-          {
-            type: "expect_outbound",
-            frame: { id: 6, method: "session/close", params: { sessionId: "s1" } },
-          },
-          { type: "emit_inbound", frame: { id: 6, result: { closed: true } } },
-        ],
-      } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
-
-      const unsubscribeResponseGate = yield* Deferred.make<void>();
-      const driver = yield* ZCodeReplay.makeReplayDriver(transcript, {
-        beforeEmitInbound: (entry) =>
-          entry.label === "unsubscribe-response"
-            ? Deferred.await(unsubscribeResponseGate)
-            : Effect.void,
-      });
-      const openClient = (_input: ZcodeAppServerSpawnInput) =>
-        Layer.build(ZCodeReplay.layerReplayWithDriver(driver)).pipe(
-          Effect.map((ctx) => Context.get(ctx, ZCodeClient.ZCodeAppServerClient)),
-          Effect.mapError(
-            (cause) => new ZcodeAppServerSpawnOpenError({ command: "replay", cause }),
-          ),
-        );
-
-      const adapter = yield* makeZcodeAdapterV2({
-        instanceId: "zcode-test" as never,
-        settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
-        environment,
-        openClient,
-      });
-      const sessionScope = yield* Scope.make();
-      const runtimePolicy = {
-        runtimeMode: "approval-required",
-        interactionMode: "default",
-        cwd: "/tmp/ws",
-      } as never;
-      const runtime = yield* adapter
-        .openSession({
-          threadId: "thread-d1" as never,
-          providerSessionId: "psD" as never,
-          modelSelection: {
-            model: `${PROVIDER_ID}/${MODEL_ID}`,
-            options: [{ id: "reasoningEffort", value: "low" }],
-          } as never,
-          runtimePolicy,
-        })
-        .pipe(Effect.provideService(Scope.Scope, sessionScope));
-      const providerThread1 = yield* runtime.ensureThread({
-        threadId: "thread-d1" as never,
-        modelSelection: {
-          model: `${PROVIDER_ID}/${MODEL_ID}`,
-          options: [{ id: "reasoningEffort", value: "low" }],
-        } as never,
-        runtimePolicy,
-      });
-      const providerThread2 = yield* runtime.ensureThread({
-        threadId: "thread-d2" as never,
-        modelSelection: {
-          model: `${PROVIDER_ID}/${MODEL_ID}`,
-          options: [{ id: "reasoningEffort", value: "low" }],
-        } as never,
-        runtimePolicy,
-      });
-
-      const unloadThread = runtime.unloadThread;
-      if (unloadThread === undefined) return yield* Effect.die("unloadThread unsupported");
-      // Cursor index of the gated emit: the s1 unsubscribe went out and its
-      // response is held back.
-      const gatedCursor = transcript.entries.length - 3;
-
-      const unloadFiber = yield* unloadThread({ providerThread: providerThread1 }).pipe(
-        Effect.forkScoped,
-      );
-      for (let i = 0; i < 10; i += 1) yield* Effect.yieldNow;
-      let st = yield* Ref.get(driver.state);
-      assert.isNull(st.failure, JSON.stringify(st.failure));
-      assert.equal(st.cursor, gatedCursor);
-      assert.isUndefined(unloadFiber.pollUnsafe(), "s1 unload should still be in flight");
-
-      // Teardown starts mid-release: the drain latch holds the scope close.
-      const closeFiber = yield* Scope.close(sessionScope, Exit.void).pipe(Effect.forkScoped);
-      for (let i = 0; i < 10; i += 1) yield* Effect.yieldNow;
-      assert.isUndefined(closeFiber.pollUnsafe(), "scope close should wait on the drain");
-
-      // A release arriving after `draining` evicts locally but never hits
-      // the wire — anything queued here would fail the next expect_outbound.
-      const unload2Fiber = yield* unloadThread({ providerThread: providerThread2 }).pipe(
-        Effect.forkScoped,
-      );
-      for (let i = 0; i < 10; i += 1) yield* Effect.yieldNow;
-      st = yield* Ref.get(driver.state);
-      assert.isNull(st.failure, JSON.stringify(st.failure));
-      assert.equal(st.cursor, gatedCursor);
-      const unload2Exit = unload2Fiber.pollUnsafe();
-      assert.isTrue(
-        unload2Exit !== undefined && Exit.isSuccess(unload2Exit),
-        "post-teardown unloadThread should return without touching the wire",
-      );
-      assert.isUndefined(unloadFiber.pollUnsafe(), "s1 unload should still be gated");
-      assert.isUndefined(closeFiber.pollUnsafe(), "scope close should still be draining");
-
-      // The gated response lands on the still-live transport; s1's release
-      // finishes, the drain resolves, and the close completes behind it.
-      yield* Deferred.succeed(unsubscribeResponseGate, undefined);
-      yield* Fiber.join(closeFiber);
-      yield* Fiber.join(unloadFiber);
-      st = yield* Ref.get(driver.state);
-      assert.isNull(st.failure, JSON.stringify(st.failure));
-      assert.equal(st.cursor, transcript.entries.length);
-    }),
-  );
-
-  it.effect("drains an in-flight createSession and fails post-teardown load ops fast", () =>
-    Effect.gen(function* () {
-      // Load side of the same latch: a request in flight when the scope
-      // closes finishes on the still-live transport, while load ops
-      // starting after `draining` fail locally instead of riding a dying
-      // process out to the request timeout.
-      const fileSystem = yield* FileSystem.FileSystem;
-      const zcodeHome = yield* fileSystem.makeTempDirectory();
-      const environment: NodeJS.ProcessEnv = { ZCODE_HOME: zcodeHome };
-
-      const transcript = {
-        provider: "zcode",
-        protocol: "zcode.app-server-v4",
-        version: "1",
-        scenario: "createSession drained across session-scope close",
-        entries: [
-          {
-            type: "emit_inbound",
-            frame: {
-              method: "startup/storageState",
-              params: {
-                schemaVersion: 1,
-                attemptId: "a1",
-                sequence: 1,
-                databaseId: "db",
-                databaseKind: "session",
-                phase: "ready",
-                elapsedMs: 1,
-              },
-            },
-          },
-          {
-            type: "expect_outbound",
-            frame: {
-              id: 1,
-              method: "v4/command",
-              params: {
-                commandId: "<ignored>",
-                clientId: "t3-psC",
-                sessionId: null,
-                issuedAt: "<ignored>",
-                type: "createSession",
-                payload: {
-                  workspaceId: "/tmp/ws",
-                  config: {
-                    mode: "build",
-                    planEnabled: false,
-                    provider: PROVIDER_ID,
-                    model: MODEL_ID,
-                    thought: "low",
-                    modelSelection: {
-                      providerId: PROVIDER_ID,
-                      modelId: MODEL_ID,
-                      options: { reasoningLevel: "low" },
-                    },
+                type: "expect_outbound",
+                frame: {
+                  id: 5,
+                  method: "v4/conversation/unsubscribe",
+                  params: {
+                    topic: "conversation/s1",
+                    subscriptionId: "sub1",
+                    connectionId: "t3-psD",
                   },
                 },
               },
-            },
-          },
-          {
-            type: "emit_inbound",
-            label: "createSession-response",
-            frame: {
-              id: 1,
-              result: {
-                commandId: "c1",
-                status: "accepted",
-                revisionAtDecision: 1,
-                result: { type: "createSession", sessionId: "s1" },
+              {
+                type: "emit_inbound",
+                label: "unsubscribe-response",
+                frame: { id: 5, result: {} },
               },
-            },
-          },
-        ],
-      } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
-
-      const createResponseGate = yield* Deferred.make<void>();
-      const driver = yield* ZCodeReplay.makeReplayDriver(transcript, {
-        beforeEmitInbound: (entry) =>
-          entry.label === "createSession-response"
-            ? Deferred.await(createResponseGate)
-            : Effect.void,
-      });
-      const openClient = (_input: ZcodeAppServerSpawnInput) =>
-        Layer.build(ZCodeReplay.layerReplayWithDriver(driver)).pipe(
-          Effect.map((ctx) => Context.get(ctx, ZCodeClient.ZCodeAppServerClient)),
-          Effect.mapError(
-            (cause) => new ZcodeAppServerSpawnOpenError({ command: "replay", cause }),
-          ),
-        );
-
-      const adapter = yield* makeZcodeAdapterV2({
-        instanceId: "zcode-test" as never,
-        settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
-        environment,
-        openClient,
-      });
-      const sessionScope = yield* Scope.make();
-      const runtimePolicy = {
-        runtimeMode: "approval-required",
-        interactionMode: "default",
-        cwd: "/tmp/ws",
-      } as never;
-      const runtime = yield* adapter
-        .openSession({
-          threadId: "thread-c1" as never,
-          providerSessionId: "psC" as never,
-          modelSelection: {
-            model: `${PROVIDER_ID}/${MODEL_ID}`,
-            options: [{ id: "reasoningEffort", value: "low" }],
-          } as never,
-          runtimePolicy,
-        })
-        .pipe(Effect.provideService(Scope.Scope, sessionScope));
-
-      const ensureFiber = yield* runtime
-        .ensureThread({
-          threadId: "thread-c1" as never,
-          modelSelection: {
-            model: `${PROVIDER_ID}/${MODEL_ID}`,
-            options: [{ id: "reasoningEffort", value: "low" }],
-          } as never,
-          runtimePolicy,
-        })
-        .pipe(Effect.forkScoped);
-      // The createSession went out; its response is held at the gate.
-      for (let i = 0; i < 10; i += 1) yield* Effect.yieldNow;
-      let st = yield* Ref.get(driver.state);
-      assert.isNull(st.failure, JSON.stringify(st.failure));
-      assert.equal(st.cursor, transcript.entries.length - 1);
-      assert.isUndefined(ensureFiber.pollUnsafe(), "createSession should be gated");
-
-      // Teardown starts mid-createSession: the drain latch holds the close.
-      const closeFiber = yield* Scope.close(sessionScope, Exit.void).pipe(Effect.forkScoped);
-      for (let i = 0; i < 10; i += 1) yield* Effect.yieldNow;
-      assert.isUndefined(closeFiber.pollUnsafe(), "scope close should wait on the drain");
-
-      // A load op arriving after `draining` fails fast — it can never
-      // "skip" like a release — and never reaches the wire.
-      const lateExit = yield* Effect.exit(
-        runtime.ensureThread({
-          threadId: "thread-c2" as never,
-          modelSelection: {
-            model: `${PROVIDER_ID}/${MODEL_ID}`,
-            options: [{ id: "reasoningEffort", value: "low" }],
-          } as never,
-          runtimePolicy,
-        }),
-      );
-      assert.isTrue(Exit.isFailure(lateExit), "post-teardown ensureThread should fail fast");
-      if (Exit.isFailure(lateExit)) {
-        const failure = Cause.findErrorOption(lateExit.cause);
-        assert.isTrue(
-          Option.isSome(failure) && failure.value._tag === "ProviderAdapterEnsureThreadError",
-          `expected ProviderAdapterEnsureThreadError, got ${JSON.stringify(lateExit.cause)}`,
-        );
-      }
-      st = yield* Ref.get(driver.state);
-      assert.isNull(st.failure, JSON.stringify(st.failure));
-      assert.equal(st.cursor, transcript.entries.length - 1);
-
-      // The gated response lands on the still-live transport and the drain
-      // resolves; the follow-up subscribe is a fresh post-drain entry, so
-      // ensureThread still fails cleanly instead of hanging.
-      yield* Deferred.succeed(createResponseGate, undefined);
-      const ensureExit = yield* Fiber.await(ensureFiber);
-      assert.isTrue(
-        Exit.isFailure(ensureExit),
-        "ensureThread should fail at its post-drain subscribe",
-      );
-      yield* Fiber.join(closeFiber);
-      st = yield* Ref.get(driver.state);
-      assert.isNull(st.failure, JSON.stringify(st.failure));
-      assert.equal(st.cursor, transcript.entries.length);
-    }),
-  );
-
-  it.effect("drains an in-flight subscribe and fails its firstSnapshot wait", () =>
-    Effect.gen(function* () {
-      // A conversation registered before its subscribe ACK lands is inside
-      // the latch; the drain holds the close for the in-flight request but
-      // fails the conversation's firstSnapshot deferred, so the read that
-      // follows cannot wait out its 10s on a dying session.
-      const fileSystem = yield* FileSystem.FileSystem;
-      const zcodeHome = yield* fileSystem.makeTempDirectory();
-      const environment: NodeJS.ProcessEnv = { ZCODE_HOME: zcodeHome };
-
-      const transcript = {
-        provider: "zcode",
-        protocol: "zcode.app-server-v4",
-        version: "1",
-        scenario: "subscribe drained across session-scope close",
-        entries: [
-          {
-            type: "emit_inbound",
-            frame: {
-              method: "startup/storageState",
-              params: {
-                schemaVersion: 1,
-                attemptId: "a1",
-                sequence: 1,
-                databaseId: "db",
-                databaseKind: "session",
-                phase: "ready",
-                elapsedMs: 1,
+              {
+                type: "expect_outbound",
+                frame: { id: 6, method: "session/close", params: { sessionId: "s1" } },
               },
-            },
-          },
-          {
-            type: "expect_outbound",
-            frame: {
-              id: 1,
-              method: "v4/conversation/subscribe",
-              params: {
-                topic: "conversation/s1",
-                connectionId: "t3-psS",
-                clientMode: "desktop-continuous",
+              { type: "emit_inbound", frame: { id: 6, result: { closed: true } } },
+            ],
+          } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
+
+          const unsubscribeResponseGate = yield* Deferred.make<void>();
+          const {
+            driver,
+            runtime,
+            scope: sessionScope,
+            providerThread: providerThread1,
+          } = yield* openReplaySession({
+            transcript,
+            providerSessionId: "psD",
+            environment: homes.bare,
+            gate: (entry) =>
+              entry.label === "unsubscribe-response"
+                ? Deferred.await(unsubscribeResponseGate)
+                : Effect.void,
+            open: { threadId: "thread-d1" },
+            ensure: { threadId: "thread-d1" },
+          });
+          const providerThread2 = yield* runtime.ensureThread({
+            ...sessionOpenInput,
+            threadId: "thread-d2" as never,
+          } as never);
+
+          const unloadThread = runtime.unloadThread;
+          if (unloadThread === undefined) return yield* Effect.die("unloadThread unsupported");
+          // Cursor index of the gated emit: the s1 unsubscribe went out and its
+          // response is held back.
+          const gatedCursor = transcript.entries.length - 3;
+
+          const unloadFiber = yield* unloadThread({ providerThread: providerThread1 }).pipe(
+            Effect.forkScoped,
+          );
+          for (let i = 0; i < 10; i += 1) yield* Effect.yieldNow;
+          let st = yield* Ref.get(driver.state);
+          assert.isNull(st.failure, JSON.stringify(st.failure));
+          assert.equal(st.cursor, gatedCursor);
+          assert.isUndefined(unloadFiber.pollUnsafe(), "s1 unload should still be in flight");
+
+          // Teardown starts mid-release: the drain latch holds the scope close.
+          const closeFiber = yield* Scope.close(sessionScope, Exit.void).pipe(Effect.forkScoped);
+          for (let i = 0; i < 10; i += 1) yield* Effect.yieldNow;
+          assert.isUndefined(closeFiber.pollUnsafe(), "scope close should wait on the drain");
+
+          // A release arriving after `draining` evicts locally but never hits
+          // the wire — anything queued here would fail the next expect_outbound.
+          const unload2Fiber = yield* unloadThread({ providerThread: providerThread2 }).pipe(
+            Effect.forkScoped,
+          );
+          for (let i = 0; i < 10; i += 1) yield* Effect.yieldNow;
+          st = yield* Ref.get(driver.state);
+          assert.isNull(st.failure, JSON.stringify(st.failure));
+          assert.equal(st.cursor, gatedCursor);
+          const unload2Exit = unload2Fiber.pollUnsafe();
+          assert.isTrue(
+            unload2Exit !== undefined && Exit.isSuccess(unload2Exit),
+            "post-teardown unloadThread should return without touching the wire",
+          );
+          assert.isUndefined(unloadFiber.pollUnsafe(), "s1 unload should still be gated");
+          assert.isUndefined(closeFiber.pollUnsafe(), "scope close should still be draining");
+
+          // The gated response lands on the still-live transport; s1's release
+          // finishes, the drain resolves, and the close completes behind it.
+          yield* Deferred.succeed(unsubscribeResponseGate, undefined);
+          yield* Fiber.join(closeFiber);
+          yield* Fiber.join(unloadFiber);
+          st = yield* Ref.get(driver.state);
+          assert.isNull(st.failure, JSON.stringify(st.failure));
+          assert.equal(st.cursor, transcript.entries.length);
+        }
+        // Load leg: a createSession in flight when the scope closes finishes on
+        // the still-live transport, while load ops starting after `draining`
+        // fail locally instead of riding a dying process out to the timeout.
+        {
+          const transcript = {
+            provider: "zcode",
+            protocol: "zcode.app-server-v4",
+            version: "1",
+            scenario: "createSession drained across session-scope close",
+            entries: [
+              storageStateEntry(),
+              createSessionEntry({ id: 1, clientTag: "t3-psC" }),
+              {
+                type: "emit_inbound",
+                label: "createSession-response",
+                frame: {
+                  id: 1,
+                  result: {
+                    commandId: "c1",
+                    status: "accepted",
+                    revisionAtDecision: 1,
+                    result: { type: "createSession", sessionId: "s1" },
+                  },
+                },
               },
-            },
-          },
-          {
-            type: "emit_inbound",
-            label: "subscribe-ack",
-            frame: {
-              id: 1,
-              result: { ack: { subscriptionId: "sub1", mode: "snapshot", logEpoch: "e1" } },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: wireFrame(1, { kind: "snapshot", snapshot: snapshotFrame }, "initial"),
-          },
-        ],
-      } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
+            ],
+          } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
 
-      const subscribeAckGate = yield* Deferred.make<void>();
-      const driver = yield* ZCodeReplay.makeReplayDriver(transcript, {
-        beforeEmitInbound: (entry) =>
-          entry.label === "subscribe-ack" ? Deferred.await(subscribeAckGate) : Effect.void,
-      });
-      const openClient = (_input: ZcodeAppServerSpawnInput) =>
-        Layer.build(ZCodeReplay.layerReplayWithDriver(driver)).pipe(
-          Effect.map((ctx) => Context.get(ctx, ZCodeClient.ZCodeAppServerClient)),
-          Effect.mapError(
-            (cause) => new ZcodeAppServerSpawnOpenError({ command: "replay", cause }),
-          ),
-        );
+          const createResponseGate = yield* Deferred.make<void>();
+          const {
+            driver,
+            runtime,
+            scope: sessionScope,
+          } = yield* openReplaySession({
+            transcript,
+            providerSessionId: "psC",
+            environment: homes.bare,
+            gate: (entry) =>
+              entry.label === "createSession-response"
+                ? Deferred.await(createResponseGate)
+                : Effect.void,
+            open: { threadId: "thread-c1" },
+            ensure: false,
+          });
 
-      const adapter = yield* makeZcodeAdapterV2({
-        instanceId: "zcode-test" as never,
-        settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
-        environment,
-        openClient,
-      });
-      const sessionScope = yield* Scope.make();
-      const runtimePolicy = {
-        runtimeMode: "approval-required",
-        interactionMode: "default",
-        cwd: "/tmp/ws",
-      } as never;
-      const runtime = yield* adapter
-        .openSession({
-          threadId: "thread-s0" as never,
-          providerSessionId: "psS" as never,
-          modelSelection: {
-            model: `${PROVIDER_ID}/${MODEL_ID}`,
-            options: [{ id: "reasoningEffort", value: "low" }],
-          } as never,
-          runtimePolicy,
-        })
-        .pipe(Effect.provideService(Scope.Scope, sessionScope));
-      const providerThread = (nativeId: string, appThreadId: string) =>
-        ({
-          id: `pt-${nativeId}` as never,
-          driver: "zcode" as never,
-          providerInstanceId: "zcode-test" as never,
-          providerSessionId: "psS" as never,
-          appThreadId: appThreadId as never,
-          ownerNodeId: null,
-          nativeThreadRef: { driver: "zcode" as never, nativeId, strength: "strong" },
-          nativeConversationHeadRef: null,
-          status: "idle" as const,
-          firstRunOrdinal: null,
-          lastRunOrdinal: null,
-          handoffIds: [],
-          forkedFrom: null,
-          pendingBackgroundTasks: [],
-          contextUsage: null,
-          nativeMetadata: null,
-          goal: null,
-          createdAt: DateTime.makeUnsafe(1735689600000),
-          updatedAt: DateTime.makeUnsafe(1735689600000),
-        }) as OrchestrationV2ProviderThread;
+          const ensureFiber = yield* runtime
+            .ensureThread({
+              ...sessionOpenInput,
+              threadId: "thread-c1" as never,
+            } as never)
+            .pipe(Effect.forkScoped);
+          // The createSession went out; its response is held at the gate.
+          for (let i = 0; i < 10; i += 1) yield* Effect.yieldNow;
+          let st = yield* Ref.get(driver.state);
+          assert.isNull(st.failure, JSON.stringify(st.failure));
+          assert.equal(st.cursor, transcript.entries.length - 1);
+          assert.isUndefined(ensureFiber.pollUnsafe(), "createSession should be gated");
 
-      const snapshotFiber = yield* runtime
-        .readThreadSnapshot({ providerThread: providerThread("s1", "thread-s1") })
-        .pipe(Effect.forkScoped);
-      // The subscribe went out; its ACK is held at the gate.
-      for (let i = 0; i < 10; i += 1) yield* Effect.yieldNow;
-      let st = yield* Ref.get(driver.state);
-      assert.isNull(st.failure, JSON.stringify(st.failure));
-      assert.equal(st.cursor, transcript.entries.length - 2);
-      assert.isUndefined(snapshotFiber.pollUnsafe(), "subscribe should be gated");
+          // Teardown starts mid-createSession: the drain latch holds the close.
+          const closeFiber = yield* Scope.close(sessionScope, Exit.void).pipe(Effect.forkScoped);
+          for (let i = 0; i < 10; i += 1) yield* Effect.yieldNow;
+          assert.isUndefined(closeFiber.pollUnsafe(), "scope close should wait on the drain");
 
-      const closeFiber = yield* Scope.close(sessionScope, Exit.void).pipe(Effect.forkScoped);
-      for (let i = 0; i < 10; i += 1) yield* Effect.yieldNow;
-      assert.isUndefined(closeFiber.pollUnsafe(), "scope close should wait on the drain");
+          // A load op arriving after `draining` fails fast — it can never
+          // "skip" like a release — and never reaches the wire.
+          const lateExit = yield* Effect.exit(
+            runtime.ensureThread({
+              ...sessionOpenInput,
+              threadId: "thread-c2" as never,
+            } as never),
+          );
+          assert.isTrue(Exit.isFailure(lateExit), "post-teardown ensureThread should fail fast");
+          if (Exit.isFailure(lateExit)) {
+            const failure = Cause.findErrorOption(lateExit.cause);
+            assert.isTrue(
+              Option.isSome(failure) && failure.value._tag === "ProviderAdapterEnsureThreadError",
+              `expected ProviderAdapterEnsureThreadError, got ${JSON.stringify(lateExit.cause)}`,
+            );
+          }
+          st = yield* Ref.get(driver.state);
+          assert.isNull(st.failure, JSON.stringify(st.failure));
+          assert.equal(st.cursor, transcript.entries.length - 1);
 
-      // Post-drain reads on another session fail fast and stay off the wire.
-      const lateExit = yield* Effect.exit(
-        runtime.readThreadSnapshot({ providerThread: providerThread("s2", "thread-s2") }),
-      );
-      assert.isTrue(Exit.isFailure(lateExit), "post-teardown readThreadSnapshot should fail fast");
-      st = yield* Ref.get(driver.state);
-      assert.isNull(st.failure, JSON.stringify(st.failure));
-      assert.equal(st.cursor, transcript.entries.length - 2);
+          // The gated response lands on the still-live transport and the drain
+          // resolves; the follow-up subscribe is a fresh post-drain entry, so
+          // ensureThread still fails cleanly instead of hanging.
+          yield* Deferred.succeed(createResponseGate, undefined);
+          const ensureExit = yield* Fiber.await(ensureFiber);
+          assert.isTrue(
+            Exit.isFailure(ensureExit),
+            "ensureThread should fail at its post-drain subscribe",
+          );
+          yield* Fiber.join(closeFiber);
+          st = yield* Ref.get(driver.state);
+          assert.isNull(st.failure, JSON.stringify(st.failure));
+          assert.equal(st.cursor, transcript.entries.length);
+        }
+        // Subscribe leg: a conversation registered before its subscribe ACK lands
+        // is inside the latch; the drain holds the close for the in-flight request
+        // but fails the conversation's firstSnapshot deferred, so the parked read
+        // cannot wait out its 10s on a dying session.
+        {
+          const transcript = {
+            provider: "zcode",
+            protocol: "zcode.app-server-v4",
+            version: "1",
+            scenario: "subscribe drained across session-scope close",
+            entries: [
+              storageStateEntry(),
+              subscribeEntry(1, "t3-psS", "conversation/s1"),
+              {
+                type: "emit_inbound",
+                label: "subscribe-ack",
+                frame: {
+                  id: 1,
+                  result: { ack: { subscriptionId: "sub1", mode: "snapshot", logEpoch: "e1" } },
+                },
+              },
+              initialSnapshotEntry(1, snapshotFrame),
+            ],
+          } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
 
-      // The ACK lands and the subscribe drains; the firstSnapshot deferred
-      // was already failed by the drain, so the parked read fails rather
-      // than returning a snapshot for a dead session.
-      yield* Deferred.succeed(subscribeAckGate, undefined);
-      const snapshotExit = yield* Fiber.await(snapshotFiber);
-      assert.isTrue(
-        Exit.isFailure(snapshotExit),
-        "readThreadSnapshot should fail on the closing session",
-      );
-      if (Exit.isFailure(snapshotExit)) {
-        const failure = Cause.findErrorOption(snapshotExit.cause);
-        assert.isTrue(
-          Option.isSome(failure) && failure.value._tag === "ProviderAdapterReadThreadSnapshotError",
-          `expected ProviderAdapterReadThreadSnapshotError, got ${JSON.stringify(snapshotExit.cause)}`,
-        );
-      }
-      yield* Fiber.join(closeFiber);
-      st = yield* Ref.get(driver.state);
-      assert.isNull(st.failure, JSON.stringify(st.failure));
-      assert.equal(st.cursor, transcript.entries.length);
-    }),
+          const subscribeAckGate = yield* Deferred.make<void>();
+          const {
+            driver,
+            runtime,
+            scope: sessionScope,
+          } = yield* openReplaySession({
+            transcript,
+            providerSessionId: "psS",
+            environment: homes.bare,
+            gate: (entry) =>
+              entry.label === "subscribe-ack" ? Deferred.await(subscribeAckGate) : Effect.void,
+            open: { threadId: "thread-s0" },
+            ensure: false,
+          });
+          const providerThread = (nativeId: string, appThreadId: string) =>
+            ({
+              id: `pt-${nativeId}` as never,
+              driver: "zcode" as never,
+              providerInstanceId: "zcode-test" as never,
+              providerSessionId: "psS" as never,
+              appThreadId: appThreadId as never,
+              ownerNodeId: null,
+              nativeThreadRef: { driver: "zcode" as never, nativeId, strength: "strong" },
+              nativeConversationHeadRef: null,
+              status: "idle" as const,
+              firstRunOrdinal: null,
+              lastRunOrdinal: null,
+              handoffIds: [],
+              forkedFrom: null,
+              pendingBackgroundTasks: [],
+              contextUsage: null,
+              nativeMetadata: null,
+              goal: null,
+              createdAt: DateTime.makeUnsafe(1735689600000),
+              updatedAt: DateTime.makeUnsafe(1735689600000),
+            }) as OrchestrationV2ProviderThread;
+
+          const snapshotFiber = yield* runtime
+            .readThreadSnapshot({ providerThread: providerThread("s1", "thread-s1") })
+            .pipe(Effect.forkScoped);
+          // The subscribe went out; its ACK is held at the gate.
+          for (let i = 0; i < 10; i += 1) yield* Effect.yieldNow;
+          let st = yield* Ref.get(driver.state);
+          assert.isNull(st.failure, JSON.stringify(st.failure));
+          assert.equal(st.cursor, transcript.entries.length - 2);
+          assert.isUndefined(snapshotFiber.pollUnsafe(), "subscribe should be gated");
+
+          const closeFiber = yield* Scope.close(sessionScope, Exit.void).pipe(Effect.forkScoped);
+          for (let i = 0; i < 10; i += 1) yield* Effect.yieldNow;
+          assert.isUndefined(closeFiber.pollUnsafe(), "scope close should wait on the drain");
+
+          // Post-drain reads on another session fail fast and stay off the wire.
+          const lateExit = yield* Effect.exit(
+            runtime.readThreadSnapshot({ providerThread: providerThread("s2", "thread-s2") }),
+          );
+          assert.isTrue(
+            Exit.isFailure(lateExit),
+            "post-teardown readThreadSnapshot should fail fast",
+          );
+          st = yield* Ref.get(driver.state);
+          assert.isNull(st.failure, JSON.stringify(st.failure));
+          assert.equal(st.cursor, transcript.entries.length - 2);
+
+          // The ACK lands and the subscribe drains; the firstSnapshot deferred
+          // was already failed by the drain, so the parked read fails rather
+          // than returning a snapshot for a dead session.
+          yield* Deferred.succeed(subscribeAckGate, undefined);
+          const snapshotExit = yield* Fiber.await(snapshotFiber);
+          assert.isTrue(
+            Exit.isFailure(snapshotExit),
+            "readThreadSnapshot should fail on the closing session",
+          );
+          if (Exit.isFailure(snapshotExit)) {
+            const failure = Cause.findErrorOption(snapshotExit.cause);
+            assert.isTrue(
+              Option.isSome(failure) &&
+                failure.value._tag === "ProviderAdapterReadThreadSnapshotError",
+              `expected ProviderAdapterReadThreadSnapshotError, got ${JSON.stringify(snapshotExit.cause)}`,
+            );
+          }
+          yield* Fiber.join(closeFiber);
+          st = yield* Ref.get(driver.state);
+          assert.isNull(st.failure, JSON.stringify(st.failure));
+          assert.equal(st.cursor, transcript.entries.length);
+        }
+      }),
   );
 
   it.effect("releases a parked firstSnapshot wait when the session scope closes", () =>
@@ -1817,134 +1630,33 @@ it.layer(
       // a snapshot parks readThreadSnapshot on the deferred. The drain
       // finalizer fails every conversation's deferred so the waiter fails
       // with the close — no 10s ride against a dead process.
-      const fileSystem = yield* FileSystem.FileSystem;
-      const zcodeHome = yield* fileSystem.makeTempDirectory();
-      const environment: NodeJS.ProcessEnv = { ZCODE_HOME: zcodeHome };
-
+      const homes = yield* ReplayZcodeHomes;
       const transcript = {
         provider: "zcode",
         protocol: "zcode.app-server-v4",
         version: "1",
         scenario: "firstSnapshot wait released by session-scope close",
         entries: [
-          {
-            type: "emit_inbound",
-            frame: {
-              method: "startup/storageState",
-              params: {
-                schemaVersion: 1,
-                attemptId: "a1",
-                sequence: 1,
-                databaseId: "db",
-                databaseKind: "session",
-                phase: "ready",
-                elapsedMs: 1,
-              },
-            },
-          },
-          {
-            type: "expect_outbound",
-            frame: {
-              id: 1,
-              method: "v4/command",
-              params: {
-                commandId: "<ignored>",
-                clientId: "t3-psW",
-                sessionId: null,
-                issuedAt: "<ignored>",
-                type: "createSession",
-                payload: {
-                  workspaceId: "/tmp/ws",
-                  config: {
-                    mode: "build",
-                    planEnabled: false,
-                    provider: PROVIDER_ID,
-                    model: MODEL_ID,
-                    thought: "low",
-                    modelSelection: {
-                      providerId: PROVIDER_ID,
-                      modelId: MODEL_ID,
-                      options: { reasoningLevel: "low" },
-                    },
-                  },
-                },
-              },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: {
-              id: 1,
-              result: {
-                commandId: "c1",
-                status: "accepted",
-                revisionAtDecision: 1,
-                result: { type: "createSession", sessionId: "s1" },
-              },
-            },
-          },
-          {
-            type: "expect_outbound",
-            frame: {
-              id: 2,
-              method: "v4/conversation/subscribe",
-              params: {
-                topic: "conversation/s1",
-                connectionId: "t3-psW",
-                clientMode: "desktop-continuous",
-              },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: {
-              id: 2,
-              result: { ack: { subscriptionId: "sub1", mode: "snapshot", logEpoch: "e1" } },
-            },
-          },
+          storageStateEntry(),
+          createSessionEntry({ id: 1, clientTag: "t3-psW" }),
+          createSessionResult(1, "s1", 1),
+          subscribeEntry(2, "t3-psW", "conversation/s1"),
+          subscribeAck(2, "sub1", "e1"),
           // No snapshot frame: the firstSnapshot wait stays parked.
         ],
       } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
 
-      const driver = yield* ZCodeReplay.makeReplayDriver(transcript);
-      const openClient = (_input: ZcodeAppServerSpawnInput) =>
-        Layer.build(ZCodeReplay.layerReplayWithDriver(driver)).pipe(
-          Effect.map((ctx) => Context.get(ctx, ZCodeClient.ZCodeAppServerClient)),
-          Effect.mapError(
-            (cause) => new ZcodeAppServerSpawnOpenError({ command: "replay", cause }),
-          ),
-        );
-
-      const adapter = yield* makeZcodeAdapterV2({
-        instanceId: "zcode-test" as never,
-        settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
-        environment,
-        openClient,
-      });
-      const sessionScope = yield* Scope.make();
-      const runtimePolicy = {
-        runtimeMode: "approval-required",
-        interactionMode: "default",
-        cwd: "/tmp/ws",
-      } as never;
-      const runtime = yield* adapter
-        .openSession({
-          threadId: "thread-w1" as never,
-          providerSessionId: "psW" as never,
-          modelSelection: {
-            model: `${PROVIDER_ID}/${MODEL_ID}`,
-            options: [{ id: "reasoningEffort", value: "low" }],
-          } as never,
-          runtimePolicy,
-        })
-        .pipe(Effect.provideService(Scope.Scope, sessionScope));
-      const providerThread = yield* runtime.ensureThread({
-        threadId: "thread-w1" as never,
-        modelSelection: {
-          model: `${PROVIDER_ID}/${MODEL_ID}`,
-          options: [{ id: "reasoningEffort", value: "low" }],
-        } as never,
-        runtimePolicy,
+      const {
+        driver,
+        runtime,
+        scope: sessionScope,
+        providerThread,
+      } = yield* openReplaySession({
+        transcript,
+        providerSessionId: "psW",
+        environment: homes.bare,
+        open: { threadId: "thread-w1" },
+        ensure: { threadId: "thread-w1" },
       });
       let st = yield* Ref.get(driver.state);
       assert.isNull(st.failure, JSON.stringify(st.failure));
@@ -1992,85 +1704,12 @@ it.layer(
         version: "1",
         scenario: "legacy model slug migration",
         entries: [
-          {
-            type: "emit_inbound",
-            frame: {
-              method: "startup/storageState",
-              params: {
-                schemaVersion: 1,
-                attemptId: "a1",
-                sequence: 1,
-                databaseId: "db",
-                databaseKind: "session",
-                phase: "ready",
-                elapsedMs: 1,
-              },
-            },
-          },
-          {
-            type: "expect_outbound",
-            frame: {
-              id: 1,
-              method: "v4/command",
-              params: {
-                commandId: "<ignored>",
-                clientId: "t3-ps3",
-                sessionId: null,
-                issuedAt: "<ignored>",
-                type: "createSession",
-                payload: {
-                  workspaceId: "/tmp/ws",
-                  config: {
-                    mode: "build",
-                    planEnabled: false,
-                    provider: PROVIDER_ID,
-                    model: MODEL_ID,
-                    thought: "low",
-                    modelSelection: {
-                      providerId: PROVIDER_ID,
-                      modelId: MODEL_ID,
-                      options: { reasoningLevel: "low" },
-                    },
-                  },
-                },
-              },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: {
-              id: 1,
-              result: {
-                commandId: "c1",
-                status: "accepted",
-                revisionAtDecision: 0,
-                result: { type: "createSession", sessionId: "s1" },
-              },
-            },
-          },
-          {
-            type: "expect_outbound",
-            frame: {
-              id: 2,
-              method: "v4/conversation/subscribe",
-              params: {
-                topic: "conversation/s1",
-                connectionId: "t3-ps3",
-                clientMode: "desktop-continuous",
-              },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: {
-              id: 2,
-              result: { ack: { subscriptionId: "sub1", mode: "snapshot", logEpoch: "e1" } },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: wireFrame(1, { kind: "snapshot", snapshot: snapshotFrame }, "initial"),
-          },
+          storageStateEntry(),
+          createSessionEntry({ id: 1, clientTag: "t3-ps3" }),
+          createSessionResult(1, "s1", 0),
+          subscribeEntry(2, "t3-ps3", "conversation/s1"),
+          subscribeAck(2, "sub1", "e1"),
+          initialSnapshotEntry(1, snapshotFrame),
           {
             type: "expect_outbound",
             frame: {
@@ -2112,75 +1751,18 @@ it.layer(
         ],
       } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
 
-      const driver = yield* ZCodeReplay.makeReplayDriver(transcript);
-      const openClient = (_input: ZcodeAppServerSpawnInput) =>
-        Layer.build(ZCodeReplay.layerReplayWithDriver(driver)).pipe(
-          Effect.map((ctx) => Context.get(ctx, ZCodeClient.ZCodeAppServerClient)),
-          Effect.mapError(
-            (cause) => new ZcodeAppServerSpawnOpenError({ command: "replay", cause }),
-          ),
-        );
-
-      const adapter = yield* makeZcodeAdapterV2({
-        instanceId: "zcode-test" as never,
-        settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
-        environment: { ZCODE_HOME: "/nonexistent-zcode-home" },
-        openClient,
-      });
-      const runtime = yield* adapter
-        .openSession({
-          threadId: "thread-1" as never,
-          providerSessionId: "ps3" as never,
-          modelSelection: {
-            model: `${PROVIDER_ID}/${MODEL_ID}`,
-            options: [{ id: "reasoningEffort", value: "low" }],
-          } as never,
-          runtimePolicy: {
-            runtimeMode: "approval-required",
-            interactionMode: "default",
-            cwd: "/tmp/ws",
-          } as never,
-        })
-        .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
-      const providerThread = yield* runtime.ensureThread({
-        threadId: "thread-1" as never,
-        modelSelection: {
-          model: `${PROVIDER_ID}/${MODEL_ID}`,
-          options: [{ id: "reasoningEffort", value: "low" }],
-        } as never,
-        runtimePolicy: {
-          runtimeMode: "approval-required",
-          interactionMode: "default",
-          cwd: "/tmp/ws",
-        } as never,
+      const { driver, runtime, providerThread } = yield* openReplaySession({
+        transcript,
+        providerSessionId: "ps3",
       });
       yield* Stream.runDrain(runtime.events).pipe(Effect.forkScoped);
-      yield* runtime.startTurn({
-        appThread: {} as never,
-        threadId: "thread-1" as never,
-        runId: "run-1" as never,
-        runOrdinal: 1,
-        providerTurnOrdinal: 1,
-        attemptId: "attempt-1" as never,
-        rootNodeId: "node-1" as never,
-        providerThread,
-        message: {
-          messageId: "msg-1" as never,
-          text: "ping",
-          attachments: [],
-          createdBy: null,
-          creationSource: "web",
-        } as never,
+      yield* startTextTurn(runtime, providerThread, "ping", {
+        appThread: {},
         // The stale slug the ACP bridge advertised (literal backslash).
         modelSelection: {
           model: "builtin:zai-coding-plan\\GLM-5.3",
           options: [{ id: "reasoningEffort", value: "low" }],
-        } as never,
-        runtimePolicy: {
-          runtimeMode: "approval-required",
-          interactionMode: "default",
-          cwd: "/tmp/ws",
-        } as never,
+        },
       });
       yield* runtime.readThreadSnapshot({ providerThread });
       for (let i = 0; i < 100; i += 1) yield* Effect.yieldNow;
@@ -2203,85 +1785,12 @@ it.layer(
         version: "1",
         scenario: "p3 modes and steer",
         entries: [
-          {
-            type: "emit_inbound",
-            frame: {
-              method: "startup/storageState",
-              params: {
-                schemaVersion: 1,
-                attemptId: "a1",
-                sequence: 1,
-                databaseId: "db",
-                databaseKind: "session",
-                phase: "ready",
-                elapsedMs: 1,
-              },
-            },
-          },
-          {
-            type: "expect_outbound",
-            frame: {
-              id: 1,
-              method: "v4/command",
-              params: {
-                commandId: "<ignored>",
-                clientId: "t3-ps2",
-                sessionId: null,
-                issuedAt: "<ignored>",
-                type: "createSession",
-                payload: {
-                  workspaceId: "/tmp/ws",
-                  config: {
-                    mode: "build",
-                    planEnabled: false,
-                    provider: PROVIDER_ID,
-                    model: MODEL_ID,
-                    thought: "low",
-                    modelSelection: {
-                      providerId: PROVIDER_ID,
-                      modelId: MODEL_ID,
-                      options: { reasoningLevel: "low" },
-                    },
-                  },
-                },
-              },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: {
-              id: 1,
-              result: {
-                commandId: "c1",
-                status: "accepted",
-                revisionAtDecision: 0,
-                result: { type: "createSession", sessionId: "s1" },
-              },
-            },
-          },
-          {
-            type: "expect_outbound",
-            frame: {
-              id: 2,
-              method: "v4/conversation/subscribe",
-              params: {
-                topic: "conversation/s1",
-                connectionId: "t3-ps2",
-                clientMode: "desktop-continuous",
-              },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: {
-              id: 2,
-              result: { ack: { subscriptionId: "sub1", mode: "snapshot", logEpoch: "e1" } },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: wireFrame(1, { kind: "snapshot", snapshot: snapshotFrame }, "initial"),
-          },
+          storageStateEntry(),
+          createSessionEntry({ id: 1, clientTag: "t3-ps2" }),
+          createSessionResult(1, "s1", 0),
+          subscribeEntry(2, "t3-ps2", "conversation/s1"),
+          subscribeAck(2, "sub1", "e1"),
+          initialSnapshotEntry(1, snapshotFrame),
           // runtimePolicy full-access while config.mode is still build →
           // the session-resident switch command precedes the input.
           {
@@ -2361,7 +1870,7 @@ it.layer(
                     origin: "userInput",
                     state: "running",
                     startedAt: 1735689600000,
-                    sourceCommandId: "<sendText-commandId>",
+                    sourceCommandId: SEND_TEXT_COMMAND_ID,
                   },
                 },
               ],
@@ -2408,7 +1917,7 @@ it.layer(
                       autoDrain: true,
                       items: [
                         {
-                          sourceCommandId: "<steer-commandId>",
+                          sourceCommandId: STEER_COMMAND_ID,
                           queueItemId: "q-steer",
                           clientId: "t3-ps2",
                           kind: "sendText",
@@ -2477,141 +1986,20 @@ it.layer(
         ],
       } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
 
-      const sentCommandIds = yield* Ref.make<Array<string | undefined>>([]);
-      const driver = yield* ZCodeReplay.makeReplayDriver(transcript, {
-        onOutbound: (actual) => {
-          const frame = actual as {
-            method?: string;
-            params?: { type?: string; commandId?: string };
-          };
-          return frame.method === "v4/command"
-            ? Ref.update(sentCommandIds, (ids) => [...ids, frame.params?.commandId])
-            : Effect.void;
-        },
-        beforeEmitInbound: (entry) =>
-          Ref.get(sentCommandIds).pipe(
-            Effect.andThen((ids) =>
-              Effect.sync(() => {
-                const [sendTextId, steerId] = [ids[2], ids[3]];
-                const params = (
-                  entry.frame as {
-                    params?: {
-                      frame?: {
-                        payload?: {
-                          deltas?: Array<{
-                            row?: Record<string, unknown>;
-                            patch?: {
-                              queue?: { items?: Array<Record<string, unknown>> };
-                            };
-                          }>;
-                        };
-                      };
-                    };
-                  }
-                ).params?.frame?.payload;
-                for (const delta of params?.deltas ?? []) {
-                  if (delta.row?.sourceCommandId === "<sendText-commandId>") {
-                    delta.row.sourceCommandId = sendTextId;
-                  }
-                  for (const item of delta.patch?.queue?.items ?? []) {
-                    if (item.sourceCommandId === "<steer-commandId>") {
-                      item.sourceCommandId = steerId;
-                    }
-                  }
-                }
-              }),
-            ),
-          ),
+      const { driver, runtime, providerThread } = yield* openReplaySession({
+        transcript,
+        providerSessionId: "ps2",
+        substituteCommandIds: true,
       });
-      const openClient = (_input: ZcodeAppServerSpawnInput) =>
-        Layer.build(ZCodeReplay.layerReplayWithDriver(driver)).pipe(
-          Effect.map((ctx) => Context.get(ctx, ZCodeClient.ZCodeAppServerClient)),
-          Effect.mapError(
-            (cause) => new ZcodeAppServerSpawnOpenError({ command: "replay", cause }),
-          ),
-        );
-
-      const adapter = yield* makeZcodeAdapterV2({
-        instanceId: "zcode-test" as never,
-        settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
-        environment: { ZCODE_HOME: "/nonexistent-zcode-home" },
-        openClient,
-      });
-      const runtime = yield* adapter
-        .openSession({
-          threadId: "thread-1" as never,
-          providerSessionId: "ps2" as never,
-          modelSelection: {
-            model: `${PROVIDER_ID}/${MODEL_ID}`,
-            options: [{ id: "reasoningEffort", value: "low" }],
-          } as never,
-          runtimePolicy: {
-            runtimeMode: "approval-required",
-            interactionMode: "default",
-            cwd: "/tmp/ws",
-          } as never,
-        })
-        .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
-      const providerThread = yield* runtime.ensureThread({
-        threadId: "thread-1" as never,
-        modelSelection: {
-          model: `${PROVIDER_ID}/${MODEL_ID}`,
-          options: [{ id: "reasoningEffort", value: "low" }],
-        } as never,
-        runtimePolicy: {
-          runtimeMode: "approval-required",
-          interactionMode: "default",
-          cwd: "/tmp/ws",
-        } as never,
-      });
-      const events = yield* Queue.unbounded<
-        ProviderAdapter.ProviderAdapterEvent & {
-          providerThread?: OrchestrationV2ProviderThread;
-          providerTurn?: { id: string };
-        }
-      >();
-      yield* Stream.runForEach(runtime.events, (event) => Queue.offer(events, event)).pipe(
-        Effect.forkScoped,
-      );
-      const awaitEvent = Effect.fnUntraced(function* (
-        predicate: (event: {
-          readonly type: string;
-          providerThread?: OrchestrationV2ProviderThread;
-          providerTurn?: { id: string };
-        }) => boolean,
-      ) {
-        for (;;) {
-          const event = yield* Queue.take(events);
-          if (predicate(event)) return event;
-        }
-      });
+      const { awaitEvent } = yield* collectEvents(runtime);
       // Drain the snapshot so session config is known before the turn.
       yield* runtime.readThreadSnapshot({ providerThread });
-      yield* runtime.startTurn({
-        appThread: {} as never,
-        threadId: "thread-1" as never,
-        runId: "run-1" as never,
-        runOrdinal: 1,
-        providerTurnOrdinal: 1,
-        attemptId: "attempt-1" as never,
-        rootNodeId: "node-1" as never,
-        providerThread,
-        message: {
-          messageId: "msg-1" as never,
-          text: "first",
-          attachments: [],
-          createdBy: null,
-          creationSource: "web",
-        } as never,
-        modelSelection: {
-          model: `${PROVIDER_ID}/${MODEL_ID}`,
-          options: [{ id: "reasoningEffort", value: "low" }],
-        } as never,
+      yield* startTextTurn(runtime, providerThread, "first", {
         runtimePolicy: {
           runtimeMode: "full-access",
           interactionMode: "default",
           cwd: "/tmp/ws",
-        } as never,
+        },
       });
       // The adopted running turn is the steer precondition.
       yield* awaitEvent(
@@ -2722,85 +2110,12 @@ it.layer(
           version: "1",
           scenario: "p4 interactions",
           entries: [
-            {
-              type: "emit_inbound",
-              frame: {
-                method: "startup/storageState",
-                params: {
-                  schemaVersion: 1,
-                  attemptId: "a1",
-                  sequence: 1,
-                  databaseId: "db",
-                  databaseKind: "session",
-                  phase: "ready",
-                  elapsedMs: 1,
-                },
-              },
-            },
-            {
-              type: "expect_outbound",
-              frame: {
-                id: 1,
-                method: "v4/command",
-                params: {
-                  commandId: "<ignored>",
-                  clientId: "t3-ps3",
-                  sessionId: null,
-                  issuedAt: "<ignored>",
-                  type: "createSession",
-                  payload: {
-                    workspaceId: "/tmp/ws",
-                    config: {
-                      mode: "build",
-                      planEnabled: false,
-                      provider: PROVIDER_ID,
-                      model: MODEL_ID,
-                      thought: "low",
-                      modelSelection: {
-                        providerId: PROVIDER_ID,
-                        modelId: MODEL_ID,
-                        options: { reasoningLevel: "low" },
-                      },
-                    },
-                  },
-                },
-              },
-            },
-            {
-              type: "emit_inbound",
-              frame: {
-                id: 1,
-                result: {
-                  commandId: "c1",
-                  status: "accepted",
-                  revisionAtDecision: 0,
-                  result: { type: "createSession", sessionId: "s1" },
-                },
-              },
-            },
-            {
-              type: "expect_outbound",
-              frame: {
-                id: 2,
-                method: "v4/conversation/subscribe",
-                params: {
-                  topic: "conversation/s1",
-                  connectionId: "t3-ps3",
-                  clientMode: "desktop-continuous",
-                },
-              },
-            },
-            {
-              type: "emit_inbound",
-              frame: {
-                id: 2,
-                result: { ack: { subscriptionId: "sub1", mode: "snapshot", logEpoch: "e1" } },
-              },
-            },
-            {
-              type: "emit_inbound",
-              frame: wireFrame(1, { kind: "snapshot", snapshot: snapshotFrame }, "initial"),
-            },
+            storageStateEntry(),
+            createSessionEntry({ id: 1, clientTag: "t3-ps3" }),
+            createSessionResult(1, "s1", 0),
+            subscribeEntry(2, "t3-ps3", "conversation/s1"),
+            subscribeAck(2, "sub1", "e1"),
+            initialSnapshotEntry(1, snapshotFrame),
             {
               type: "expect_outbound",
               frame: {
@@ -2857,7 +2172,7 @@ it.layer(
                       origin: "userInput",
                       state: "running",
                       startedAt: 1735689600000,
-                      sourceCommandId: "<sendText-commandId>",
+                      sourceCommandId: SEND_TEXT_COMMAND_ID,
                     },
                   },
                   {
@@ -3028,81 +2343,10 @@ it.layer(
           ],
         } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
 
-        const sentCommandIds = yield* Ref.make<Array<string | undefined>>([]);
-        const driver = yield* ZCodeReplay.makeReplayDriver(transcript, {
-          onOutbound: (actual) => {
-            const frame = actual as {
-              method?: string;
-              params?: { type?: string; commandId?: string };
-            };
-            return frame.method === "v4/command"
-              ? Ref.update(sentCommandIds, (ids) => [...ids, frame.params?.commandId])
-              : Effect.void;
-          },
-          beforeEmitInbound: (entry) =>
-            Ref.get(sentCommandIds).pipe(
-              Effect.andThen((ids) =>
-                Effect.sync(() => {
-                  const params = (
-                    entry.frame as {
-                      params?: {
-                        frame?: {
-                          payload?: {
-                            deltas?: Array<{ row?: Record<string, unknown> }>;
-                          };
-                        };
-                      };
-                    }
-                  ).params?.frame?.payload;
-                  for (const delta of params?.deltas ?? []) {
-                    if (delta.row?.sourceCommandId === "<sendText-commandId>") {
-                      delta.row.sourceCommandId = ids[1];
-                    }
-                  }
-                }),
-              ),
-            ),
-        });
-        const openClient = (_input: ZcodeAppServerSpawnInput) =>
-          Layer.build(ZCodeReplay.layerReplayWithDriver(driver)).pipe(
-            Effect.map((ctx) => Context.get(ctx, ZCodeClient.ZCodeAppServerClient)),
-            Effect.mapError(
-              (cause) => new ZcodeAppServerSpawnOpenError({ command: "replay", cause }),
-            ),
-          );
-
-        const adapter = yield* makeZcodeAdapterV2({
-          instanceId: "zcode-test" as never,
-          settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
-          environment: { ZCODE_HOME: "/nonexistent-zcode-home" },
-          openClient,
-        });
-        const runtime = yield* adapter
-          .openSession({
-            threadId: "thread-1" as never,
-            providerSessionId: "ps3" as never,
-            modelSelection: {
-              model: `${PROVIDER_ID}/${MODEL_ID}`,
-              options: [{ id: "reasoningEffort", value: "low" }],
-            } as never,
-            runtimePolicy: {
-              runtimeMode: "approval-required",
-              interactionMode: "default",
-              cwd: "/tmp/ws",
-            } as never,
-          })
-          .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
-        const providerThread = yield* runtime.ensureThread({
-          threadId: "thread-1" as never,
-          modelSelection: {
-            model: `${PROVIDER_ID}/${MODEL_ID}`,
-            options: [{ id: "reasoningEffort", value: "low" }],
-          } as never,
-          runtimePolicy: {
-            runtimeMode: "approval-required",
-            interactionMode: "default",
-            cwd: "/tmp/ws",
-          } as never,
+        const { driver, runtime, providerThread } = yield* openReplaySession({
+          transcript,
+          providerSessionId: "ps3",
+          substituteCommandIds: true,
         });
         const requestEvents = yield* Queue.unbounded<{
           readonly id: OrchestrationV2RuntimeRequest["id"];
@@ -3119,32 +2363,7 @@ it.layer(
             : Effect.void,
         ).pipe(Effect.forkScoped);
         yield* runtime.readThreadSnapshot({ providerThread });
-        yield* runtime.startTurn({
-          appThread: {} as never,
-          threadId: "thread-1" as never,
-          runId: "run-1" as never,
-          runOrdinal: 1,
-          providerTurnOrdinal: 1,
-          attemptId: "attempt-1" as never,
-          rootNodeId: "node-1" as never,
-          providerThread,
-          message: {
-            messageId: "msg-1" as never,
-            text: "go",
-            attachments: [],
-            createdBy: null,
-            creationSource: "web",
-          } as never,
-          modelSelection: {
-            model: `${PROVIDER_ID}/${MODEL_ID}`,
-            options: [{ id: "reasoningEffort", value: "low" }],
-          } as never,
-          runtimePolicy: {
-            runtimeMode: "approval-required",
-            interactionMode: "default",
-            cwd: "/tmp/ws",
-          } as never,
-        });
+        yield* startTextTurn(runtime, providerThread, "go");
         const awaitPendingRequest = Effect.fnUntraced(function* (nativeId: string) {
           for (;;) {
             const event = yield* Queue.take(requestEvents);
@@ -3230,81 +2449,11 @@ it.layer(
         version: "1",
         scenario: "p4 hook review",
         entries: [
-          {
-            type: "emit_inbound",
-            frame: {
-              method: "startup/storageState",
-              params: {
-                schemaVersion: 1,
-                attemptId: "a1",
-                sequence: 1,
-                databaseId: "db",
-                databaseKind: "session",
-                phase: "ready",
-                elapsedMs: 1,
-              },
-            },
-          },
-          {
-            type: "expect_outbound",
-            frame: {
-              id: 1,
-              method: "v4/command",
-              params: {
-                commandId: "<ignored>",
-                clientId: "t3-ps4",
-                sessionId: null,
-                issuedAt: "<ignored>",
-                type: "createSession",
-                payload: {
-                  workspaceId: "/tmp/ws",
-                  config: {
-                    mode: "build",
-                    planEnabled: false,
-                    provider: PROVIDER_ID,
-                    model: MODEL_ID,
-                    thought: "low",
-                    modelSelection: {
-                      providerId: PROVIDER_ID,
-                      modelId: MODEL_ID,
-                      options: { reasoningLevel: "low" },
-                    },
-                  },
-                },
-              },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: {
-              id: 1,
-              result: {
-                commandId: "c1",
-                status: "accepted",
-                revisionAtDecision: 0,
-                result: { type: "createSession", sessionId: "s1" },
-              },
-            },
-          },
-          {
-            type: "expect_outbound",
-            frame: {
-              id: 2,
-              method: "v4/conversation/subscribe",
-              params: {
-                topic: "conversation/s1",
-                connectionId: "t3-ps4",
-                clientMode: "desktop-continuous",
-              },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: {
-              id: 2,
-              result: { ack: { subscriptionId: "sub1", mode: "snapshot", logEpoch: "e1" } },
-            },
-          },
+          storageStateEntry(),
+          createSessionEntry({ id: 1, clientTag: "t3-ps4" }),
+          createSessionResult(1, "s1", 0),
+          subscribeEntry(2, "t3-ps4", "conversation/s1"),
+          subscribeAck(2, "sub1", "e1"),
           {
             type: "emit_inbound",
             frame: wireFrame(
@@ -3372,46 +2521,9 @@ it.layer(
         ],
       } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
 
-      const driver = yield* ZCodeReplay.makeReplayDriver(transcript);
-      const openClient = (_input: ZcodeAppServerSpawnInput) =>
-        Layer.build(ZCodeReplay.layerReplayWithDriver(driver)).pipe(
-          Effect.map((ctx) => Context.get(ctx, ZCodeClient.ZCodeAppServerClient)),
-          Effect.mapError(
-            (cause) => new ZcodeAppServerSpawnOpenError({ command: "replay", cause }),
-          ),
-        );
-      const adapter = yield* makeZcodeAdapterV2({
-        instanceId: "zcode-test" as never,
-        settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
-        environment: { ZCODE_HOME: "/nonexistent-zcode-home" },
-        openClient,
-      });
-      const runtime = yield* adapter
-        .openSession({
-          threadId: "thread-1" as never,
-          providerSessionId: "ps4" as never,
-          modelSelection: {
-            model: `${PROVIDER_ID}/${MODEL_ID}`,
-            options: [{ id: "reasoningEffort", value: "low" }],
-          } as never,
-          runtimePolicy: {
-            runtimeMode: "approval-required",
-            interactionMode: "default",
-            cwd: "/tmp/ws",
-          } as never,
-        })
-        .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
-      const providerThread = yield* runtime.ensureThread({
-        threadId: "thread-1" as never,
-        modelSelection: {
-          model: `${PROVIDER_ID}/${MODEL_ID}`,
-          options: [{ id: "reasoningEffort", value: "low" }],
-        } as never,
-        runtimePolicy: {
-          runtimeMode: "approval-required",
-          interactionMode: "default",
-          cwd: "/tmp/ws",
-        } as never,
+      const { driver, runtime, providerThread } = yield* openReplaySession({
+        transcript,
+        providerSessionId: "ps4",
       });
       const requestEvents = yield* Queue.unbounded<{
         readonly status: string;
@@ -3446,220 +2558,6 @@ it.layer(
       assert.equal(st.cursor, transcript.entries.length);
     }),
   );
-
-  const rollbackRows = [
-    {
-      rowId: 1,
-      createdAt: 1735689600000,
-      createdAtSeq: 1,
-      turnId: "turn-1",
-      kind: "turnHeader",
-      origin: "userInput",
-      state: "completedSuccess",
-      startedAt: 1735689600000,
-      endedAt: 1735689601000,
-    },
-    {
-      rowId: 2,
-      createdAt: 1735689600100,
-      createdAtSeq: 2,
-      turnId: "turn-1",
-      kind: "userInput",
-      text: "first",
-      origin: "realUser",
-      entityId: "ent-u2",
-    },
-    {
-      rowId: 3,
-      createdAt: 1735689600200,
-      createdAtSeq: 3,
-      turnId: "turn-1",
-      kind: "assistantText",
-      text: "one",
-      state: "complete",
-      entityId: "ent-a3",
-      actions: { canFork: true },
-    },
-    {
-      rowId: 4,
-      createdAt: 1735689601000,
-      createdAtSeq: 4,
-      turnId: "turn-2",
-      kind: "turnHeader",
-      origin: "userInput",
-      state: "completedSuccess",
-      startedAt: 1735689601000,
-      endedAt: 1735689602000,
-    },
-    {
-      rowId: 5,
-      createdAt: 1735689601100,
-      createdAtSeq: 5,
-      turnId: "turn-2",
-      kind: "userInput",
-      text: "second",
-      origin: "realUser",
-      entityId: "ent-u5",
-    },
-    {
-      rowId: 6,
-      createdAt: 1735689601200,
-      createdAtSeq: 6,
-      turnId: "turn-2",
-      kind: "assistantText",
-      text: "two",
-      state: "complete",
-      entityId: "ent-a6",
-      actions: { canFork: true },
-    },
-  ];
-  const rollbackSnapshot = {
-    ...snapshotFrame,
-    revision: 7,
-    control: { ...snapshotFrame.control, phase: "completedSuccess", sessionEnded: true },
-    rows: { window: rollbackRows, totalCount: rollbackRows.length, firstRowId: null },
-  };
-  const seededSessionEntries = (clientTag: string) => [
-    {
-      type: "emit_inbound" as const,
-      frame: {
-        method: "startup/storageState",
-        params: {
-          schemaVersion: 1,
-          attemptId: "a1",
-          sequence: 1,
-          databaseId: "db",
-          databaseKind: "session",
-          phase: "ready",
-          elapsedMs: 1,
-        },
-      },
-    },
-    {
-      type: "expect_outbound" as const,
-      frame: {
-        id: 1,
-        method: "v4/command",
-        params: {
-          commandId: "<ignored>",
-          clientId: clientTag,
-          sessionId: null,
-          issuedAt: "<ignored>",
-          type: "createSession",
-          payload: {
-            workspaceId: "/tmp/ws",
-            config: {
-              mode: "build",
-              planEnabled: false,
-              provider: PROVIDER_ID,
-              model: MODEL_ID,
-              thought: "low",
-              modelSelection: {
-                providerId: PROVIDER_ID,
-                modelId: MODEL_ID,
-                options: { reasoningLevel: "low" },
-              },
-            },
-          },
-        },
-      },
-    },
-    {
-      type: "emit_inbound" as const,
-      frame: {
-        id: 1,
-        result: {
-          commandId: "c1",
-          status: "accepted",
-          revisionAtDecision: 0,
-          result: { type: "createSession", sessionId: "s1" },
-        },
-      },
-    },
-    {
-      type: "expect_outbound" as const,
-      frame: {
-        id: 2,
-        method: "v4/conversation/subscribe",
-        params: {
-          topic: "conversation/s1",
-          connectionId: clientTag,
-          clientMode: "desktop-continuous",
-        },
-      },
-    },
-    {
-      type: "emit_inbound" as const,
-      frame: {
-        id: 2,
-        result: { ack: { subscriptionId: "sub1", mode: "snapshot", logEpoch: "e1" } },
-      },
-    },
-    {
-      type: "emit_inbound" as const,
-      frame: wireFrame(1, { kind: "snapshot", snapshot: rollbackSnapshot }, "initial"),
-    },
-  ];
-  const makeReplayOpenClient =
-    (driver: ZCodeReplay.ZCodeAppServerReplayDriver) => (_input: ZcodeAppServerSpawnInput) =>
-      Layer.build(ZCodeReplay.layerReplayWithDriver(driver)).pipe(
-        Effect.map((ctx) => Context.get(ctx, ZCodeClient.ZCodeAppServerClient)),
-        Effect.mapError((cause) => new ZcodeAppServerSpawnOpenError({ command: "replay", cause })),
-      );
-  // The adapter generates each sendText commandId; turnHeader rows echo it
-  // back. Transcripts carry a "<sendText-commandId>" placeholder the driver
-  // rewrites to the observed id just before emitting a frame.
-  const SEND_TEXT_COMMAND_ID_PLACEHOLDER = "<sendText-commandId>";
-  const substituteSendTextCommandId = (frame: unknown, commandId: string | undefined): void => {
-    if (commandId === undefined || typeof frame !== "object" || frame === null) return;
-    for (const [key, value] of Object.entries(frame)) {
-      if (value === SEND_TEXT_COMMAND_ID_PLACEHOLDER) {
-        (frame as Record<string, unknown>)[key] = commandId;
-      } else if (typeof value === "object" && value !== null) {
-        substituteSendTextCommandId(value, commandId);
-      }
-    }
-  };
-  const frameOrdinal = (frame: unknown): number | undefined =>
-    (frame as { params?: { logicalFrameOrdinal?: unknown } }).params?.logicalFrameOrdinal as
-      | number
-      | undefined;
-  const makeCommandIdSubstitutingDriver = Effect.fnUntraced(function* (
-    transcript: ZCodeReplay.ZCodeAppServerReplayTranscript,
-    gate?: (ordinal: number) => Effect.Effect<void>,
-  ) {
-    const commandId = yield* Ref.make<string | undefined>(undefined);
-    return yield* ZCodeReplay.makeReplayDriver(transcript, {
-      onOutbound: (actual) => {
-        const params = (actual as { params?: { commandId?: unknown } }).params;
-        return typeof params?.commandId === "string"
-          ? Ref.set(commandId, params.commandId)
-          : Effect.void;
-      },
-      beforeEmitInbound: (entry) =>
-        Effect.gen(function* () {
-          const id = yield* Ref.get(commandId);
-          substituteSendTextCommandId(entry.frame, id);
-          if (gate !== undefined) {
-            const ordinal = frameOrdinal(entry.frame);
-            if (ordinal !== undefined) yield* gate(ordinal);
-          }
-        }),
-    });
-  });
-  const sessionOpenInput = {
-    threadId: "thread-1" as never,
-    modelSelection: {
-      model: `${PROVIDER_ID}/${MODEL_ID}`,
-      options: [{ id: "reasoningEffort", value: "low" }],
-    } as never,
-    runtimePolicy: {
-      runtimeMode: "approval-required",
-      interactionMode: "default",
-      cwd: "/tmp/ws",
-      reasoningEffort: "low",
-    } as never,
-  };
 
   it.effect("rolls back to a provider turn by forking the session and re-pointing the thread", () =>
     Effect.gen(function* () {
@@ -3721,60 +2619,29 @@ it.layer(
             },
           },
           { type: "emit_inbound", frame: { id: 5, result: { closed: true } } },
-          {
-            type: "expect_outbound",
-            frame: {
-              id: 6,
-              method: "v4/conversation/subscribe",
-              params: {
-                topic: "conversation/s2",
-                connectionId: "t3-ps5",
-                clientMode: "desktop-continuous",
+          subscribeEntry(6, "t3-ps5", "conversation/s2"),
+          subscribeAck(6, "sub2", "e2"),
+          initialSnapshotEntry(
+            1,
+            {
+              ...rollbackSnapshot,
+              sessionId: "s2",
+              logEpoch: "e2",
+              rows: {
+                window: rollbackRows.slice(0, 3),
+                totalCount: 3,
+                firstRowId: null,
               },
             },
-          },
-          {
-            type: "emit_inbound",
-            frame: {
-              id: 6,
-              result: { ack: { subscriptionId: "sub2", mode: "snapshot", logEpoch: "e2" } },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: wireFrame(
-              1,
-              {
-                kind: "snapshot",
-                snapshot: {
-                  ...rollbackSnapshot,
-                  sessionId: "s2",
-                  logEpoch: "e2",
-                  rows: {
-                    window: rollbackRows.slice(0, 3),
-                    totalCount: 3,
-                    firstRowId: null,
-                  },
-                },
-              },
-              "initial",
-              "conversation/s2",
-              "sub2",
-            ),
-          },
+            "conversation/s2",
+            "sub2",
+          ),
         ],
       } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
-      const driver = yield* ZCodeReplay.makeReplayDriver(transcript);
-      const adapter = yield* makeZcodeAdapterV2({
-        instanceId: "zcode-test" as never,
-        settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
-        environment: { ZCODE_HOME: "/nonexistent-zcode-home" },
-        openClient: makeReplayOpenClient(driver),
+      const { driver, runtime, providerThread } = yield* openReplaySession({
+        transcript,
+        providerSessionId: "ps5",
       });
-      const runtime = yield* adapter
-        .openSession({ ...sessionOpenInput, providerSessionId: "ps5" as never })
-        .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
-      const providerThread = yield* runtime.ensureThread(sessionOpenInput);
       yield* runtime.readThreadSnapshot({ providerThread });
       // Turns reach orchestration as events; a snapshot carries none, so name the boundary by hand.
       const boundaryTurn = {
@@ -3811,41 +2678,17 @@ it.layer(
         scenario: "p5 rollback thread_start",
         entries: [
           ...seededSessionEntries("t3-ps6"),
-          {
-            type: "expect_outbound",
-            frame: {
-              id: 3,
-              method: "v4/command",
-              params: {
-                commandId: "<ignored>",
-                clientId: "t3-ps6",
-                sessionId: null,
-                issuedAt: "<ignored>",
-                type: "createSession",
-                payload: {
-                  workspaceId: "/tmp/ws",
-                  config: {
-                    provider: PROVIDER_ID,
-                    model: MODEL_ID,
-                    thought: "low",
-                    mode: "build",
-                  },
-                },
-              },
+          createSessionEntry({
+            id: 3,
+            clientTag: "t3-ps6",
+            config: {
+              provider: PROVIDER_ID,
+              model: MODEL_ID,
+              thought: "low",
+              mode: "build",
             },
-          },
-          {
-            type: "emit_inbound",
-            frame: {
-              id: 3,
-              result: {
-                commandId: "c3",
-                status: "accepted",
-                revisionAtDecision: 8,
-                result: { type: "createSession", sessionId: "s3" },
-              },
-            },
-          },
+          }),
+          createSessionResult(3, "s3", 8),
           {
             type: "expect_outbound",
             frame: {
@@ -3864,38 +2707,14 @@ it.layer(
             frame: { id: 5, method: "session/close", params: { sessionId: "s1" } },
           },
           { type: "emit_inbound", frame: { id: 5, result: { closed: true } } },
-          {
-            type: "expect_outbound",
-            frame: {
-              id: 6,
-              method: "v4/conversation/subscribe",
-              params: {
-                topic: "conversation/s3",
-                connectionId: "t3-ps6",
-                clientMode: "desktop-continuous",
-              },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: {
-              id: 6,
-              result: { ack: { subscriptionId: "sub3", mode: "snapshot", logEpoch: "e3" } },
-            },
-          },
+          subscribeEntry(6, "t3-ps6", "conversation/s3"),
+          subscribeAck(6, "sub3", "e3"),
         ],
       } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
-      const driver = yield* ZCodeReplay.makeReplayDriver(transcript);
-      const adapter = yield* makeZcodeAdapterV2({
-        instanceId: "zcode-test" as never,
-        settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
-        environment: { ZCODE_HOME: "/nonexistent-zcode-home" },
-        openClient: makeReplayOpenClient(driver),
+      const { driver, runtime, providerThread } = yield* openReplaySession({
+        transcript,
+        providerSessionId: "ps6",
       });
-      const runtime = yield* adapter
-        .openSession({ ...sessionOpenInput, providerSessionId: "ps6" as never })
-        .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
-      const providerThread = yield* runtime.ensureThread(sessionOpenInput);
       yield* runtime.readThreadSnapshot({ providerThread });
       const rolledBack = yield* runtime.rollbackThread({
         providerThread,
@@ -3949,56 +2768,25 @@ it.layer(
               },
             },
           },
-          {
-            type: "expect_outbound",
-            frame: {
-              id: 4,
-              method: "v4/conversation/subscribe",
-              params: {
-                topic: "conversation/s2",
-                connectionId: "t3-ps7",
-                clientMode: "desktop-continuous",
-              },
+          subscribeEntry(4, "t3-ps7", "conversation/s2"),
+          subscribeAck(4, "sub2", "e2"),
+          initialSnapshotEntry(
+            1,
+            {
+              ...rollbackSnapshot,
+              sessionId: "s2",
+              logEpoch: "e2",
+              rows: { window: rollbackRows.slice(0, 3), totalCount: 3, firstRowId: null },
             },
-          },
-          {
-            type: "emit_inbound",
-            frame: {
-              id: 4,
-              result: { ack: { subscriptionId: "sub2", mode: "snapshot", logEpoch: "e2" } },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: wireFrame(
-              1,
-              {
-                kind: "snapshot",
-                snapshot: {
-                  ...rollbackSnapshot,
-                  sessionId: "s2",
-                  logEpoch: "e2",
-                  rows: { window: rollbackRows.slice(0, 3), totalCount: 3, firstRowId: null },
-                },
-              },
-              "initial",
-              "conversation/s2",
-              "sub2",
-            ),
-          },
+            "conversation/s2",
+            "sub2",
+          ),
         ],
       } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
-      const driver = yield* ZCodeReplay.makeReplayDriver(transcript);
-      const adapter = yield* makeZcodeAdapterV2({
-        instanceId: "zcode-test" as never,
-        settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
-        environment: { ZCODE_HOME: "/nonexistent-zcode-home" },
-        openClient: makeReplayOpenClient(driver),
+      const { driver, runtime, providerThread } = yield* openReplaySession({
+        transcript,
+        providerSessionId: "ps7",
       });
-      const runtime = yield* adapter
-        .openSession({ ...sessionOpenInput, providerSessionId: "ps7" as never })
-        .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
-      const providerThread = yield* runtime.ensureThread(sessionOpenInput);
       yield* runtime.readThreadSnapshot({ providerThread });
       // Turns reach orchestration as events; a snapshot carries none, so name the boundary by hand.
       const boundaryTurnId = "zcode-turn-1";
@@ -4075,81 +2863,11 @@ it.layer(
           version: "1",
           scenario: "p5 subagent child",
           entries: [
-            {
-              type: "emit_inbound",
-              frame: {
-                method: "startup/storageState",
-                params: {
-                  schemaVersion: 1,
-                  attemptId: "a1",
-                  sequence: 1,
-                  databaseId: "db",
-                  databaseKind: "session",
-                  phase: "ready",
-                  elapsedMs: 1,
-                },
-              },
-            },
-            {
-              type: "expect_outbound",
-              frame: {
-                id: 1,
-                method: "v4/command",
-                params: {
-                  commandId: "<ignored>",
-                  clientId: "t3-ps8",
-                  sessionId: null,
-                  issuedAt: "<ignored>",
-                  type: "createSession",
-                  payload: {
-                    workspaceId: "/tmp/ws",
-                    config: {
-                      mode: "build",
-                      planEnabled: false,
-                      provider: PROVIDER_ID,
-                      model: MODEL_ID,
-                      thought: "low",
-                      modelSelection: {
-                        providerId: PROVIDER_ID,
-                        modelId: MODEL_ID,
-                        options: { reasoningLevel: "low" },
-                      },
-                    },
-                  },
-                },
-              },
-            },
-            {
-              type: "emit_inbound",
-              frame: {
-                id: 1,
-                result: {
-                  commandId: "c1",
-                  status: "accepted",
-                  revisionAtDecision: 0,
-                  result: { type: "createSession", sessionId: "s1" },
-                },
-              },
-            },
-            {
-              type: "expect_outbound",
-              frame: {
-                id: 2,
-                method: "v4/conversation/subscribe",
-                params: {
-                  topic: "conversation/s1",
-                  connectionId: "t3-ps8",
-                  clientMode: "desktop-continuous",
-                },
-              },
-            },
-            {
-              type: "emit_inbound",
-              frame: {
-                id: 2,
-                result: { ack: { subscriptionId: "sub1", mode: "snapshot", logEpoch: "e1" } },
-              },
-            },
+            storageStateEntry(),
+            createSessionEntry({ id: 1, clientTag: "t3-ps8" }),
+            createSessionResult(1, "s1", 0),
+            subscribeEntry(2, "t3-ps8", "conversation/s1"),
+            subscribeAck(2, "sub1", "e1"),
             {
               type: "emit_inbound",
               frame: wireFrame(
@@ -4223,7 +2941,7 @@ it.layer(
                       origin: "userInput",
                       state: "running",
                       startedAt: 1735689600000,
-                      sourceCommandId: "<sendText-commandId>",
+                      sourceCommandId: SEND_TEXT_COMMAND_ID,
                     },
                   },
                   {
@@ -4263,35 +2981,9 @@ it.layer(
               }),
             },
             // Running children are subscribed eagerly for live status.
-            {
-              type: "expect_outbound",
-              frame: {
-                id: 4,
-                method: "v4/conversation/subscribe",
-                params: {
-                  topic: "conversation/child-1",
-                  connectionId: "t3-ps8",
-                  clientMode: "desktop-continuous",
-                },
-              },
-            },
-            {
-              type: "emit_inbound",
-              frame: {
-                id: 4,
-                result: { ack: { subscriptionId: "subc1", mode: "snapshot", logEpoch: "ec1" } },
-              },
-            },
-            {
-              type: "emit_inbound",
-              frame: wireFrame(
-                1,
-                { kind: "snapshot", snapshot: childSnapshot },
-                "initial",
-                "conversation/child-1",
-                "subc1",
-              ),
-            },
+            subscribeEntry(4, "t3-ps8", "conversation/child-1"),
+            subscribeAck(4, "subc1", "ec1"),
+            initialSnapshotEntry(1, childSnapshot, "conversation/child-1", "subc1"),
             // The child's own turn completes on its own topic — rows land
             // through the same turn-less turnHeader path the snapshot used.
             {
@@ -4337,50 +3029,12 @@ it.layer(
             },
           ],
         } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
-        const sentCommandId = yield* Ref.make<string | undefined>(undefined);
-        const driver = yield* ZCodeReplay.makeReplayDriver(transcript, {
-          onOutbound: (actual) => {
-            const frame = actual as {
-              method?: string;
-              params?: { type?: string; commandId?: string };
-            };
-            return frame.method === "v4/command" && frame.params?.type === "sendText"
-              ? Ref.set(sentCommandId, frame.params.commandId)
-              : Effect.void;
-          },
-          beforeEmitInbound: (entry) =>
-            Ref.get(sentCommandId).pipe(
-              Effect.andThen((commandId) =>
-                Effect.sync(() => {
-                  const params = (
-                    entry.frame as {
-                      params?: {
-                        frame?: {
-                          payload?: { deltas?: Array<{ row?: Record<string, unknown> }> };
-                        };
-                      };
-                    }
-                  ).params?.frame?.payload;
-                  for (const delta of params?.deltas ?? []) {
-                    if (delta.row?.sourceCommandId === "<sendText-commandId>") {
-                      delta.row.sourceCommandId = commandId;
-                    }
-                  }
-                }),
-              ),
-            ),
-        });
-        const adapter = yield* makeZcodeAdapterV2({
-          instanceId: "zcode-test" as never,
-          settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
-          environment: { ZCODE_HOME: "/nonexistent-zcode-home" },
-          openClient: makeReplayOpenClient(driver),
+        const { driver, runtime, providerThread } = yield* openReplaySession({
+          transcript,
+          providerSessionId: "ps8",
+          substituteCommandIds: true,
         });
         const allocator = yield* IdAllocator.IdAllocatorV2;
-        const runtime = yield* adapter
-          .openSession({ ...sessionOpenInput, providerSessionId: "ps8" as never })
-          .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
-        const providerThread = yield* runtime.ensureThread(sessionOpenInput);
         const childThreadId = allocator.derive.threadFromProviderThread({
           driver: "zcode" as never,
           nativeThreadId: "child-1",
@@ -4391,43 +3045,9 @@ it.layer(
           nativeThreadId: "child-1",
           providerInstanceId: "zcode-test" as never,
         });
-        const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
-        yield* Stream.runForEach(runtime.events, (event) => Queue.offer(seen, event)).pipe(
-          Effect.forkScoped,
-        );
-        const awaitEvent = Effect.fnUntraced(function* (
-          predicate: (event: ProviderAdapter.ProviderAdapterEvent) => boolean,
-        ) {
-          for (;;) {
-            const event = yield* Queue.take(seen);
-            if (predicate(event)) return event;
-          }
-        });
+        const { awaitEvent } = yield* collectEvents(runtime);
         yield* runtime.readThreadSnapshot({ providerThread });
-        yield* runtime.startTurn({
-          appThread: {
-            id: "thread-1",
-            title: "Parent thread",
-            lineage: { rootThreadId: "thread-1" },
-            modelSelection: { instanceId: "zcode-test", model: `${PROVIDER_ID}/${MODEL_ID}` },
-          } as never,
-          threadId: "thread-1" as never,
-          runId: "run-1" as never,
-          runOrdinal: 1,
-          providerTurnOrdinal: 1,
-          attemptId: "attempt-1" as never,
-          rootNodeId: "node-1" as never,
-          providerThread,
-          message: {
-            messageId: "msg-1" as never,
-            text: "spawn",
-            attachments: [],
-            createdBy: null,
-            creationSource: "web",
-          } as never,
-          modelSelection: sessionOpenInput.modelSelection,
-          runtimePolicy: sessionOpenInput.runtimePolicy,
-        });
+        yield* startTextTurn(runtime, providerThread, "spawn");
         const created = yield* awaitEvent((event) => event.type === "app_thread.created");
         assert.equal(
           created.type === "app_thread.created" ? created.appThread.id : undefined,
@@ -4544,592 +3164,383 @@ it.layer(
       }),
   );
 
-  it.effect("marks a subagent ended when it leaves the wire's running list", () =>
-    Effect.gen(function* () {
-      const transcript = {
-        provider: "zcode",
-        protocol: "zcode.app-server-v4",
-        version: "1",
-        scenario: "subagent ends via subagents state shrink",
-        entries: [
-          ...seededSessionEntries("t3-psE"),
-          {
-            type: "expect_outbound",
-            frame: {
-              id: 3,
-              method: "v4/command",
-              params: {
-                commandId: "<ignored>",
-                clientId: "t3-psE",
-                sessionId: "s1",
-                issuedAt: "<ignored>",
-                type: "sendText",
-                payload: {
-                  text: "spawn",
-                  requestedDelivery: "startNow",
-                  heldQueueDisposition: "keepQueueAndSend",
-                  mode: "build",
-                  planEnabled: false,
-                  modelSelection: {
-                    providerId: PROVIDER_ID,
-                    modelId: MODEL_ID,
-                    options: { reasoningLevel: "low" },
-                  },
-                },
-              },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: {
-              id: 3,
-              result: {
-                commandId: "c3",
-                status: "accepted",
-                revisionAtDecision: 1,
-                result: { type: "inputAccepted", delivery: "startNow", inputId: "in1" },
-              },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: wireFrame(2, {
-              kind: "deltas",
-              deltas: [
-                {
-                  op: "row.upserted",
-                  row: {
-                    rowId: 1,
-                    createdAt: 1735689600000,
-                    createdAtSeq: 1,
-                    turnId: "turn-1",
-                    kind: "turnHeader",
-                    origin: "userInput",
-                    state: "running",
-                    startedAt: 1735689600000,
-                    sourceCommandId: "<sendText-commandId>",
-                  },
-                },
-                {
-                  op: "row.upserted",
-                  row: {
-                    rowId: 2,
-                    createdAt: 1735689600100,
-                    createdAtSeq: 2,
-                    turnId: "turn-1",
-                    kind: "subagent",
-                    subagentType: "Explore",
-                    status: "running",
-                    summaryText: "",
-                    childSessionId: "child-1",
-                  },
-                },
-                {
-                  op: "state.updated",
-                  patch: {
-                    subagents: {
-                      revision: 2,
-                      childSessionIds: ["child-1"],
-                      running: [
-                        {
-                          childSessionId: "child-1",
-                          subagentType: "Explore",
-                          title: "Explore",
-                          status: "running",
-                        },
-                      ],
-                      endedTotal: 0,
-                    },
-                  },
-                },
-              ],
-            }),
-          },
-          // The running child is subscribed eagerly.
-          {
-            type: "expect_outbound",
-            frame: {
-              id: 4,
-              method: "v4/conversation/subscribe",
-              params: {
-                topic: "conversation/child-1",
-                connectionId: "t3-psE",
-                clientMode: "desktop-continuous",
-              },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: {
-              id: 4,
-              result: { ack: { subscriptionId: "subc1", mode: "snapshot", logEpoch: "ec1" } },
-            },
-          },
-          // The child ends: it leaves the running list — no terminal row.
-          {
-            type: "emit_inbound",
-            frame: wireFrame(3, {
-              kind: "deltas",
-              deltas: [
-                {
-                  op: "state.updated",
-                  patch: {
-                    subagents: {
-                      revision: 3,
-                      childSessionIds: ["child-1"],
-                      running: [],
-                      endedTotal: 1,
-                    },
-                  },
-                },
-              ],
-            }),
-          },
-        ],
-      } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
-      const sentCommandId = yield* Ref.make<string | undefined>(undefined);
-      const driver = yield* ZCodeReplay.makeReplayDriver(transcript, {
-        onOutbound: (actual) => {
-          const frame = actual as {
-            method?: string;
-            params?: { type?: string; commandId?: string };
-          };
-          return frame.method === "v4/command" && frame.params?.type === "sendText"
-            ? Ref.set(sentCommandId, frame.params.commandId)
-            : Effect.void;
-        },
-        beforeEmitInbound: (entry) =>
-          Ref.get(sentCommandId).pipe(
-            Effect.andThen((commandId) =>
-              Effect.sync(() => {
-                const params = (
-                  entry.frame as {
-                    params?: {
-                      frame?: {
-                        payload?: { deltas?: Array<{ row?: Record<string, unknown> }> };
-                      };
-                    };
-                  }
-                ).params?.frame?.payload;
-                for (const delta of params?.deltas ?? []) {
-                  if (delta.row?.sourceCommandId === "<sendText-commandId>") {
-                    delta.row.sourceCommandId = commandId;
-                  }
-                }
-              }),
-            ),
-          ),
-      });
-      const adapter = yield* makeZcodeAdapterV2({
-        instanceId: "zcode-test" as never,
-        settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
-        environment: { ZCODE_HOME: "/nonexistent-zcode-home" },
-        openClient: makeReplayOpenClient(driver),
-      });
-      const runtime = yield* adapter
-        .openSession({ ...sessionOpenInput, providerSessionId: "psE" as never })
-        .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
-      const providerThread = yield* runtime.ensureThread(sessionOpenInput);
-      const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
-      yield* Stream.runForEach(runtime.events, (event) => Queue.offer(seen, event)).pipe(
-        Effect.forkScoped,
-      );
-      const awaitEvent = Effect.fnUntraced(function* (
-        predicate: (event: ProviderAdapter.ProviderAdapterEvent) => boolean,
-      ) {
-        for (;;) {
-          const event = yield* Queue.take(seen);
-          if (predicate(event)) return event;
-        }
-      });
-      yield* runtime.readThreadSnapshot({ providerThread });
-      yield* runtime.startTurn({
-        appThread: {
-          id: "thread-1",
-          title: "Parent thread",
-          lineage: { rootThreadId: "thread-1" },
-          modelSelection: { instanceId: "zcode-test", model: `${PROVIDER_ID}/${MODEL_ID}` },
-        } as never,
-        threadId: "thread-1" as never,
-        runId: "run-1" as never,
-        runOrdinal: 1,
-        providerTurnOrdinal: 1,
-        attemptId: "attempt-1" as never,
-        rootNodeId: "node-1" as never,
-        providerThread,
-        message: {
-          messageId: "msg-1" as never,
-          text: "spawn",
-          attachments: [],
-          createdBy: null,
-          creationSource: "web",
-        } as never,
-        modelSelection: sessionOpenInput.modelSelection,
-        runtimePolicy: sessionOpenInput.runtimePolicy,
-      });
-      yield* awaitEvent(
-        (event) => event.type === "subagent.updated" && event.subagent.status === "running",
-      );
-      const ended = yield* awaitEvent(
-        (event) => event.type === "subagent.updated" && event.subagent.status !== "running",
-      );
-      assert.equal(
-        ended.type === "subagent.updated" ? ended.subagent.status : undefined,
-        "completed",
-      );
-      assert.equal(
-        ended.type === "subagent.updated" ? ended.subagent.completedAt === null : "set",
-        false,
-      );
-      const terminalItem = yield* awaitEvent(
-        (event) =>
-          event.type === "turn_item.updated" &&
-          event.turnItem.type === "subagent" &&
-          event.turnItem.status !== "running",
-      );
-      assert.equal(
-        terminalItem.type === "turn_item.updated" ? terminalItem.turnItem.status : undefined,
-        "completed",
-      );
-      const st = yield* Ref.get(driver.state);
-      assert.isNull(st.failure, JSON.stringify(st.failure));
-      assert.equal(st.cursor, transcript.entries.length);
-    }),
-  );
-
-  it.effect("keeps a running subagent running when the child session's own snapshot arrives", () =>
-    Effect.gen(function* () {
-      // The wire always carries `subagents` on every conversation snapshot,
-      // including child sessions whose own running list is empty.
-      const childSnapshot = {
-        ...snapshotFrame,
-        sessionId: "child-1",
-        logEpoch: "ec1",
-        subagents: { revision: 1, childSessionIds: [], running: [], endedTotal: 0 },
-        rows: {
-          window: [
-            {
-              rowId: 1,
-              createdAt: 1735689600200,
-              createdAtSeq: 1,
-              turnId: "cturn-1",
-              kind: "turnHeader",
-              origin: "userInput",
-              executionKind: "agent",
-              state: "running",
-              startedAt: 1735689600200,
-            },
-            {
-              rowId: 2,
-              createdAt: 1735689600200,
-              createdAtSeq: 2,
-              turnId: "cturn-1",
-              kind: "userInput",
-              origin: "mailbox",
-              text: "Review the zcode protocol package.",
-            },
-            {
-              rowId: 3,
-              createdAt: 1735689600300,
-              createdAtSeq: 3,
-              turnId: "cturn-1",
-              kind: "assistantText",
-              text: "Scanning",
-              state: "streaming",
-            },
-          ],
-          totalCount: 3,
-          firstRowId: null,
-        },
-      };
-      const transcript = {
-        provider: "zcode",
-        protocol: "zcode.app-server-v4",
-        version: "1",
-        scenario: "child snapshot must not end its parent's subagent",
-        entries: [
-          ...seededSessionEntries("t3-psR"),
-          {
-            type: "expect_outbound",
-            frame: {
-              id: 3,
-              method: "v4/command",
-              params: {
-                commandId: "<ignored>",
-                clientId: "t3-psR",
-                sessionId: "s1",
-                issuedAt: "<ignored>",
-                type: "sendText",
-                payload: {
-                  text: "spawn",
-                  requestedDelivery: "startNow",
-                  heldQueueDisposition: "keepQueueAndSend",
-                  mode: "build",
-                  planEnabled: false,
-                  modelSelection: {
-                    providerId: PROVIDER_ID,
-                    modelId: MODEL_ID,
-                    options: { reasoningLevel: "low" },
-                  },
-                },
-              },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: {
-              id: 3,
-              result: {
-                commandId: "c3",
-                status: "accepted",
-                revisionAtDecision: 1,
-                result: { type: "inputAccepted", delivery: "startNow", inputId: "in1" },
-              },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: wireFrame(2, {
-              kind: "deltas",
-              deltas: [
-                {
-                  op: "row.upserted",
-                  row: {
-                    rowId: 1,
-                    createdAt: 1735689600000,
-                    createdAtSeq: 1,
-                    turnId: "turn-1",
-                    kind: "turnHeader",
-                    origin: "userInput",
-                    state: "running",
-                    startedAt: 1735689600000,
-                    sourceCommandId: "<sendText-commandId>",
-                  },
-                },
-                {
-                  op: "row.upserted",
-                  row: {
-                    rowId: 2,
-                    createdAt: 1735689600100,
-                    createdAtSeq: 2,
-                    turnId: "turn-1",
-                    kind: "subagent",
-                    subagentType: "Explore",
-                    status: "running",
-                    summaryText: "",
-                    childSessionId: "child-1",
-                  },
-                },
-                {
-                  op: "state.updated",
-                  patch: {
-                    subagents: {
-                      revision: 2,
-                      childSessionIds: ["child-1"],
-                      running: [
-                        {
-                          childSessionId: "child-1",
-                          subagentType: "Explore",
-                          title: "Explore",
-                          status: "running",
-                        },
-                      ],
-                      endedTotal: 0,
-                    },
-                  },
-                },
-              ],
-            }),
-          },
-          // The running child is subscribed eagerly.
-          {
-            type: "expect_outbound",
-            frame: {
-              id: 4,
-              method: "v4/conversation/subscribe",
-              params: {
-                topic: "conversation/child-1",
-                connectionId: "t3-psR",
-                clientMode: "desktop-continuous",
-              },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: {
-              id: 4,
-              result: { ack: { subscriptionId: "subc1", mode: "snapshot", logEpoch: "ec1" } },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: wireFrame(
-              1,
-              { kind: "snapshot", snapshot: childSnapshot },
-              "initial",
-              "conversation/child-1",
-              "subc1",
-            ),
-          },
-          // The child's own turn ends; the parent's subagent row stays
-          // running on the wire, so no terminal projection may appear.
-          {
-            type: "emit_inbound",
-            frame: wireFrame(
-              2,
+  it.effect(
+    "ends a subagent on the parent's running-list shrink across child snapshots and window scrolls",
+    () =>
+      Effect.gen(function* () {
+        // One walk over the subagent status window: the child's own snapshot (empty
+        // running list) and terminal turn must never end the parent's subagent; after
+        // the spawning turn scrolls out of the resubscribed rows window, leaving the
+        // running list — with no terminal row — must end it.
+        const childSnapshot = {
+          ...snapshotFrame,
+          sessionId: "c9",
+          logEpoch: "ec9",
+          subagents: { revision: 1, childSessionIds: [], running: [], endedTotal: 0 },
+          control: { ...snapshotFrame.control, phase: "running", sessionEnded: false },
+          rows: {
+            window: [
               {
+                rowId: 1,
+                createdAt: 1735689600200,
+                createdAtSeq: 1,
+                turnId: "cturn-9",
+                kind: "turnHeader",
+                origin: "userInput",
+                executionKind: "agent",
+                state: "running",
+                startedAt: 1735689600200,
+              },
+              {
+                rowId: 2,
+                createdAt: 1735689600200,
+                createdAtSeq: 2,
+                turnId: "cturn-9",
+                kind: "userInput",
+                origin: "mailbox",
+                text: "Review the zcode protocol package.",
+              },
+              {
+                rowId: 3,
+                createdAt: 1735689600300,
+                createdAtSeq: 3,
+                turnId: "cturn-9",
+                kind: "assistantText",
+                text: "Scanning",
+                state: "streaming",
+              },
+            ],
+            totalCount: 3,
+            firstRowId: null,
+          },
+        };
+        const transcript = {
+          provider: "zcode",
+          protocol: "zcode.app-server-v4",
+          version: "1",
+          scenario: "subagent window: child snapshots never end it, shrink after scroll does",
+          entries: [
+            ...seededSessionEntries("t3-psZ"),
+            {
+              type: "expect_outbound",
+              frame: {
+                id: 3,
+                method: "v4/command",
+                params: {
+                  commandId: "<ignored>",
+                  clientId: "t3-psZ",
+                  sessionId: "s1",
+                  issuedAt: "<ignored>",
+                  type: "sendText",
+                  payload: {
+                    text: "spawn",
+                    requestedDelivery: "startNow",
+                    heldQueueDisposition: "keepQueueAndSend",
+                    mode: "build",
+                    planEnabled: false,
+                    modelSelection: {
+                      providerId: PROVIDER_ID,
+                      modelId: MODEL_ID,
+                      options: { reasoningLevel: "low" },
+                    },
+                  },
+                },
+              },
+            },
+            {
+              type: "emit_inbound",
+              frame: {
+                id: 3,
+                result: {
+                  commandId: "c3",
+                  status: "accepted",
+                  revisionAtDecision: 1,
+                  result: { type: "inputAccepted", delivery: "startNow", inputId: "in1" },
+                },
+              },
+            },
+            {
+              type: "emit_inbound",
+              frame: wireFrame(2, {
                 kind: "deltas",
                 deltas: [
                   {
                     op: "row.upserted",
                     row: {
-                      rowId: 3,
-                      createdAt: 1735689600300,
-                      createdAtSeq: 4,
-                      turnId: "cturn-1",
-                      kind: "assistantText",
-                      text: "Scanning done",
-                      state: "complete",
+                      rowId: 7,
+                      createdAt: 1735689600000,
+                      createdAtSeq: 7,
+                      turnId: "turn-9",
+                      kind: "turnHeader",
+                      origin: "userInput",
+                      state: "running",
+                      startedAt: 1735689600000,
+                      sourceCommandId: SEND_TEXT_COMMAND_ID,
                     },
                   },
                   {
                     op: "row.upserted",
                     row: {
-                      rowId: 1,
-                      createdAt: 1735689600200,
-                      createdAtSeq: 5,
-                      turnId: "cturn-1",
-                      kind: "turnHeader",
-                      origin: "userInput",
-                      executionKind: "agent",
-                      state: "completedSuccess",
-                      startedAt: 1735689600200,
-                      endedAt: 1735689605000,
+                      rowId: 8,
+                      createdAt: 1735689600100,
+                      createdAtSeq: 8,
+                      turnId: "turn-9",
+                      kind: "subagent",
+                      subagentType: "Explore",
+                      status: "running",
+                      summaryText: "",
+                      childSessionId: "c9",
+                    },
+                  },
+                  {
+                    op: "state.updated",
+                    patch: {
+                      subagents: {
+                        revision: 2,
+                        childSessionIds: ["c9"],
+                        running: [
+                          {
+                            childSessionId: "c9",
+                            subagentType: "Explore",
+                            title: "Explore",
+                            status: "running",
+                          },
+                        ],
+                        endedTotal: 0,
+                      },
                     },
                   },
                 ],
-              },
-              "online",
-              "conversation/child-1",
-              "subc1",
-            ),
-          },
-        ],
-      } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
-      const sentCommandId = yield* Ref.make<string | undefined>(undefined);
-      const driver = yield* ZCodeReplay.makeReplayDriver(transcript, {
-        onOutbound: (actual) => {
-          const frame = actual as {
-            method?: string;
-            params?: { type?: string; commandId?: string };
-          };
-          return frame.method === "v4/command" && frame.params?.type === "sendText"
-            ? Ref.set(sentCommandId, frame.params.commandId)
-            : Effect.void;
-        },
-        beforeEmitInbound: (entry) =>
-          Ref.get(sentCommandId).pipe(
-            Effect.andThen((commandId) =>
-              Effect.sync(() => {
-                const params = (
-                  entry.frame as {
-                    params?: {
-                      frame?: {
-                        payload?: { deltas?: Array<{ row?: Record<string, unknown> }> };
-                      };
-                    };
-                  }
-                ).params?.frame?.payload;
-                for (const delta of params?.deltas ?? []) {
-                  if (delta.row?.sourceCommandId === "<sendText-commandId>") {
-                    delta.row.sourceCommandId = commandId;
-                  }
-                }
               }),
-            ),
-          ),
-      });
-      const adapter = yield* makeZcodeAdapterV2({
-        instanceId: "zcode-test" as never,
-        settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
-        environment: { ZCODE_HOME: "/nonexistent-zcode-home" },
-        openClient: makeReplayOpenClient(driver),
-      });
-      const runtime = yield* adapter
-        .openSession({ ...sessionOpenInput, providerSessionId: "psR" as never })
-        .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
-      const providerThread = yield* runtime.ensureThread(sessionOpenInput);
-      const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
-      const subagentStatuses = yield* Ref.make<Array<string>>([]);
-      yield* Stream.runForEach(runtime.events, (event) =>
-        Effect.suspend(() => {
-          if (event.type === "subagent.updated") {
-            return Ref.update(subagentStatuses, (statuses) => [...statuses, event.subagent.status]);
+            },
+            // Running child is eagerly subscribed.
+            subscribeEntry(4, "t3-psZ", "conversation/c9"),
+            subscribeAck(4, "subc9", "ec9"),
+            initialSnapshotEntry(1, childSnapshot, "conversation/c9", "subc9"),
+            // The child's own turn ends; the parent's subagent row stays
+            // running on the wire, so no terminal projection may appear.
+            {
+              type: "emit_inbound",
+              frame: wireFrame(
+                2,
+                {
+                  kind: "deltas",
+                  deltas: [
+                    {
+                      op: "row.upserted",
+                      row: {
+                        rowId: 3,
+                        createdAt: 1735689600300,
+                        createdAtSeq: 4,
+                        turnId: "cturn-9",
+                        kind: "assistantText",
+                        text: "Scanning done",
+                        state: "complete",
+                      },
+                    },
+                    {
+                      op: "row.upserted",
+                      row: {
+                        rowId: 1,
+                        createdAt: 1735689600200,
+                        createdAtSeq: 5,
+                        turnId: "cturn-9",
+                        kind: "turnHeader",
+                        origin: "userInput",
+                        executionKind: "agent",
+                        state: "completedSuccess",
+                        startedAt: 1735689600200,
+                        endedAt: 1735689605000,
+                      },
+                    },
+                  ],
+                },
+                "online",
+                "conversation/c9",
+                "subc9",
+              ),
+            },
+            // Idle unload releases the parent conversation: unsubscribe +
+            // session/close go out.
+            {
+              type: "expect_outbound",
+              frame: {
+                id: 5,
+                method: "v4/conversation/unsubscribe",
+                params: {
+                  topic: "conversation/s1",
+                  subscriptionId: "sub1",
+                  connectionId: "t3-psZ",
+                },
+              },
+            },
+            {
+              type: "emit_inbound",
+              frame: { id: 5, result: { ok: true } },
+            },
+            {
+              type: "expect_outbound",
+              frame: { id: 6, method: "session/close", params: { sessionId: "s1" } },
+            },
+            {
+              type: "emit_inbound",
+              frame: { id: 6, result: { closed: true } },
+            },
+            // Resume: tail-window snapshot drops turn-9's header but keeps
+            // the still-running subagent row.
+            subscribeEntry(7, "t3-psZ", "conversation/s1"),
+            subscribeAck(7, "sub1b", "e1"),
+            {
+              type: "emit_inbound",
+              frame: wireFrame(
+                4,
+                {
+                  kind: "snapshot",
+                  snapshot: {
+                    ...rollbackSnapshot,
+                    rows: {
+                      window: [
+                        {
+                          rowId: 8,
+                          createdAt: 1735689600100,
+                          createdAtSeq: 8,
+                          turnId: "turn-9",
+                          kind: "subagent",
+                          subagentType: "Explore",
+                          status: "running",
+                          summaryText: "",
+                          childSessionId: "c9",
+                        },
+                      ],
+                      totalCount: 8,
+                      firstRowId: 8,
+                    },
+                  },
+                },
+                "initial",
+                "conversation/s1",
+                "sub1b",
+              ),
+            },
+            // The child ends: it leaves the running list — no terminal row.
+            {
+              type: "emit_inbound",
+              frame: wireFrame(
+                5,
+                {
+                  kind: "deltas",
+                  deltas: [
+                    {
+                      op: "state.updated",
+                      patch: {
+                        subagents: {
+                          revision: 3,
+                          childSessionIds: ["c9"],
+                          running: [],
+                          endedTotal: 1,
+                        },
+                      },
+                    },
+                  ],
+                },
+                "online",
+                "conversation/s1",
+                "sub1b",
+              ),
+            },
+          ],
+        } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
+        const { driver, runtime, providerThread } = yield* openReplaySession({
+          transcript,
+          providerSessionId: "psZ",
+          substituteCommandIds: true,
+        });
+        // One consumer feeds both the event queue and the status log — two
+        // runForEach on the same stream would split its events.
+        const seen = yield* Queue.unbounded<ObservedAdapterEvent>();
+        const subagentStatuses = yield* Ref.make<Array<string>>([]);
+        yield* Stream.runForEach(runtime.events, (event) =>
+          Effect.suspend(() => {
+            if (event.type !== "subagent.updated") return Queue.offer(seen, event);
+            return Ref.update(subagentStatuses, (statuses) => [
+              ...statuses,
+              event.subagent.status,
+            ]).pipe(Effect.andThen(Queue.offer(seen, event)));
+          }),
+        ).pipe(Effect.forkScoped);
+        const awaitEvent = Effect.fnUntraced(function* (
+          predicate: (event: ObservedAdapterEvent) => boolean,
+        ) {
+          for (;;) {
+            const event = yield* Queue.take(seen);
+            if (predicate(event)) return event;
           }
-          return Effect.void;
-        }).pipe(Effect.andThen(Queue.offer(seen, event))),
-      ).pipe(Effect.forkScoped);
-      const awaitEvent = Effect.fnUntraced(function* (
-        predicate: (event: ProviderAdapter.ProviderAdapterEvent) => boolean,
-      ) {
-        for (;;) {
-          const event = yield* Queue.take(seen);
-          if (predicate(event)) return event;
-        }
-      });
-      yield* runtime.readThreadSnapshot({ providerThread });
-      yield* runtime.startTurn({
-        appThread: {
-          id: "thread-1",
-          title: "Parent thread",
-          lineage: { rootThreadId: "thread-1" },
-          modelSelection: { instanceId: "zcode-test", model: `${PROVIDER_ID}/${MODEL_ID}` },
-        } as never,
-        threadId: "thread-1" as never,
-        runId: "run-1" as never,
-        runOrdinal: 1,
-        providerTurnOrdinal: 1,
-        attemptId: "attempt-1" as never,
-        rootNodeId: "node-1" as never,
-        providerThread,
-        message: {
-          messageId: "msg-1" as never,
-          text: "spawn",
-          attachments: [],
-          createdBy: null,
-          creationSource: "web",
-        } as never,
-        modelSelection: sessionOpenInput.modelSelection,
-        runtimePolicy: sessionOpenInput.runtimePolicy,
-      });
-      const running = yield* awaitEvent(
-        (event) => event.type === "subagent.updated" && event.subagent.status === "running",
-      );
-      assert.equal(
-        running.type === "subagent.updated" ? running.subagent.childThreadId !== null : false,
-        true,
-      );
-      const childProviderThreadId =
-        running.type === "subagent.updated" ? running.subagent.providerThreadId : null;
-      // The child's terminal observed turn is the last projected event of
-      // the replay; by then its snapshot has fully applied.
-      yield* awaitEvent(
-        (event) =>
-          event.type === "node.updated" &&
-          event.node.kind === "root_turn" &&
-          event.node.status === "completed" &&
-          event.node.providerThreadId === childProviderThreadId,
-      );
-      const statuses = yield* Ref.get(subagentStatuses);
-      assert.ok(statuses.length > 0);
-      assert.deepEqual(
-        statuses,
-        statuses.map(() => "running"),
-      );
-      const st = yield* Ref.get(driver.state);
-      assert.isNull(st.failure, JSON.stringify(st.failure));
-      assert.equal(st.cursor, transcript.entries.length);
-    }),
+        });
+        yield* startTextTurn(runtime, providerThread, "spawn", {
+          runId: "run-9",
+          runOrdinal: 9,
+          providerTurnOrdinal: 9,
+          attemptId: "attempt-9",
+          rootNodeId: "node-9",
+          messageId: "msg-9",
+        });
+        const running = yield* awaitEvent(
+          (event) => event.type === "subagent.updated" && event.subagent.status === "running",
+        );
+        assert.equal(
+          running.type === "subagent.updated" ? running.subagent.childThreadId !== null : false,
+          true,
+        );
+        const childProviderThreadId =
+          running.type === "subagent.updated" ? running.subagent.providerThreadId : null;
+        // The child's terminal observed turn is the apply milestone for its
+        // own snapshot; by then the parent's subagent must still be running.
+        yield* awaitEvent(
+          (event) =>
+            event.type === "node.updated" &&
+            event.node.kind === "root_turn" &&
+            event.node.status === "completed" &&
+            event.node.providerThreadId === childProviderThreadId,
+        );
+        const statuses = yield* Ref.get(subagentStatuses);
+        assert.ok(statuses.length > 0);
+        assert.deepEqual(
+          statuses,
+          statuses.map(() => "running"),
+        );
+        const unloadThread = runtime.unloadThread;
+        if (unloadThread === undefined) return yield* Effect.die("unloadThread unsupported");
+        yield* unloadThread({ providerThread });
+        yield* runtime.resumeThread({
+          providerThread,
+          threadId: "thread-1" as never,
+          modelSelection: sessionOpenInput.modelSelection,
+          runtimePolicy: sessionOpenInput.runtimePolicy,
+        });
+        // turn-9 is outside the resubscribed window and the child never got a
+        // terminal row: leaving the running list alone must end it through
+        // the recorded anchor.
+        const done = yield* awaitEvent(
+          (event) => event.type === "subagent.updated" && event.subagent.status === "completed",
+        );
+        assert.equal(
+          done.type === "subagent.updated" ? done.subagent.status : undefined,
+          "completed",
+        );
+        assert.equal(
+          done.type === "subagent.updated" ? done.subagent.completedAt === null : "set",
+          false,
+        );
+        yield* awaitEvent(
+          (event) =>
+            event.type === "turn_item.updated" &&
+            event.turnItem.type === "subagent" &&
+            event.turnItem.status === "completed",
+        );
+        const st = yield* Ref.get(driver.state);
+        assert.isNull(st.failure, JSON.stringify(st.failure));
+        assert.equal(st.cursor, transcript.entries.length);
+      }),
   );
 
   it.effect(
@@ -5199,7 +3610,7 @@ it.layer(
                       executionKind: "agent",
                       state: "running",
                       startedAt: 1735689603000,
-                      sourceCommandId: SEND_TEXT_COMMAND_ID_PLACEHOLDER,
+                      sourceCommandId: SEND_TEXT_COMMAND_ID,
                     },
                   },
                 ],
@@ -5248,7 +3659,7 @@ it.layer(
                       state: "completedSuccess",
                       startedAt: 1735689603000,
                       endedAt: 1735689606000,
-                      sourceCommandId: SEND_TEXT_COMMAND_ID_PLACEHOLDER,
+                      sourceCommandId: SEND_TEXT_COMMAND_ID,
                     },
                   },
                   {
@@ -5269,65 +3680,27 @@ it.layer(
         } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
         const wakeGate = yield* Deferred.make<void>();
         const terminalGate = yield* Deferred.make<void>();
-        const driver = yield* makeCommandIdSubstitutingDriver(transcript, (ordinal) =>
-          ordinal === 3
-            ? Deferred.await(wakeGate)
-            : ordinal === 4
-              ? Deferred.await(terminalGate)
-              : Effect.void,
-        );
-        const adapter = yield* makeZcodeAdapterV2({
-          instanceId: "zcode-test" as never,
-          settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
-          environment: { ZCODE_HOME: "/nonexistent-zcode-home" },
-          openClient: makeReplayOpenClient(driver),
+        const { driver, runtime, providerThread } = yield* openReplaySession({
+          transcript,
+          providerSessionId: "psW",
+          substituteCommandIds: true,
+          gate: (entry) => {
+            const ordinal = frameOrdinal(entry.frame);
+            return ordinal === 3
+              ? Deferred.await(wakeGate)
+              : ordinal === 4
+                ? Deferred.await(terminalGate)
+                : Effect.void;
+          },
           continuationRequests: { offer: () => Effect.void },
         });
-        const runtime = yield* adapter
-          .openSession({ ...sessionOpenInput, providerSessionId: "psW" as never })
-          .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
-        const providerThread = yield* runtime.ensureThread(sessionOpenInput);
         const hasPending = runtime.hasPendingBackgroundWork ?? Effect.succeed(false);
         const forThread =
           runtime.hasPendingBackgroundWorkForThread ?? (() => Effect.succeed(false));
         assert.isFalse(yield* hasPending);
         assert.isFalse(yield* forThread(providerThread));
-        const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
-        yield* Stream.runForEach(runtime.events, (event) => Queue.offer(seen, event)).pipe(
-          Effect.forkScoped,
-        );
-        const awaitEvent = Effect.fnUntraced(function* (
-          predicate: (event: ProviderAdapter.ProviderAdapterEvent) => boolean,
-        ) {
-          for (;;) {
-            const event = yield* Queue.take(seen);
-            if (predicate(event)) return event;
-          }
-        });
-        yield* runtime.startTurn({
-          appThread: {
-            id: "thread-1",
-            title: "Parent thread",
-            lineage: { rootThreadId: "thread-1" },
-            modelSelection: { instanceId: "zcode-test", model: `${PROVIDER_ID}/${MODEL_ID}` },
-          } as never,
-          threadId: "thread-1" as never,
-          runId: "run-1" as never,
-          runOrdinal: 1,
-          providerTurnOrdinal: 1,
-          attemptId: "attempt-1" as never,
-          rootNodeId: "node-1" as never,
-          providerThread,
-          message: {
-            messageId: "msg-1" as never,
-            text: "go",
-            attachments: [],
-            createdBy: null,
-            creationSource: "web",
-          } as never,
-          modelSelection: sessionOpenInput.modelSelection,
-          runtimePolicy: sessionOpenInput.runtimePolicy,
-        });
+        const { awaitEvent } = yield* collectEvents(runtime);
+        yield* startTextTurn(runtime, providerThread, "go");
         // The accepted command is owed a turn; idle unload must wait.
         assert.isTrue(yield* hasPending);
         assert.isTrue(yield* forThread(providerThread));
@@ -5363,347 +3736,6 @@ it.layer(
         // probe — its delivery belongs to the continuation run.
         assert.isFalse(yield* hasPending);
         assert.isFalse(yield* forThread(providerThread));
-      }),
-  );
-
-  it.effect(
-    "projects a subagent terminal update after resubscribe even when its spawning turn scrolled out of the rows window",
-    () =>
-      Effect.gen(function* () {
-        const childSnapshot = {
-          ...snapshotFrame,
-          sessionId: "c9",
-          logEpoch: "ec9",
-          control: { ...snapshotFrame.control, phase: "running", sessionEnded: false },
-          rows: {
-            window: [
-              {
-                rowId: 1,
-                createdAt: 1735689600200,
-                createdAtSeq: 1,
-                turnId: "cturn-9",
-                kind: "turnHeader",
-                origin: "userInput",
-                executionKind: "agent",
-                state: "running",
-                startedAt: 1735689600200,
-              },
-            ],
-            totalCount: 1,
-            firstRowId: null,
-          },
-        };
-        const transcript = {
-          provider: "zcode",
-          protocol: "zcode.app-server-v4",
-          version: "1",
-          scenario: "resubscribe zombie heal",
-          entries: [
-            ...seededSessionEntries("t3-psZ"),
-            {
-              type: "expect_outbound",
-              frame: {
-                id: 3,
-                method: "v4/command",
-                params: {
-                  commandId: "<ignored>",
-                  clientId: "t3-psZ",
-                  sessionId: "s1",
-                  issuedAt: "<ignored>",
-                  type: "sendText",
-                  payload: {
-                    text: "spawn",
-                    requestedDelivery: "startNow",
-                    heldQueueDisposition: "keepQueueAndSend",
-                    mode: "build",
-                    planEnabled: false,
-                    modelSelection: {
-                      providerId: PROVIDER_ID,
-                      modelId: MODEL_ID,
-                      options: { reasoningLevel: "low" },
-                    },
-                  },
-                },
-              },
-            },
-            {
-              type: "emit_inbound",
-              frame: {
-                id: 3,
-                result: {
-                  commandId: "c3",
-                  status: "accepted",
-                  revisionAtDecision: 1,
-                  result: { type: "inputAccepted", delivery: "startNow", inputId: "in1" },
-                },
-              },
-            },
-            {
-              type: "emit_inbound",
-              frame: wireFrame(2, {
-                kind: "deltas",
-                deltas: [
-                  {
-                    op: "row.upserted",
-                    row: {
-                      rowId: 7,
-                      createdAt: 1735689600000,
-                      createdAtSeq: 7,
-                      turnId: "turn-9",
-                      kind: "turnHeader",
-                      origin: "userInput",
-                      state: "running",
-                      startedAt: 1735689600000,
-                      sourceCommandId: SEND_TEXT_COMMAND_ID_PLACEHOLDER,
-                    },
-                  },
-                  {
-                    op: "row.upserted",
-                    row: {
-                      rowId: 8,
-                      createdAt: 1735689600100,
-                      createdAtSeq: 8,
-                      turnId: "turn-9",
-                      kind: "subagent",
-                      subagentType: "Explore",
-                      status: "running",
-                      summaryText: "",
-                      childSessionId: "c9",
-                    },
-                  },
-                ],
-              }),
-            },
-            // Running child is eagerly subscribed.
-            {
-              type: "expect_outbound",
-              frame: {
-                id: 4,
-                method: "v4/conversation/subscribe",
-                params: {
-                  topic: "conversation/c9",
-                  connectionId: "t3-psZ",
-                  clientMode: "desktop-continuous",
-                },
-              },
-            },
-            {
-              type: "emit_inbound",
-              frame: {
-                id: 4,
-                result: { ack: { subscriptionId: "subc9", mode: "snapshot", logEpoch: "ec9" } },
-              },
-            },
-            {
-              type: "emit_inbound",
-              frame: wireFrame(
-                1,
-                { kind: "snapshot", snapshot: childSnapshot },
-                "initial",
-                "conversation/c9",
-                "subc9",
-              ),
-            },
-            // Idle unload releases the parent conversation: unsubscribe +
-            // session/close go out.
-            {
-              type: "expect_outbound",
-              frame: {
-                id: 5,
-                method: "v4/conversation/unsubscribe",
-                params: {
-                  topic: "conversation/s1",
-                  subscriptionId: "sub1",
-                  connectionId: "t3-psZ",
-                },
-              },
-            },
-            {
-              type: "emit_inbound",
-              frame: { id: 5, result: { ok: true } },
-            },
-            {
-              type: "expect_outbound",
-              frame: { id: 6, method: "session/close", params: { sessionId: "s1" } },
-            },
-            {
-              type: "emit_inbound",
-              frame: { id: 6, result: { closed: true } },
-            },
-            // Resume: tail-window snapshot drops turn-9's header but keeps
-            // the still-running subagent row.
-            {
-              type: "expect_outbound",
-              frame: {
-                id: 7,
-                method: "v4/conversation/subscribe",
-                params: {
-                  topic: "conversation/s1",
-                  connectionId: "t3-psZ",
-                  clientMode: "desktop-continuous",
-                },
-              },
-            },
-            {
-              type: "emit_inbound",
-              frame: {
-                id: 7,
-                result: { ack: { subscriptionId: "sub1b", mode: "snapshot", logEpoch: "e1" } },
-              },
-            },
-            {
-              type: "emit_inbound",
-              frame: wireFrame(
-                4,
-                {
-                  kind: "snapshot",
-                  snapshot: {
-                    ...rollbackSnapshot,
-                    rows: {
-                      window: [
-                        {
-                          rowId: 8,
-                          createdAt: 1735689600100,
-                          createdAtSeq: 8,
-                          turnId: "turn-9",
-                          kind: "subagent",
-                          subagentType: "Explore",
-                          status: "running",
-                          summaryText: "",
-                          childSessionId: "c9",
-                        },
-                      ],
-                      totalCount: 8,
-                      firstRowId: 8,
-                    },
-                  },
-                },
-                "initial",
-                "conversation/s1",
-                "sub1b",
-              ),
-            },
-            // The child completes: its row upsert arrives on the parent
-            // topic while turn-9 is still unadopted.
-            {
-              type: "emit_inbound",
-              frame: wireFrame(
-                5,
-                {
-                  kind: "deltas",
-                  deltas: [
-                    {
-                      op: "row.upserted",
-                      row: {
-                        rowId: 8,
-                        createdAt: 1735689600100,
-                        createdAtSeq: 9,
-                        turnId: "turn-9",
-                        kind: "subagent",
-                        subagentType: "Explore",
-                        status: "success",
-                        summaryText: "explored the codebase",
-                        childSessionId: "c9",
-                        endedAt: 1735689609000,
-                      },
-                    },
-                    {
-                      op: "state.updated",
-                      patch: {
-                        subagents: {
-                          revision: 2,
-                          childSessionIds: ["c9"],
-                          running: [],
-                          endedTotal: 1,
-                        },
-                      },
-                    },
-                  ],
-                },
-                "online",
-                "conversation/s1",
-                "sub1b",
-              ),
-            },
-          ],
-        } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
-        const driver = yield* makeCommandIdSubstitutingDriver(transcript);
-        const adapter = yield* makeZcodeAdapterV2({
-          instanceId: "zcode-test" as never,
-          settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
-          environment: { ZCODE_HOME: "/nonexistent-zcode-home" },
-          openClient: makeReplayOpenClient(driver),
-        });
-        const runtime = yield* adapter
-          .openSession({ ...sessionOpenInput, providerSessionId: "psZ" as never })
-          .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
-        const providerThread = yield* runtime.ensureThread(sessionOpenInput);
-        const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
-        yield* Stream.runForEach(runtime.events, (event) => Queue.offer(seen, event)).pipe(
-          Effect.forkScoped,
-        );
-        const awaitEvent = Effect.fnUntraced(function* (
-          predicate: (event: ProviderAdapter.ProviderAdapterEvent) => boolean,
-        ) {
-          for (;;) {
-            const event = yield* Queue.take(seen);
-            if (predicate(event)) return event;
-          }
-        });
-        yield* runtime.startTurn({
-          appThread: {
-            id: "thread-1",
-            title: "Parent thread",
-            lineage: { rootThreadId: "thread-1" },
-            modelSelection: { instanceId: "zcode-test", model: `${PROVIDER_ID}/${MODEL_ID}` },
-          } as never,
-          threadId: "thread-1" as never,
-          runId: "run-9" as never,
-          runOrdinal: 9,
-          providerTurnOrdinal: 9,
-          attemptId: "attempt-9" as never,
-          rootNodeId: "node-9" as never,
-          providerThread,
-          message: {
-            messageId: "msg-9" as never,
-            text: "spawn",
-            attachments: [],
-            createdBy: null,
-            creationSource: "web",
-          } as never,
-          modelSelection: sessionOpenInput.modelSelection,
-          runtimePolicy: sessionOpenInput.runtimePolicy,
-        });
-        yield* awaitEvent(
-          (event) => event.type === "subagent.updated" && event.subagent.status === "running",
-        );
-        const unloadThread = runtime.unloadThread;
-        if (unloadThread === undefined) return yield* Effect.die("unloadThread unsupported");
-        yield* unloadThread({ providerThread });
-        yield* runtime.resumeThread({
-          providerThread,
-          threadId: "thread-1" as never,
-          modelSelection: sessionOpenInput.modelSelection,
-          runtimePolicy: sessionOpenInput.runtimePolicy,
-        });
-        // turn-9 is outside the resubscribed window: its terminal subagent
-        // update must still land through the recorded anchor.
-        const done = yield* awaitEvent(
-          (event) => event.type === "subagent.updated" && event.subagent.status === "completed",
-        );
-        assert.equal(
-          done.type === "subagent.updated" ? done.subagent.status : undefined,
-          "completed",
-        );
-        yield* awaitEvent(
-          (event) =>
-            event.type === "turn_item.updated" &&
-            event.turnItem.type === "subagent" &&
-            event.turnItem.status === "completed",
-        );
-        const st = yield* Ref.get(driver.state);
-        assert.isNull(st.failure, JSON.stringify(st.failure));
-        assert.equal(st.cursor, transcript.entries.length);
       }),
   );
 
@@ -5782,35 +3814,17 @@ it.layer(
           },
         ],
       } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
-      const driver = yield* ZCodeReplay.makeReplayDriver(transcript);
       const offers =
         yield* Queue.unbounded<ProviderContinuationRequests.ProviderContinuationRequest>();
-      const adapter = yield* makeZcodeAdapterV2({
-        instanceId: "zcode-test" as never,
-        settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
-        environment: { ZCODE_HOME: "/nonexistent-zcode-home" },
-        openClient: makeReplayOpenClient(driver),
+      const { driver, runtime, providerThread } = yield* openReplaySession({
+        transcript,
+        providerSessionId: "psA",
         continuationRequests: {
           offer: (request) => Queue.offer(offers, request).pipe(Effect.asVoid),
         },
       });
       const allocator = yield* IdAllocator.IdAllocatorV2;
-      const runtime = yield* adapter
-        .openSession({ ...sessionOpenInput, providerSessionId: "psA" as never })
-        .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
-      const providerThread = yield* runtime.ensureThread(sessionOpenInput);
-      const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
-      yield* Stream.runForEach(runtime.events, (event) => Queue.offer(seen, event)).pipe(
-        Effect.forkScoped,
-      );
-      const awaitEvent = Effect.fnUntraced(function* (
-        predicate: (event: ProviderAdapter.ProviderAdapterEvent) => boolean,
-      ) {
-        for (;;) {
-          const event = yield* Queue.take(seen);
-          if (predicate(event)) return event;
-        }
-      });
+      const { seen, awaitEvent } = yield* collectEvents(runtime);
       yield* runtime.readThreadSnapshot({ providerThread });
       // The wake header offers exactly one continuation for the parent
       // thread; nothing about the wake turn is projected while it waits.
@@ -5834,29 +3848,15 @@ it.layer(
       );
       // The continuation service dispatches a provider-authored message;
       // the adapter claims the wake turn without prompting the CLI.
-      yield* runtime.startTurn({
-        appThread: {
-          id: "thread-1",
-          title: "Parent thread",
-          lineage: { rootThreadId: "thread-1" },
-          modelSelection: { instanceId: "zcode-test", model: `${PROVIDER_ID}/${MODEL_ID}` },
-        } as never,
-        threadId: "thread-1" as never,
-        runId: "run-2" as never,
+      yield* startTextTurn(runtime, providerThread, "Background task completed.", {
+        messageId: "msg-2",
+        createdBy: "agent",
+        creationSource: "provider",
+        runId: "run-2",
         runOrdinal: 2,
         providerTurnOrdinal: 2,
-        attemptId: "attempt-2" as never,
-        rootNodeId: "node-2" as never,
-        providerThread,
-        message: {
-          messageId: "msg-2" as never,
-          text: "Background task completed.",
-          attachments: [],
-          createdBy: "agent",
-          creationSource: "provider",
-        } as never,
-        modelSelection: sessionOpenInput.modelSelection,
-        runtimePolicy: sessionOpenInput.runtimePolicy,
+        attemptId: "attempt-2",
+        rootNodeId: "node-2",
       });
       const bgTurnId = allocator.derive.providerTurn({
         driver: "zcode" as never,
@@ -5957,61 +3957,29 @@ it.layer(
           },
         ],
       } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
-      const driver = yield* ZCodeReplay.makeReplayDriver(transcript);
       const offers =
         yield* Queue.unbounded<ProviderContinuationRequests.ProviderContinuationRequest>();
-      const adapter = yield* makeZcodeAdapterV2({
-        instanceId: "zcode-test" as never,
-        settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
-        environment: { ZCODE_HOME: "/nonexistent-zcode-home" },
-        openClient: makeReplayOpenClient(driver),
+      const { driver, runtime, providerThread } = yield* openReplaySession({
+        transcript,
+        providerSessionId: "psB",
         continuationRequests: {
           offer: (request) => Queue.offer(offers, request).pipe(Effect.asVoid),
         },
       });
       const allocator = yield* IdAllocator.IdAllocatorV2;
-      const runtime = yield* adapter
-        .openSession({ ...sessionOpenInput, providerSessionId: "psB" as never })
-        .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
-      const providerThread = yield* runtime.ensureThread(sessionOpenInput);
-      const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
-      yield* Stream.runForEach(runtime.events, (event) => Queue.offer(seen, event)).pipe(
-        Effect.forkScoped,
-      );
-      const awaitEvent = Effect.fnUntraced(function* (
-        predicate: (event: ProviderAdapter.ProviderAdapterEvent) => boolean,
-      ) {
-        for (;;) {
-          const event = yield* Queue.take(seen);
-          if (predicate(event)) return event;
-        }
-      });
+      const { awaitEvent } = yield* collectEvents(runtime);
       yield* runtime.readThreadSnapshot({ providerThread });
       const offer = yield* Queue.take(offers);
       assert.equal(offer.threadId, "thread-1");
-      yield* runtime.startTurn({
-        appThread: {
-          id: "thread-1",
-          title: "Parent thread",
-          lineage: { rootThreadId: "thread-1" },
-          modelSelection: { instanceId: "zcode-test", model: `${PROVIDER_ID}/${MODEL_ID}` },
-        } as never,
-        threadId: "thread-1" as never,
-        runId: "run-2" as never,
+      yield* startTextTurn(runtime, providerThread, "Background task completed.", {
+        messageId: "msg-2",
+        createdBy: "agent",
+        creationSource: "provider",
+        runId: "run-2",
         runOrdinal: 2,
         providerTurnOrdinal: 2,
-        attemptId: "attempt-2" as never,
-        rootNodeId: "node-2" as never,
-        providerThread,
-        message: {
-          messageId: "msg-2" as never,
-          text: "Background task completed.",
-          attachments: [],
-          createdBy: "agent",
-          creationSource: "provider",
-        } as never,
-        modelSelection: sessionOpenInput.modelSelection,
-        runtimePolicy: sessionOpenInput.runtimePolicy,
+        attemptId: "attempt-2",
+        rootNodeId: "node-2",
       });
       const fastTurnId = allocator.derive.providerTurn({
         driver: "zcode" as never,
@@ -6183,117 +4151,31 @@ it.layer(
           },
           // Cold path: the child conversation is only subscribed now, via
           // readThreadSnapshot — no eager seed ever ran for it.
-          {
-            type: "expect_outbound",
-            frame: {
-              id: 4,
-              method: "v4/conversation/subscribe",
-              params: {
-                topic: "conversation/child-1",
-                connectionId: "t3-psG",
-                clientMode: "desktop-continuous",
-              },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: {
-              id: 4,
-              result: { ack: { subscriptionId: "subc1", mode: "snapshot", logEpoch: "ec1" } },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: wireFrame(
-              1,
-              { kind: "snapshot", snapshot: childSnapshot },
-              "initial",
-              "conversation/child-1",
-              "subc1",
-            ),
-          },
+          subscribeEntry(4, "t3-psG", "conversation/child-1"),
+          subscribeAck(4, "subc1", "ec1"),
+          initialSnapshotEntry(1, childSnapshot, "conversation/child-1", "subc1"),
           // The grandchild row inside the cold child must still create
           // and subscribe its own conversation.
-          {
-            type: "expect_outbound",
-            frame: {
-              id: 5,
-              method: "v4/conversation/subscribe",
-              params: {
-                topic: "conversation/gc-1",
-                connectionId: "t3-psG",
-                clientMode: "desktop-continuous",
-              },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: {
-              id: 5,
-              result: { ack: { subscriptionId: "subg1", mode: "snapshot", logEpoch: "eg1" } },
-            },
-          },
-          {
-            type: "emit_inbound",
-            frame: wireFrame(
-              1,
-              { kind: "snapshot", snapshot: gcSnapshot },
-              "initial",
-              "conversation/gc-1",
-              "subg1",
-            ),
-          },
+          subscribeEntry(5, "t3-psG", "conversation/gc-1"),
+          subscribeAck(5, "subg1", "eg1"),
+          initialSnapshotEntry(1, gcSnapshot, "conversation/gc-1", "subg1"),
         ],
       } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
-      const driver = yield* ZCodeReplay.makeReplayDriver(transcript);
-      const adapter = yield* makeZcodeAdapterV2({
-        instanceId: "zcode-test" as never,
-        settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
-        environment: { ZCODE_HOME: "/nonexistent-zcode-home" },
-        openClient: makeReplayOpenClient(driver),
+      const { driver, runtime, providerThread } = yield* openReplaySession({
+        transcript,
+        providerSessionId: "psG",
       });
-      const runtime = yield* adapter
-        .openSession({ ...sessionOpenInput, providerSessionId: "psG" as never })
-        .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
-      const providerThread = yield* runtime.ensureThread(sessionOpenInput);
-      const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
-      yield* Stream.runForEach(runtime.events, (event) => Queue.offer(seen, event)).pipe(
-        Effect.forkScoped,
-      );
-      const awaitEvent = Effect.fnUntraced(function* (
-        predicate: (event: ProviderAdapter.ProviderAdapterEvent) => boolean,
-      ) {
-        for (;;) {
-          const event = yield* Queue.take(seen);
-          if (predicate(event)) return event;
-        }
-      });
+      const { awaitEvent } = yield* collectEvents(runtime);
       yield* runtime.readThreadSnapshot({ providerThread });
       // A T3 turn gives the root conversation its appThread — the datum
       // the cold child's rebuild chains from.
-      yield* runtime.startTurn({
-        appThread: {
-          id: "thread-1",
-          title: "Parent thread",
-          lineage: { rootThreadId: "thread-1" },
-          modelSelection: { instanceId: "zcode-test", model: `${PROVIDER_ID}/${MODEL_ID}` },
-        } as never,
-        threadId: "thread-1" as never,
-        runId: "run-1" as never,
+      yield* startTextTurn(runtime, providerThread, "hi", {
+        messageId: "msg-3",
+        runId: "run-1",
         runOrdinal: 3,
         providerTurnOrdinal: 3,
-        attemptId: "attempt-3" as never,
-        rootNodeId: "node-3" as never,
-        providerThread,
-        message: {
-          messageId: "msg-3" as never,
-          text: "hi",
-          attachments: [],
-          createdBy: null,
-          creationSource: "web",
-        } as never,
-        modelSelection: sessionOpenInput.modelSelection,
-        runtimePolicy: sessionOpenInput.runtimePolicy,
+        attemptId: "attempt-3",
+        rootNodeId: "node-3",
       });
       const turn1ProviderTurnId = allocator.derive.providerTurn({
         driver: "zcode" as never,
@@ -6423,21 +4305,11 @@ it.layer(
           },
         ],
       } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
-      const driver = yield* ZCodeReplay.makeReplayDriver(transcript);
-      const adapter = yield* makeZcodeAdapterV2({
-        instanceId: "zcode-test" as never,
-        settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
-        environment: { ZCODE_HOME: "/nonexistent-zcode-home" },
-        openClient: makeReplayOpenClient(driver),
+      const { driver, runtime, providerThread } = yield* openReplaySession({
+        transcript,
+        providerSessionId: "ps9",
       });
-      const runtime = yield* adapter
-        .openSession({ ...sessionOpenInput, providerSessionId: "ps9" as never })
-        .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
-      const providerThread = yield* runtime.ensureThread(sessionOpenInput);
-      const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
-      yield* Stream.runForEach(runtime.events, (event) => Queue.offer(seen, event)).pipe(
-        Effect.forkScoped,
-      );
+      const { seen } = yield* collectEvents(runtime);
       yield* runtime.readThreadSnapshot({ providerThread });
       for (;;) {
         const event = yield* Queue.take(seen);
@@ -6467,81 +4339,11 @@ it.layer(
           version: "1",
           scenario: "p5 pending background work signals",
           entries: [
-            {
-              type: "emit_inbound",
-              frame: {
-                method: "startup/storageState",
-                params: {
-                  schemaVersion: 1,
-                  attemptId: "a1",
-                  sequence: 1,
-                  databaseId: "db",
-                  databaseKind: "session",
-                  phase: "ready",
-                  elapsedMs: 1,
-                },
-              },
-            },
-            {
-              type: "expect_outbound",
-              frame: {
-                id: 1,
-                method: "v4/command",
-                params: {
-                  commandId: "<ignored>",
-                  clientId: "t3-ps10",
-                  sessionId: null,
-                  issuedAt: "<ignored>",
-                  type: "createSession",
-                  payload: {
-                    workspaceId: "/tmp/ws",
-                    config: {
-                      mode: "build",
-                      planEnabled: false,
-                      provider: PROVIDER_ID,
-                      model: MODEL_ID,
-                      thought: "low",
-                      modelSelection: {
-                        providerId: PROVIDER_ID,
-                        modelId: MODEL_ID,
-                        options: { reasoningLevel: "low" },
-                      },
-                    },
-                  },
-                },
-              },
-            },
-            {
-              type: "emit_inbound",
-              frame: {
-                id: 1,
-                result: {
-                  commandId: "c1",
-                  status: "accepted",
-                  revisionAtDecision: 0,
-                  result: { type: "createSession", sessionId: "s1" },
-                },
-              },
-            },
-            {
-              type: "expect_outbound",
-              frame: {
-                id: 2,
-                method: "v4/conversation/subscribe",
-                params: {
-                  topic: "conversation/s1",
-                  connectionId: "t3-ps10",
-                  clientMode: "desktop-continuous",
-                },
-              },
-            },
-            {
-              type: "emit_inbound",
-              frame: {
-                id: 2,
-                result: { ack: { subscriptionId: "sub1", mode: "snapshot", logEpoch: "e1" } },
-              },
-            },
+            storageStateEntry(),
+            createSessionEntry({ id: 1, clientTag: "t3-ps10" }),
+            createSessionResult(1, "s1", 0),
+            subscribeEntry(2, "t3-ps10", "conversation/s1"),
+            subscribeAck(2, "sub1", "e1"),
             // A live session carrying every pending signal at once: running
             // background work, a running subagent, and an active goal loop.
             {
@@ -6613,27 +4415,11 @@ it.layer(
             },
           ],
         } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
-        const driver = yield* ZCodeReplay.makeReplayDriver(transcript);
-        const adapter = yield* makeZcodeAdapterV2({
-          instanceId: "zcode-test" as never,
-          settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
-          environment: { ZCODE_HOME: "/nonexistent-zcode-home" },
-          openClient: makeReplayOpenClient(driver),
+        const { driver, runtime, providerThread } = yield* openReplaySession({
+          transcript,
+          providerSessionId: "ps10",
         });
-        const runtime = yield* adapter
-          .openSession({ ...sessionOpenInput, providerSessionId: "ps10" as never })
-          .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
-        const providerThread = yield* runtime.ensureThread(sessionOpenInput);
-        const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
-        yield* Stream.runForEach(runtime.events, (event) => Queue.offer(seen, event)).pipe(
-          Effect.forkScoped,
-        );
-        const awaitProviderThreadUpdate = Effect.fnUntraced(function* () {
-          for (;;) {
-            const event = yield* Queue.take(seen);
-            if (event.type === "provider_thread.updated") return event;
-          }
-        });
+        const { awaitEvent } = yield* collectEvents(runtime);
         yield* runtime.readThreadSnapshot({ providerThread });
         const hasPending = runtime.hasPendingBackgroundWork ?? Effect.succeed(false);
         // Signals are already applied once readThreadSnapshot returns.
@@ -6641,8 +4427,8 @@ it.layer(
         // Each control patch republishes provider_thread.updated — the apply
         // milestone. After the clearing emit the live-but-idle session is not
         // pending work.
-        yield* awaitProviderThreadUpdate();
-        yield* awaitProviderThreadUpdate();
+        yield* awaitEvent((event) => event.type === "provider_thread.updated");
+        yield* awaitEvent((event) => event.type === "provider_thread.updated");
         assert.isFalse(yield* hasPending);
         const st = yield* Ref.get(driver.state);
         assert.isNull(st.failure, JSON.stringify(st.failure));
@@ -6663,29 +4449,10 @@ it.layer(
         scenario: "p6 workspace catalog",
         entries: [
           ...seededSessionEntries("t3-ps6"),
+          subscribeEntry(3, "t3-ps6", "workspace-config//tmp/ws"),
+          subscribeAck(3, "wcs1", "e1"),
           {
-            type: "expect_outbound" as const,
-            frame: {
-              id: 3,
-              method: "v4/conversation/subscribe",
-              params: {
-                topic: "workspace-config//tmp/ws",
-                connectionId: "t3-ps6",
-                clientMode: "desktop-continuous",
-              },
-            },
-          },
-          {
-            type: "emit_inbound" as const,
-            frame: {
-              id: 3,
-              result: {
-                ack: { subscriptionId: "wcs1", mode: "snapshot", logEpoch: "e1" },
-              },
-            },
-          },
-          {
-            type: "emit_inbound" as const,
+            type: "emit_inbound",
             frame: wireFrame(
               1,
               {
@@ -6714,19 +4481,12 @@ it.layer(
           },
         ],
       } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
-      const driver = yield* ZCodeReplay.makeReplayDriver(transcript);
-      const adapter = yield* makeZcodeAdapterV2({
-        instanceId: "zcode-test" as never,
-        settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
-        environment: { ZCODE_HOME: "/nonexistent-zcode-home" },
-        openClient: makeReplayOpenClient(driver),
+      const { driver } = yield* openReplaySession({
+        transcript,
+        providerSessionId: "ps6",
         onWorkspaceConfig: (workspaceId, state) =>
-          Deferred.succeed(gotConfig, { workspaceId, state }).pipe(Effect.asVoid),
+          Deferred.succeed(gotConfig, { workspaceId, state: state as never }).pipe(Effect.asVoid),
       });
-      const runtime = yield* adapter
-        .openSession({ ...sessionOpenInput, providerSessionId: "ps6" as never })
-        .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
-      yield* runtime.ensureThread(sessionOpenInput);
       const pushed = yield* Deferred.await(gotConfig);
       assert.equal(pushed.workspaceId, "/tmp/ws");
       assert.equal(pushed.state.slashCommands[0]?.name, "review");
@@ -6745,56 +4505,33 @@ it.layer(
         scenario: "registry model-id spelling",
         entries: [
           ...seededSessionEntries("t3-psM").slice(0, 1),
-          {
-            type: "expect_outbound" as const,
-            frame: {
-              id: 1,
-              method: "v4/command",
-              params: {
-                commandId: "<ignored>",
-                clientId: "t3-psM",
-                sessionId: null,
-                issuedAt: "<ignored>",
-                type: "createSession",
-                payload: {
-                  workspaceId: "/tmp/ws",
-                  config: {
-                    mode: "build",
-                    planEnabled: false,
-                    provider: PROVIDER_ID,
-                    model: "GLM-5.4",
-                    thought: "max",
-                    modelSelection: {
-                      providerId: PROVIDER_ID,
-                      modelId: "GLM-5.4",
-                      options: { reasoningLevel: "max" },
-                    },
-                  },
-                },
+          createSessionEntry({
+            id: 1,
+            clientTag: "t3-psM",
+            config: {
+              mode: "build",
+              planEnabled: false,
+              provider: PROVIDER_ID,
+              model: "GLM-5.4",
+              thought: "max",
+              modelSelection: {
+                providerId: PROVIDER_ID,
+                modelId: "GLM-5.4",
+                options: { reasoningLevel: "max" },
               },
             },
-          },
-          {
-            type: "emit_inbound" as const,
-            frame: {
-              id: 1,
-              result: {
-                commandId: "c1",
-                status: "accepted",
-                revisionAtDecision: 0,
-                result: { type: "createSession", sessionId: "s1" },
-              },
-            },
-          },
+          }),
+          createSessionResult(1, "s1", 0),
           ...seededSessionEntries("t3-psM").slice(3),
         ],
       } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
-      const driver = yield* ZCodeReplay.makeReplayDriver(transcript);
-      const adapter = yield* makeZcodeAdapterV2({
-        instanceId: "zcode-test" as never,
-        settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
-        environment: { ZCODE_HOME: "/nonexistent-zcode-home" },
-        openClient: makeReplayOpenClient(driver),
+      const legacySlugSelection = {
+        model: "builtin:zai-coding-plan\\glm-5.4",
+        options: [],
+      };
+      const { driver } = yield* openReplaySession({
+        transcript,
+        providerSessionId: "psM",
         models: Effect.succeed([
           {
             slug: `${PROVIDER_ID}/GLM-5.4`,
@@ -6803,23 +4540,15 @@ it.layer(
             capabilities: null,
           },
         ]),
-      });
-      const runtime = yield* adapter
-        .openSession({
-          ...sessionOpenInput,
-          providerSessionId: "psM" as never,
-          // An ACP-era picker slug carries the model id in lowercase.
-          modelSelection: { model: "builtin:zai-coding-plan\\glm-5.4", options: [] } as never,
+        open: {
+          modelSelection: legacySlugSelection,
           runtimePolicy: {
             runtimeMode: "approval-required",
             interactionMode: "default",
             cwd: "/tmp/ws",
-          } as never,
-        })
-        .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
-      yield* runtime.ensureThread({
-        ...sessionOpenInput,
-        modelSelection: { model: "builtin:zai-coding-plan\\glm-5.4", options: [] } as never,
+          },
+        },
+        ensure: { modelSelection: legacySlugSelection },
       });
       const st = yield* Ref.get(driver.state);
       assert.isNull(st.failure, JSON.stringify(st.failure));
@@ -6890,7 +4619,7 @@ it.layer(
                     origin: "userInput",
                     state: "running",
                     startedAt: 1735689603000,
-                    sourceCommandId: "<sendText-commandId>",
+                    sourceCommandId: SEND_TEXT_COMMAND_ID,
                   },
                 },
               ],
@@ -6917,86 +4646,14 @@ it.layer(
           },
         ],
       } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
-      const sentCommandId = yield* Ref.make<string | undefined>(undefined);
-      const driver = yield* ZCodeReplay.makeReplayDriver(transcript, {
-        onOutbound: (actual) => {
-          const frame = actual as {
-            method?: string;
-            params?: { type?: string; commandId?: string };
-          };
-          return frame.method === "v4/command" && frame.params?.type === "sendText"
-            ? Ref.set(sentCommandId, frame.params.commandId)
-            : Effect.void;
-        },
-        beforeEmitInbound: (entry) =>
-          Ref.get(sentCommandId).pipe(
-            Effect.andThen((commandId) =>
-              Effect.sync(() => {
-                const params = (
-                  entry.frame as {
-                    params?: {
-                      frame?: {
-                        payload?: { deltas?: Array<{ row?: Record<string, unknown> }> };
-                      };
-                    };
-                  }
-                ).params?.frame?.payload;
-                for (const delta of params?.deltas ?? []) {
-                  if (delta.row?.sourceCommandId === "<sendText-commandId>") {
-                    delta.row.sourceCommandId = commandId;
-                  }
-                }
-              }),
-            ),
-          ),
+      const { driver, runtime, providerThread } = yield* openReplaySession({
+        transcript,
+        providerSessionId: "psR",
+        substituteCommandIds: true,
       });
-      const adapter = yield* makeZcodeAdapterV2({
-        instanceId: "zcode-test" as never,
-        settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
-        environment: { ZCODE_HOME: "/nonexistent-zcode-home" },
-        openClient: makeReplayOpenClient(driver),
-      });
-      const runtime = yield* adapter
-        .openSession({ ...sessionOpenInput, providerSessionId: "psR" as never })
-        .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
-      const providerThread = yield* runtime.ensureThread(sessionOpenInput);
-      const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
-      yield* Stream.runForEach(runtime.events, (event) => Queue.offer(seen, event)).pipe(
-        Effect.forkScoped,
-      );
-      const awaitEvent = Effect.fnUntraced(function* (
-        predicate: (event: ProviderAdapter.ProviderAdapterEvent) => boolean,
-      ) {
-        for (;;) {
-          const event = yield* Queue.take(seen);
-          if (predicate(event)) return event;
-        }
-      });
+      const { awaitEvent } = yield* collectEvents(runtime);
       yield* runtime.readThreadSnapshot({ providerThread });
-      yield* runtime.startTurn({
-        appThread: {
-          id: "thread-1",
-          title: "Parent thread",
-          lineage: { rootThreadId: "thread-1" },
-          modelSelection: { instanceId: "zcode-test", model: `${PROVIDER_ID}/${MODEL_ID}` },
-        } as never,
-        threadId: "thread-1" as never,
-        runId: "run-1" as never,
-        runOrdinal: 1,
-        providerTurnOrdinal: 1,
-        attemptId: "attempt-1" as never,
-        rootNodeId: "node-1" as never,
-        providerThread,
-        message: {
-          messageId: "msg-1" as never,
-          text: "work",
-          attachments: [],
-          createdBy: null,
-          creationSource: "web",
-        } as never,
-        modelSelection: sessionOpenInput.modelSelection,
-        runtimePolicy: sessionOpenInput.runtimePolicy,
-      });
+      yield* startTextTurn(runtime, providerThread, "work");
       yield* awaitEvent(
         (event) =>
           event.type === "provider_turn.updated" && event.providerTurn.status === "running",
@@ -7060,35 +4717,33 @@ it.layer(
           },
         ],
       } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
-      const driver = yield* ZCodeReplay.makeReplayDriver(transcript);
-      const adapter = yield* makeZcodeAdapterV2({
-        instanceId: "zcode-test" as never,
-        settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
-        environment: { ZCODE_HOME: "/nonexistent-zcode-home" },
-        openClient: makeReplayOpenClient(driver),
+      const { driver, runtime } = yield* openReplaySession({
+        transcript,
+        providerSessionId: "psG",
       });
-      const runtime = yield* adapter
-        .openSession({ ...sessionOpenInput, providerSessionId: "psG" as never })
-        .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
-      yield* runtime.ensureThread(sessionOpenInput);
-      const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
-      yield* Stream.runForEach(runtime.events, (event) => Queue.offer(seen, event)).pipe(
-        Effect.forkScoped,
+      const { awaitEvent } = yield* collectEvents(runtime);
+      const active = yield* awaitEvent(
+        (event) =>
+          event.type === "provider_thread.updated" &&
+          event.providerThread.goal?.status === "active",
       );
-      const awaitGoal = Effect.fnUntraced(function* (
-        predicate: (goal: OrchestrationV2ProviderThread["goal"]) => boolean,
-      ) {
-        for (;;) {
-          const event = yield* Queue.take(seen);
-          if (event.type === "provider_thread.updated" && predicate(event.providerThread.goal)) {
-            return event.providerThread.goal;
-          }
-        }
-      });
-      const active = yield* awaitGoal((goal) => goal?.status === "active");
-      assert.equal(active?.objective, "Ship the feature");
-      const complete = yield* awaitGoal((goal) => goal?.status === "complete");
-      assert.equal(complete?.checks, 1);
+      assert.equal(
+        active.type === "provider_thread.updated"
+          ? active.providerThread.goal?.objective
+          : undefined,
+        "Ship the feature",
+      );
+      const complete = yield* awaitEvent(
+        (event) =>
+          event.type === "provider_thread.updated" &&
+          event.providerThread.goal?.status === "complete",
+      );
+      assert.equal(
+        complete.type === "provider_thread.updated"
+          ? complete.providerThread.goal?.checks
+          : undefined,
+        1,
+      );
       const st = yield* Ref.get(driver.state);
       assert.isNull(st.failure, JSON.stringify(st.failure));
       assert.equal(st.cursor, transcript.entries.length);
@@ -7158,7 +4813,7 @@ it.layer(
                     origin: "userInput",
                     state: "running",
                     startedAt: 1735689603000,
-                    sourceCommandId: "<sendText-commandId>",
+                    sourceCommandId: SEND_TEXT_COMMAND_ID,
                   },
                 },
                 {
@@ -7173,7 +4828,7 @@ it.layer(
                         {
                           kind: "primaryTurn",
                           foregroundExecutionId: "fe-9",
-                          sourceCommandId: "<sendText-commandId>",
+                          sourceCommandId: SEND_TEXT_COMMAND_ID,
                           startedAt: 1735689600000,
                         },
                       ],
@@ -7222,7 +4877,7 @@ it.layer(
                     state: "completedInterrupted",
                     startedAt: 1735689603000,
                     endedAt: 1735689608000,
-                    sourceCommandId: "<sendText-commandId>",
+                    sourceCommandId: SEND_TEXT_COMMAND_ID,
                   },
                 },
               ],
@@ -7230,90 +4885,14 @@ it.layer(
           },
         ],
       } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
-      const sentCommandId = yield* Ref.make<string | undefined>(undefined);
-      const driver = yield* ZCodeReplay.makeReplayDriver(transcript, {
-        onOutbound: (actual) => {
-          const frame = actual as {
-            method?: string;
-            params?: { type?: string; commandId?: string };
-          };
-          return frame.method === "v4/command" && frame.params?.type === "sendText"
-            ? Ref.set(sentCommandId, frame.params.commandId)
-            : Effect.void;
-        },
-        beforeEmitInbound: (entry) =>
-          Ref.get(sentCommandId).pipe(
-            Effect.andThen((commandId) =>
-              Effect.sync(() => {
-                const params = (
-                  entry.frame as {
-                    params?: {
-                      frame?: {
-                        payload?: {
-                          deltas?: Array<{
-                            row?: Record<string, unknown>;
-                            patch?: {
-                              control?: { activeWorks?: Array<Record<string, unknown>> };
-                            };
-                          }>;
-                        };
-                      };
-                    };
-                  }
-                ).params?.frame?.payload;
-                for (const delta of params?.deltas ?? []) {
-                  if (delta.row?.sourceCommandId === "<sendText-commandId>") {
-                    delta.row.sourceCommandId = commandId;
-                  }
-                  for (const work of delta.patch?.control?.activeWorks ?? []) {
-                    if (work.sourceCommandId === "<sendText-commandId>") {
-                      work.sourceCommandId = commandId;
-                    }
-                  }
-                }
-              }),
-            ),
-          ),
+      const { driver, runtime, providerThread } = yield* openReplaySession({
+        transcript,
+        providerSessionId: "psI",
+        substituteCommandIds: true,
       });
-      const adapter = yield* makeZcodeAdapterV2({
-        instanceId: "zcode-test" as never,
-        settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
-        environment: { ZCODE_HOME: "/nonexistent-zcode-home" },
-        openClient: makeReplayOpenClient(driver),
-      });
-      const runtime = yield* adapter
-        .openSession({ ...sessionOpenInput, providerSessionId: "psI" as never })
-        .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
-      const providerThread = yield* runtime.ensureThread(sessionOpenInput);
-      const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
-      yield* Stream.runForEach(runtime.events, (event) => Queue.offer(seen, event)).pipe(
-        Effect.forkScoped,
-      );
+      const { seen } = yield* collectEvents(runtime);
       yield* runtime.readThreadSnapshot({ providerThread });
-      yield* runtime.startTurn({
-        appThread: {
-          id: "thread-1",
-          title: "Parent thread",
-          lineage: { rootThreadId: "thread-1" },
-          modelSelection: { instanceId: "zcode-test", model: `${PROVIDER_ID}/${MODEL_ID}` },
-        } as never,
-        threadId: "thread-1" as never,
-        runId: "run-1" as never,
-        runOrdinal: 1,
-        providerTurnOrdinal: 1,
-        attemptId: "attempt-1" as never,
-        rootNodeId: "node-1" as never,
-        providerThread,
-        message: {
-          messageId: "msg-1" as never,
-          text: "work",
-          attachments: [],
-          createdBy: null,
-          creationSource: "web",
-        } as never,
-        modelSelection: sessionOpenInput.modelSelection,
-        runtimePolicy: sessionOpenInput.runtimePolicy,
-      });
+      yield* startTextTurn(runtime, providerThread, "work");
       for (;;) {
         const event = yield* Queue.take(seen);
         if (
@@ -7392,21 +4971,11 @@ it.layer(
           },
         ],
       } satisfies ZCodeReplay.ZCodeAppServerReplayTranscript;
-      const driver = yield* ZCodeReplay.makeReplayDriver(transcript);
-      const adapter = yield* makeZcodeAdapterV2({
-        instanceId: "zcode-test" as never,
-        settings: { binaryPath: "zcode", enabled: true, customModels: [] } as never,
-        environment: { ZCODE_HOME: "/nonexistent-zcode-home" },
-        openClient: makeReplayOpenClient(driver),
+      const { driver, runtime, providerThread } = yield* openReplaySession({
+        transcript,
+        providerSessionId: "psW",
       });
-      const runtime = yield* adapter
-        .openSession({ ...sessionOpenInput, providerSessionId: "psW" as never })
-        .pipe(Effect.provideService(Scope.Scope, yield* Scope.make()));
-      const providerThread = yield* runtime.ensureThread(sessionOpenInput);
-      const seen = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
-      yield* Stream.runForEach(runtime.events, (event) => Queue.offer(seen, event)).pipe(
-        Effect.forkScoped,
-      );
+      const { seen } = yield* collectEvents(runtime);
       // The turnHeader truncation emits retainedNativeTurnIds — the sync
       // point that proves row.removed has been applied.
       for (;;) {

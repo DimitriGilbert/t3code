@@ -20,7 +20,7 @@ interface WatchNotificationSurfaceState {
   readonly prefs: Readonly<Record<string, WatchNotificationPrefs>>;
 }
 
-export const useWatchNotificationSurfaceStore = create<WatchNotificationSurfaceState>(() => ({
+const useWatchNotificationSurfaceStore = create<WatchNotificationSurfaceState>(() => ({
   unread: {},
   thresholdAlerts: {},
   prefs: {},
